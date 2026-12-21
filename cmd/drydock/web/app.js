@@ -114,7 +114,6 @@ async function checkTarget(selected) {
 const tree=document.getElementById('workspace-tree');
 const fileCode=document.getElementById('workspace-source');
 const fileTitle=document.getElementById('workspace-path');
-const tabs=document.getElementById('workspace-tabs');
 const selectedServer=document.getElementById('selected-server');
 const connectionState=document.getElementById('connection-state');
 const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane'),parcel:document.getElementById('parcel-pane')};
@@ -151,11 +150,9 @@ function openWorkspaceTab(key,label){
    slot.remove();openTabs.delete(key);
    if(activeTab===key||openTabs.size===0){selectWorkspaceTab('chat');promptInput.focus();}
    else openTabs.get(activeTab)?.button.focus();
-   tabs.hidden=openTabs.size===0;
   });
   openTabs.set(key,{button,slot});
  }
- tabs.hidden=false;
  selectWorkspaceTab(key);
 }
 document.getElementById('chat-tab').addEventListener('click',()=>{selectWorkspaceTab('chat');promptInput.focus();});

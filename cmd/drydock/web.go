@@ -21,7 +21,7 @@ func webHandler(historyDir string) http.Handler {
 	registerHistory(mux, historyDir)
 	registerTargets(mux)
 	registerDockerPreflight(mux, readDockerPreflight)
-	registerDockerInstall(mux, dockerInstallDeps{boundDockerTarget, dockerSSH, localDockerRehearsal})
+	registerDockerInstall(mux, dockerInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: localDockerRehearsal, install: dockerSSHInstall})
 	registerWorkspace(mux, historyDir)
 	registerConversation(mux, museCompletion(fixedClient(museDeadline)), fixedClient(7*time.Second))
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))

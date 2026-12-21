@@ -4,7 +4,7 @@
  const workspace=document.getElementById('project-workspace');
  const handle=workspace.querySelector('[data-rail=right]');
  const storage='drydock.panel-widths.v1';
- const min=224, center=320, limit=700, defaultWidth=286;
+ const min=210, center=368, limit=700, defaultWidth=252;
  let desired=null, actual=defaultWidth, drag=null;
  try{
   const data=JSON.parse(localStorage.getItem(storage)||'{}');
@@ -30,7 +30,7 @@
   document.documentElement.classList.add('rail-resizing');
  });
  handle.addEventListener('pointermove',event=>{
-  if(drag?.id===event.pointerId)apply(drag.width+drag.x-event.clientX);
+  if(drag?.id===event.pointerId)apply(drag.width+event.clientX-drag.x);
  });
  handle.addEventListener('lostpointercapture',()=>{
   if(!drag)return;
@@ -41,8 +41,8 @@
   const step=event.shiftKey?48:16;
   if(event.key==='Home')apply(min);
   else if(event.key==='End')apply(max());
-  else if(event.key==='ArrowLeft')apply(actual+step);
-  else if(event.key==='ArrowRight')apply(actual-step);
+  else if(event.key==='ArrowLeft')apply(actual-step);
+  else if(event.key==='ArrowRight')apply(actual+step);
   else return;
   event.preventDefault();save();
  });

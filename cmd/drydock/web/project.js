@@ -154,34 +154,41 @@ function appendDockerPreflight(card){
  button.addEventListener('click',async()=>{
   if(project.target!==target){result.textContent='Target changed. Open a fresh review for the new target.';return;}
   button.disabled=true;
+  const terminal=beginDrydockTerminal(targetNames[target]||target,'Docker preflight · read-only');
+  writeDrydockTerminal(terminal,'Checking the target daemon and package state.');
   result.textContent='Checking the Docker daemon and, if needed, simulating package changes…';
   try{
    const response=await localPost('/api/docker/preflight',{target});
-   if(project.target!==target){result.textContent='Result belongs to the previous target.';return;}
-   project.dockerPreflight=response;
+   project.dockerPreflight=project.target===target?response:project.dockerPreflight;
    const outcomes={
     installed:'Docker Engine and Compose are already installed. The daemon answered. Nothing to install.',
     simulated:'Ubuntu package simulation succeeded: '+response.packageChanges+' pending package changes. This was read-only, not a local rehearsal; approval stays off.',
     unsupported:'This target is not Ubuntu x86-64. No package simulation or installation ran.',
     'cannot-simulate':'Ubuntu could not resolve the packages from its current package lists. Nothing was downloaded or installed.'
    };
-   result.textContent=outcomes[response.state]||'No verified preflight result.';
+   const outcome=outcomes[response.state]||'No verified preflight result.';
+   writeDrydockTerminal(terminal,outcome);
+   if(project.target!==target){result.textContent='Result belongs to the previous target.';return;}
+   result.textContent=outcome;
    renderProject();
    const note = document.getElementById('docker-preflight-status');
    if(note)note.textContent=result.textContent;
-  }catch(error){result.textContent=error.message||'Could not verify Docker preflight.';}
+  }catch(error){result.textContent=error.message||'Could not verify Docker preflight.';writeDrydockTerminal(terminal,'Preflight could not be verified. No install was requested.');}
   finally{button.disabled=false;}
  });
 }
 async function prepareDockerPlan(target,card,prepare){
  if(project.target!==target)return;
  prepare.disabled=true;
+ const planTerminal=beginDrydockTerminal(targetNames[target]||target,'Docker install plan · read-only');
+ writeDrydockTerminal(planTerminal,'Checking the target and the local Ubuntu rehearsal requirement.');
  const output=add('div','',card,'review-card');
  const state=add('p','Resolving package versions and checking the local Ubuntu rehearsal…',output);
  state.setAttribute('role','status');
  try{
   const plan=await localPost('/api/docker/plan',{target});
   state.textContent=plan.Detail;
+  writeDrydockTerminal(planTerminal,plan.Detail);
   const waterfallNote=document.getElementById('docker-preflight-status');
   if(waterfallNote&&project.target===target)waterfallNote.textContent=plan.Detail;
   if(plan.Packages?.length){
@@ -202,25 +209,29 @@ async function prepareDockerPlan(target,card,prepare){
   apply.addEventListener('click',async()=>{
    if(!agree.checked||project.target!==target){state.textContent='Target changed. Prepare a new install plan.';return;}
    apply.disabled=true;agree.disabled=true;
+   const terminal=beginDrydockTerminal(plan.Host,'Docker install · approved plan');
+   let cursor=0;
    try{
     let job=await localPost('/api/docker/approve',{id:plan.ID,digest:plan.Digest,host:plan.Host});
     const render=()=>{
      state.textContent=job.Detail;
+     const events=Array.isArray(job.Terminal)?job.Terminal:[];
+     for(;cursor<events.length;cursor++)writeDrydockTerminal(terminal,events[cursor].Text,events[cursor].At);
      const note=document.getElementById('docker-preflight-status');
      if(note&&project.target===target)note.textContent=job.Detail;
     };
     render();
-    for(let i=0;job.State==='installing'&&i<48;i++){
-     await new Promise(resolve=>setTimeout(resolve,4000));
+    for(let i=0;job.State==='installing'&&i<96;i++){
+     await new Promise(resolve=>setTimeout(resolve,2000));
      const res=await fetch('/api/docker/install-status?id='+encodeURIComponent(plan.ID),{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
      if(!res.ok)throw Error('Could not refresh installation status. Check the server before retrying.');
      job=await res.json();render();
     }
     if(job.State==='installing')state.textContent='Installation was still running at the last check. Verify the server before retrying.';
     if((job.State==='verified'||job.State==='unchanged')&&project.target===target)await checkTarget(target);
-   }catch(error){state.textContent=error.message;}
+   }catch(error){state.textContent=error.message;writeDrydockTerminal(terminal,'Could not verify the latest state. Check the target before retrying.');}
   });
- }catch(error){state.textContent=error.message;}
+ }catch(error){state.textContent=error.message;writeDrydockTerminal(planTerminal,'Plan preparation could not be verified. Installation was not requested.');}
  finally{prepare.disabled=false;}
 }
 function chooseMethod(method){

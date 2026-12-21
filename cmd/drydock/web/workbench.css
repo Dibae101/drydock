@@ -1,45 +1,80 @@
-/* One workbench, one accessory panel. The chat is the main surface. */
+/* VS Code workbench structure: title bar, activity rail, primary sidebar, editor, status bar. */
+:root[data-theme=light]{--canvas:#fff;--rail:#f3f3f3;--surface:#f8f8f8;--panel:#fff;--ink:#242424;--secondary:#5c5c5c;--border:#dedede;--hover:#e8e8e8;--accent:#005fb8;--accent-ink:#fff;--accent-soft:#e5f1fb;--focus:#005fb8;--code:#f8f8f8;--activity:#f8f8f8;--selection:#e4e6f1}
+:root[data-theme=dark]{--canvas:#1e1e1e;--rail:#252526;--surface:#181818;--panel:#252526;--ink:#e4e4e4;--secondary:#ababab;--border:#3a3a3a;--hover:#2e2e2e;--accent:#75beff;--accent-ink:#101820;--accent-soft:#25394d;--focus:#75beff;--code:#1e1e1e;--activity:#181818;--selection:#37373d}
 #project-workspace{
- --workbench-bar-height:40px;
+ --workbench-bar-height:35px;--activity-width:48px;--status-height:23px;
  position:relative;display:grid;height:100dvh;min-height:0;overflow:hidden;
- grid-template-rows:var(--workbench-bar-height) minmax(0,1fr);
- grid-template-columns:minmax(0,1fr) var(--right-rail-width,286px);
+ grid-template-rows:var(--workbench-bar-height) minmax(0,1fr) var(--status-height);
+ grid-template-columns:var(--activity-width) var(--right-rail-width,252px) minmax(0,1fr);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
 }
-#project-workspace.sidebar-closed{grid-template-columns:minmax(0,1fr)}
-.workbench-bar{
- grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;
- min-width:0;padding:0 8px 0 14px;background:var(--surface);border-bottom:1px solid var(--border)
-}
-.workbench-brand{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:13px;font-weight:700}
-.workbench-brand span{color:var(--accent);font-size:18px}
-.workbench-actions{display:flex;align-items:stretch;gap:2px;height:100%}
-.workbench-actions button{
- display:grid;place-items:center;position:relative;width:35px;padding:0;border:0;
- background:transparent;color:var(--secondary);cursor:pointer
-}
-.workbench-actions button:hover{background:var(--hover);color:var(--ink)}
-.workbench-actions button[aria-expanded=true]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
-.workbench-actions button:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
-.workbench-actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.workbench-actions circle{fill:var(--surface)}
-#overview{grid-column:1;grid-row:2;width:100%;max-width:none;height:100%;min-height:0;margin:0}
+#project-workspace.sidebar-closed{grid-template-columns:var(--activity-width) minmax(0,1fr)}
+.workbench-bar{grid-area:1/1/2/-1;display:grid;grid-template-columns:1fr minmax(140px,480px) 1fr;align-items:center;gap:8px;padding:0 9px;border-bottom:1px solid var(--border);background:var(--surface)}
+.workbench-brand{display:flex;gap:7px;align-items:center;color:var(--ink);font-size:12px;font-weight:650}
+.workbench-brand span,.chat-tab-icon{color:var(--accent)}
+#quick-open{border:1px solid var(--border);border-radius:6px;color:var(--secondary);background:var(--hover);padding:2px 8px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quick-open span{margin-right:5px}
+#sidebar-toggle{justify-self:end;display:grid;place-items:center;background:none;border:0;color:var(--secondary);padding:2px;cursor:pointer}
+.workbench-actions{grid-area:2/1/3/2;display:flex;flex-direction:column;align-items:stretch;min-height:0;overflow:auto;background:var(--activity);border-right:1px solid var(--border)}
+.workbench-actions button{display:grid;place-items:center;flex:0 0 46px;position:relative;padding:0;background:none;border:0;color:var(--accent);opacity:.79;cursor:pointer}
+.workbench-actions button[data-panel-toggle=project]{color:#426f79}
+.workbench-actions button[data-panel-toggle=tools]{color:#7655b0}
+.workbench-actions button[data-panel-toggle=status]{color:#247854}
+.workbench-actions button[data-panel-toggle=settings]{margin-top:auto;color:var(--secondary)}
+.workbench-actions #terminal-toggle{color:#925a18}
+:root[data-theme=dark] .workbench-actions button[data-panel-toggle=project]{color:#7cc6d5}
+:root[data-theme=dark] .workbench-actions button[data-panel-toggle=tools]{color:#c0a2f2}
+:root[data-theme=dark] .workbench-actions button[data-panel-toggle=status]{color:#78cda5}
+:root[data-theme=dark] .workbench-actions #terminal-toggle{color:#f0b77e}
+.workbench-actions button:hover,.workbench-actions button[aria-expanded=true]{background:var(--hover);opacity:1}
+.workbench-actions button[aria-expanded=true]{box-shadow:inset 2px 0 currentColor}
+.workbench-actions button:focus-visible,#sidebar-toggle:focus-visible,#quick-open:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.workbench-actions svg,#sidebar-toggle svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+#sidebar-toggle svg{width:18px;height:18px}
+#overview{grid-column:3;grid-row:2;width:100%;max-width:none;height:100%;min-height:0;margin:0}
+.sidebar-closed #overview{grid-column:2}
 #overview .conversation{min-height:0}
-#right-rail{
- grid-column:2;grid-row:2;min-height:0;max-height:none;overflow:auto;padding:15px 12px;
- border:0;border-left:1px solid var(--border);background:var(--rail);overscroll-behavior:contain
+#overview #workspace-tabs{background:var(--surface);padding-inline:0;gap:0}
+#workspace-tabs button{min-height:35px;border-right:1px solid var(--border);padding-inline:12px;box-shadow:none}
+#workspace-tabs button[aria-current=true]{box-shadow:inset 0 2px var(--accent)}
+.chat-tab-icon{margin-right:4px}
+#workspace-sidebar{
+ grid-column:2;grid-row:2;min-height:0;max-height:none;overflow:auto;padding:0 0 10px;
+ border:0;border-right:1px solid var(--border);background:var(--rail);overscroll-behavior:contain
 }
-.workbench-panel h2{margin:0 0 8px;font-size:14px}
-.workbench-panel .server-file-heading h2{margin:0}
-.workbench-panel>.target-section{padding:5px 0 8px}
+.explorer-label{position:sticky;top:0;z-index:1;padding:9px 14px;background:var(--rail);color:var(--secondary);font-size:11px;letter-spacing:.055em}
+.workbench-panel{padding:0 12px 12px}
+.workbench-panel h2{margin:0 0 8px;font-size:13px}
+.workbench-panel .server-file-heading{background:var(--hover);min-height:27px;padding:2px 8px;margin:0 -12px;font-size:11px}
+.workbench-panel .server-file-heading h2{margin:0;text-transform:uppercase;font-size:11px}
+.workbench-panel .target-section{padding:5px 0 8px}
 .workbench-panel .server-waterfall,.workbench-panel .project-tracker,.workbench-panel .tool-catalog{margin-top:0;padding-top:0;border-top:0}
-#project-workspace .rail-splitter[data-rail=right]{top:var(--workbench-bar-height);right:calc(var(--right-rail-width,286px) - 6px)}
+#workspace-tree>.tree-list{padding-left:0}
+#workspace-tree summary,#workspace-tree .tree-file{border-radius:0;min-height:23px;font-size:12px}
+#workspace-tree .tree-file[aria-current]{background:var(--selection);color:var(--ink)}
+#project-workspace .rail-splitter[data-rail=right]{top:var(--workbench-bar-height);bottom:var(--status-height);left:calc(var(--activity-width) + var(--right-rail-width,252px) - 6px);right:auto}
+#project-workspace .rail-splitter::before{display:none}
+.workbench-status{grid-area:3/1/4/-1;display:flex;align-items:center;gap:10px;min-width:0;padding:0 8px;background:var(--surface);border-top:1px solid var(--border);color:var(--secondary);font-size:11px}
+.workbench-status button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:1px 5px}
+.workbench-status button:hover{background:var(--hover)}
+#status-target{margin-inline-end:auto;color:var(--accent)}
+.view-picker{margin:min(9vh,70px) auto 0;width:min(500px,calc(100% - 24px));padding:5px;background:var(--rail);color:var(--ink);border:1px solid var(--border);border-radius:6px;box-shadow:0 8px 28px #0003}
+.view-picker::backdrop{background:#0002}
+.view-picker form{display:flex;gap:4px}
+.view-picker input{min-width:0;flex:1;background:var(--panel);color:var(--ink);border:1px solid var(--focus);padding:6px}
+.view-picker button{border:0;background:none;color:var(--ink);padding:5px 9px;cursor:pointer;text-align:start}
+.view-picker li{margin:0}.view-picker li button{width:100%}.view-picker button:hover,.view-picker button:focus-visible{background:var(--selection)}
+#terminal-panel{display:flex;flex-direction:column;flex:0 0 min(235px,34%);min-height:0;border-top:1px solid var(--border);background:var(--canvas)}
+.terminal-header{display:flex;align-items:center;gap:12px;padding:3px 15px;background:var(--surface);border-bottom:1px solid var(--border);font-size:11px;color:var(--secondary)}
+.terminal-header strong{color:var(--accent);padding:4px 0;border-bottom:1px solid var(--accent)}
+.terminal-header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#terminal-close{margin-inline-start:auto;background:none;border:0;color:var(--ink);font-size:18px;cursor:pointer}
+#terminal-output{flex:1;overflow:auto;padding:8px 15px;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:var(--ink)}
+#terminal-output p{margin:0;white-space:pre-wrap}#terminal-output time,.terminal-empty{color:var(--secondary)}.terminal-command{color:var(--accent)}
 @media(min-width:761px){#project-workspace .rail-splitter[data-rail=right]{display:block}}
 @media(max-width:760px){
- #project-workspace,#project-workspace.sidebar-closed{grid-template-columns:minmax(0,1fr)}
- #right-rail{
-  position:absolute;z-index:5;top:var(--workbench-bar-height);bottom:0;right:0;
-  width:min(286px,calc(100% - 58px));
-  box-shadow:-6px 0 18px color-mix(in srgb,var(--ink) 12%,transparent)
- }
+ #project-workspace,#project-workspace.sidebar-closed{grid-template-columns:var(--activity-width) minmax(0,1fr);--activity-width:42px}
+ #overview{grid-column:2}
+ #workspace-sidebar{position:absolute;z-index:5;top:var(--workbench-bar-height);bottom:var(--status-height);left:var(--activity-width);width:min(252px,calc(100% - 85px));box-shadow:5px 0 16px #0002}
  #project-workspace .rail-splitter[data-rail=right]{display:none}
 }

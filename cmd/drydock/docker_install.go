@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,9 +31,14 @@ var ubuntuVersion = regexp.MustCompile("^[0-9]{2}\\.[0-9]{2}$")
 var imageDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
 type dockerSpec struct{ Ubuntu, Engine, Compose string }
+type dockerTerminalEvent struct {
+	At   time.Time
+	Text string
+}
 type dockerInstallation struct {
 	ID, Target, Host, State, Detail, Digest, Recipe string
 	Packages                                        []string
+	Terminal                                        []dockerTerminalEvent
 	spec                                            dockerSpec
 	scope                                           changegate.Scope
 	validated, dryRun                               changegate.Check
@@ -42,6 +48,7 @@ type dockerInstallDeps struct {
 	resolve  func(string) ([]string, string, string, error)
 	remote   func(context.Context, []string, string, ...string) (string, error)
 	rehearse func(context.Context, dockerSpec) error
+	install  func(context.Context, []string, func(string), ...string) (string, error)
 }
 
 func digestString(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
@@ -61,6 +68,47 @@ func boundDockerTarget(target string) ([]string, string, string, error) {
 func dockerSSH(ctx context.Context, args []string, script string, params ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(append(append([]string{}, args...), "/bin/sh", "-s", "--"), params...)...)
 	cmd.Stdin = strings.NewReader(script)
+	b, err := cmd.Output()
+	return strings.TrimSpace(string(b)), err
+}
+
+// Translate only fixed recipe markers. Never forward raw SSH or package-manager output.
+var dockerRecipeMarkers = map[string]string{
+	"drydock:checking":   "Remote shell started. Checking Ubuntu release and Docker readiness.",
+	"drydock:simulating": "Remote APT is simulating the exact approved package versions.",
+	"drydock:installing": "Remote APT is installing the approved Docker and Compose packages.",
+	"drydock:service":    "Remote systemd is enabling and starting Docker.",
+	"drydock:unchanged":  "Remote shell found Docker already ready; no packages changed.",
+}
+
+type dockerMarkerWriter struct {
+	line     []byte
+	overflow bool
+	emit     func(string)
+}
+
+func (w *dockerMarkerWriter) Write(b []byte) (int, error) {
+	for _, c := range b {
+		if c == '\n' {
+			if !w.overflow {
+				if text, ok := dockerRecipeMarkers[string(bytes.TrimSuffix(w.line, []byte{'\r'}))]; ok {
+					w.emit(text)
+				}
+			}
+			w.line = w.line[:0]
+			w.overflow = false
+		} else if len(w.line) < 128 && !w.overflow {
+			w.line = append(w.line, c)
+		} else {
+			w.overflow = true
+		}
+	}
+	return len(b), nil
+}
+func dockerSSHInstall(ctx context.Context, args []string, emit func(string), params ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(append(append([]string{}, args...), "/bin/sh", "-s", "--"), params...)...)
+	cmd.Stdin = strings.NewReader(dockerInstallScript)
+	cmd.Stderr = &dockerMarkerWriter{emit: emit}
 	b, err := cmd.Output()
 	return strings.TrimSpace(string(b)), err
 }
@@ -242,12 +290,28 @@ func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
 		}
 		p.State = "installing"
 		p.Detail = "Approved. Installing only the reviewed Docker packages, then checking the daemon."
+		p.Terminal = append(p.Terminal, dockerTerminalEvent{now, "Approval accepted. Connecting to the reviewed SSH target."})
 		snapshot := *p
 		mu.Unlock()
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-			output, installErr := d.remote(ctx, args, dockerInstallScript, p.spec.Ubuntu, p.spec.Engine, p.spec.Compose)
+			emit := func(text string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if len(p.Terminal) < 16 {
+					next := append([]dockerTerminalEvent(nil), p.Terminal...)
+					p.Terminal = append(next, dockerTerminalEvent{time.Now().UTC(), text})
+				}
+			}
+			var output string
+			var installErr error
+			if d.install != nil {
+				output, installErr = d.install(ctx, args, emit, p.spec.Ubuntu, p.spec.Engine, p.spec.Compose)
+			} else {
+				output, installErr = d.remote(ctx, args, dockerInstallScript, p.spec.Ubuntu, p.spec.Engine, p.spec.Compose)
+			}
 			cancel()
+			emit("Running an independent Docker daemon and Compose check.")
 			verifyCtx, finish := context.WithTimeout(context.Background(), 12*time.Second)
 			after, verifyErr := d.remote(verifyCtx, args, dockerPackageProbe)
 			finish()
@@ -264,6 +328,7 @@ func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
 				p.State = "unverified"
 				p.Detail = "The install did not return a verified result. Check server status before retrying; partial changes are possible."
 			}
+			p.Terminal = append(append([]dockerTerminalEvent(nil), p.Terminal...), dockerTerminalEvent{time.Now().UTC(), p.Detail})
 		}()
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
