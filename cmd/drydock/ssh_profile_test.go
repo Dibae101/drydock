@@ -157,3 +157,36 @@ func TestWorkspaceSSHProfileSaveRequiresLocalOriginAndTrustedProbe(t *testing.T)
 		}
 	}
 }
+
+func TestSavedSSHProfileSummaryIsLocalAndNeverIncludesPaths(t *testing.T) {
+	t.Setenv("DRYDOCK_AWS_SSH_HOST", "saved-server.example")
+	t.Setenv("DRYDOCK_AWS_SSH_USER", "deploy")
+	t.Setenv("DRYDOCK_AWS_SSH_KEY", "/private/test-key")
+	t.Setenv("DRYDOCK_AWS_KNOWN_HOSTS", "/private/test-trust")
+	mux := http.NewServeMux()
+	registerSSHProfileSave(mux, func(context.Context, sshSaveRequest) (string, error) {
+		t.Fatal("GET should not save or contact a server")
+		return "", nil
+	})
+	for _, tt := range []struct {
+		host, origin, header string
+		code                 int
+	}{
+		{"localhost:8765", "", "ssh-profile", 200},
+		{"localhost:8765", "https://foreign.example", "ssh-profile", 403},
+		{"localhost:8765", "", "", 403},
+		{"other.example:8765", "", "ssh-profile", 403},
+	} {
+		req := httptest.NewRequest("GET", "http://"+tt.host+"/api/ssh/profile?target=aws", nil)
+		req.Header.Set("Origin", tt.origin)
+		req.Header.Set("X-Drydock-Workspace", tt.header)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != tt.code {
+			t.Fatalf("status %d, want %d", w.Code, tt.code)
+		}
+		if w.Code == 200 && (!strings.Contains(w.Body.String(), "saved-server.example") || strings.Contains(w.Body.String(), "/private/")) {
+			t.Fatal("unexpected saved-profile summary")
+		}
+	}
+}

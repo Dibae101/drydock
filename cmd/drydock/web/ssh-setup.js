@@ -33,7 +33,92 @@ function showSSHKeyLoadingGuide(parent){
  guide.addEventListener('close',()=>{if(!reopen.hidden&&document.getElementById('setup-panel').hidden)reopen.focus();});
  const providerHelp=document.getElementById('ssh-provider-help');
  const generate=document.getElementById('ssh-generate');
- let testing=false;
+ const savedCard=document.getElementById('ssh-saved-profile');
+ let testing=false,profileSequence=0;
+ let savedProfiles=new Map(), profileStatus=new Map(), savedViews=new Map();
+ const savedStatus=document.createElement('p');
+ savedStatus.id='ssh-saved-profile-status';savedStatus.setAttribute('role','status');
+ function action(parent,label,run){
+  const button=add('button',label,parent,'rail-action');button.type='button';
+  button.addEventListener('click',run);return button;
+ }
+ function renderSavedProfile(target){
+  if(platform.value!==target)return;
+  const profile=savedProfiles.get(target),status=profileStatus.get(target);
+  savedCard.hidden=!profile&&!status;
+  savedCard.replaceChildren();
+  if(!profile&&!status)return;
+  add('strong',targetNames[target]+' SSH connection',savedCard);
+  if(profile?.Saved){
+   const host=profile.Host.includes(':')?'['+profile.Host+']':profile.Host;
+   add('p',profile.User+'@'+host+':'+profile.Port+' · '+(profile.Auth==='agent'?'SSH agent':'Local key'),savedCard,'ssh-profile-destination');
+   action(savedCard,'Check saved connection',()=>runConnection(target,profile));
+  }
+  savedStatus.textContent=status||'Saved locally · not checked in this session.';
+  savedCard.append(savedStatus);
+  if(savedViews.get(target)?.Scope===profile?.Scope&&savedViews.has(target))
+   action(savedCard,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
+ }
+ async function refreshSavedProfile(target){
+  const sequence=++profileSequence;
+  try{
+   const r=await fetch('/api/ssh/profile?target='+encodeURIComponent(target),{
+    headers:{'X-Drydock-Workspace':'ssh-profile'},cache:'no-store'
+   });
+   if(!r.ok)throw Error('Could not read the saved profile.');
+   const profile=await r.json();
+   if(sequence!==profileSequence)return;
+   const previous=savedProfiles.get(target);
+   if(previous?.Scope!==profile.Scope||previous?.Auth!==profile.Auth){
+    savedViews.delete(target);profileStatus.delete(target);
+   }
+   if(profile.Saved)savedProfiles.set(target,profile);
+   else savedProfiles.delete(target);
+   renderSavedProfile(target);
+  }catch(_){
+   if(sequence!==profileSequence)return;
+   savedProfiles.delete(target);savedViews.delete(target);
+   profileStatus.set(target,'Could not read the saved profile. Reopen SSH setup to retry.');
+   renderSavedProfile(target);
+  }
+ }
+ async function runConnection(target,saved,status=null,save=null,trigger=null){
+  if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save))return;
+  const tell=message=>{
+   profileStatus.set(target,message);
+   if(status)status.textContent=message;
+   renderSavedProfile(target);
+  };
+  testing=true;if(trigger)trigger.disabled=true;
+  try{
+   tell('Checking the trusted SSH connection…');
+   let profile=saved;
+   if(save){
+    const response=await localPost('/api/ssh/profile',save);
+    profile={Saved:true,Host:save.host,User:save.user,Port:save.port,Auth:save.agent?'agent':'key',Scope:response.Scope};
+    ++profileSequence;
+    savedViews.delete(target);savedProfiles.set(target,profile);
+    await loadDraftProfiles();
+   }
+   const report=await checkTarget(target,{quiet:true,profile:profile.Scope,auth:profile.Auth});
+   if(!report?.reachable){
+    savedViews.delete(target);
+    const hint=report?.gaps?.[0]||'Readiness did not return a result. Check the saved connection again.';
+    const text=save?'Profile saved and SSH verified, but readiness could not confirm the deployment target. ':'Saved profile not verified. ';
+    tell(text+hint);
+    return;
+   }
+   savedViews.set(target,profile);
+   tell('Connected · '+report.os+' / '+report.architecture+'. No server changes were made.');
+   showMessage(thread,'assistant',targetNames[target]+' Linux server connected. The read-only check passed; no deployment has run.');
+   await continueAfterTarget();
+   if(status){
+    const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
+    back.classList.add('ssh-back-to-chat');
+   }
+  }catch(error){tell(error.message||'Drydock couldn’t verify this connection.');}
+  finally{testing=false;if(trigger)trigger.disabled=false;}
+ }
  const guides={
   aws:['AWS Session Manager','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-systems-manager-session-manager.html','EC2 Instance Connect','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-linux-inst-eic.html'],
   azure:['Azure Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-connect-vm-ssh','Microsoft Entra sign-in through Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-entra-id-authentication']
@@ -57,17 +142,19 @@ function showSSHKeyLoadingGuide(parent){
    link(first,firstURL,add('li','',links));link(second,secondURL,add('li','',links));
   }
  }
- function select(id){if(guides[id])platform.value=id;inputsChanged();}
+ function select(id){if(guides[id])platform.value=id;inputsChanged();renderSavedProfile(platform.value);refreshSavedProfile(platform.value);}
  document.querySelectorAll('[data-cloud-provider]').forEach(b=>b.addEventListener('click',()=>{
   if(guides[b.dataset.cloudProvider])select(b.dataset.cloudProvider);
  }));
  document.addEventListener('drydock:open-ssh-setup',({detail})=>{
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
   const button=document.querySelector('[data-cloud-provider="'+(detail==='azure'?'azure':'aws')+'"]');
-  button?.click();box.open=true;host.disabled?auth.focus():host.focus();
+  button?.click();box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
   box.scrollIntoView({block:'nearest'});
  });
  form.addEventListener('input',inputsChanged);
+ platform.addEventListener('change',()=>{renderSavedProfile(platform.value);refreshSavedProfile(platform.value);});
+ box.addEventListener('toggle',()=>{if(box.open)refreshSavedProfile(platform.value);});
  form.addEventListener('submit',event=>{
   event.preventDefault();
   if(testing||auth.value==='provider'||!form.reportValidity()) return;
@@ -140,28 +227,26 @@ function showSSHKeyLoadingGuide(parent){
      path=add('input','',label);path.type='text';path.placeholder='/full/path/to/my-server.pem';path.autocomplete='off';path.spellcheck=false;path.maxLength=4096;
      add('p','Enter the path only, without shell quotes. The key itself is not uploaded.',last,'muted');
     }
-    const opt=add('label','',last,'approval-check');
+    const saved=savedProfiles.get(target);
+    const hasSaved=!!saved?.Saved;
+    if(hasSaved){
+     add('p','Saved profile: '+saved.User+' at '+saved.Host+' (port '+saved.Port+'). Check it directly if it is the server you want.',last,'muted');
+    }
+    const opt=add('label','',last,'ssh-replace-option');opt.hidden=!hasSaved;
     const replace=add('input','',opt);replace.type='checkbox';
     opt.append('Replace an existing '+targetNames[target]+' profile (only if you intend to switch servers)');
-    const test=add('button','Verify and save connection',last,'rail-action');test.type='button';
+    const buttons=add('div','',last,'suggested-targets');
+    const test=add('button','Verify and save connection',buttons,'rail-action');test.type='button';
     const status=add('p','',last,'muted');status.setAttribute('role','status');
+    if(hasSaved){
+     const check=action(buttons,'Check saved connection',()=>runConnection(target,saved,status,null,check));
+    }
     test.addEventListener('click',async()=>{
      if(testing||project.pending)return;
      const key=path?.value.trim()||'';
      if(!agent&&!key){status.textContent='Enter the absolute path to your local key.';path.focus();return;}
-     testing=true;test.disabled=true;status.textContent='Checking the trusted SSH connection…';
-     try{
-      const profile=await localPost('/api/ssh/profile',{target,host:destination,user:login,port:number,key,agent,replace:replace.checked});
-      await loadDraftProfiles();
-      const report=await checkTarget(target,{quiet:true,profile:profile.Scope,auth:agent?'agent':'key'});
-      status.textContent=report?.reachable?'Profile saved. Connection verified · '+report.os+' / '+report.architecture+'.':
-       'Profile saved after strict SSH verification. The separate capacity check did not complete.';
-      if(report?.reachable){
-       const next=add('button','Continue in chat',last,'rail-action');next.type='button';
-       next.addEventListener('click',()=>{guide.close();continueAfterTarget();},{once:true});
-      }
-     }catch(error){status.textContent=error.message||'Drydock couldn’t verify this connection.';}
-     finally{testing=false;test.disabled=false;}
+     last.querySelector('.ssh-back-to-chat')?.remove();
+     await runConnection(target,saved,status,{target,host:destination,user:login,port:number,key,agent,replace:hasSaved&&replace.checked},test);
     });
    }
    const refs=add('p','',panels);

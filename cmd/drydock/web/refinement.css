@@ -495,3 +495,14 @@ details[open]>summary .explorer-folder-open{display:inline}
  transform:translateY(-75%) rotate(45deg)
 }
 #panel-files .deploy-file-types li{display:inline-flex;gap:5px;align-items:center}
+
+#ssh-saved-profile{
+ padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);margin:3px 0 8px;
+}
+#ssh-saved-profile[hidden],#ssh-setup-steps .ssh-replace-option[hidden]{display:none}
+#ssh-saved-profile p{margin:5px 0;overflow-wrap:anywhere}
+#ssh-saved-profile-status{color:var(--secondary)}
+#ssh-setup-steps .ssh-replace-option{
+ display:flex;align-items:flex-start;gap:8px;margin-block:9px;text-align:start;line-height:1.4
+}
+#ssh-setup-steps .ssh-replace-option input{width:auto;height:auto;margin:3px 0 0;accent-color:var(--accent)}

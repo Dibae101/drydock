@@ -204,6 +204,38 @@ type sshSaveRequest struct {
 }
 
 func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSaveRequest) (string, error)) {
+	mux.HandleFunc("GET /api/ssh/profile", func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		local := r.Host == "localhost:8765" || r.Host == "127.0.0.1:8765"
+		if !local || (origin != "" && origin != "http://"+r.Host) || r.Header.Get("X-Drydock-Workspace") != "ssh-profile" {
+			http.Error(w, "Open the local SSH connection setup.", http.StatusForbidden)
+			return
+		}
+		target := r.URL.Query().Get("target")
+		if _, err := profilePath(target); err != nil {
+			http.Error(w, "Choose AWS or Azure.", http.StatusBadRequest)
+			return
+		}
+		profile, exists, err := loadSSHProfile(target)
+		if err != nil {
+			http.Error(w, "Drydock could not read the local SSH profile.", http.StatusUnprocessableEntity)
+			return
+		}
+		if !exists {
+			conversationJSON(w, struct{ Saved bool }{})
+			return
+		}
+		auth := "key"
+		if profile.Agent {
+			auth = "agent"
+		}
+		// Deliberately omit the key path, trust store path, and all credential material.
+		conversationJSON(w, struct {
+			Saved                   bool
+			Host, User, Auth, Scope string
+			Port                    int
+		}{true, profile.Host, profile.User, auth, profile.scope(target), profile.Port})
+	})
 	mux.HandleFunc("POST /api/ssh/profile", func(w http.ResponseWriter, r *http.Request) {
 		var in sshSaveRequest
 		if !dockerLocalOrigin(r) {
@@ -279,7 +311,7 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 		return p.scope(in.Target), nil
 	}
 	if (exists || loadErr != nil) && !in.Replace {
-		return "", errors.New("This platform already has a profile. Select Replace existing profile only if this is the intended server.")
+		return "", errors.New("The saved profile was not changed. Use Check saved connection to reuse it, or confirm replacement to save these settings.")
 	}
 	if err := persistSSHProfile(path, p, in.Replace, verify); err != nil {
 		var filesystemError *os.PathError
