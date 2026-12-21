@@ -19,3 +19,7 @@ Dashboard runs are saved locally under `.drydock/runs`. Select a saved run to re
 
 Read-only project inventory: `go run ./cmd/drydock inspect /path/to/project`.
 The report detects known manifest filenames and notes traversal limits. It does not read file contents, follow symbolic links, copy or upload the project, or execute anything from it. It is a CLI preview; opening projects in the dashboard and creating a disposable source snapshot are separate next steps.
+
+The dashboard starts with a read-only target check for local, AWS, or Azure. For cloud checks, configure `DRYDOCK_AWS_SSH_HOST`, `DRYDOCK_AWS_SSH_USER`, `DRYDOCK_AWS_SSH_KEY` (absolute local path), and `DRYDOCK_AWS_KNOWN_HOSTS` (absolute path to a verified host record) in the local server process. Use the same variables with `AZURE` instead of `AWS` for Azure. Never paste private key contents into the UI. No install or deploy action is enabled by a passing check. Tool availability here is based on command discovery, not live service health.
+
+Server setup is a guided chat. Type local, AWS, or Azure to request the read-only check. Voice dictation is optional and only starts when the browser can process speech on-device; it drafts text and never auto-sends. This setup preview is deterministic, not a live model conversation.

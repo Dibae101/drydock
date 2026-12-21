@@ -19,6 +19,8 @@ func webHandler(historyDir string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
+	registerTargets(mux)
+	registerWorkspace(mux, historyDir)
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		result, err := fixtureResult()

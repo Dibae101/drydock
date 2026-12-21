@@ -1,0 +1,20 @@
+# Example only: not parsed or applied by the preview.
+version: 1
+target:
+  provider: aws
+  connection: ssh
+  host:
+    fromEnv: DRYDOCK_AWS_SSH_HOST
+  user:
+    fromEnv: DRYDOCK_AWS_SSH_USER
+  identityFile:
+    fromEnv: DRYDOCK_AWS_SSH_KEY
+  knownHostsFile:
+    fromEnv: DRYDOCK_AWS_KNOWN_HOSTS
+readiness:
+  minimumCPU: 2
+  minimumRAMGiB: 4
+  minimumFreeDiskGiB: 20
+approval:
+  installs: explicit
+  deploys: explicit

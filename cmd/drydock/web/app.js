@@ -82,3 +82,116 @@ run.addEventListener('click', async () => {
   run.disabled = false;
  }
 });
+const targetForm = document.getElementById('target-check');
+const thread = document.getElementById('setup-thread');
+const promptInput = document.getElementById('target-prompt');
+const mic = document.getElementById('voice-input');
+const voiceStatus = document.getElementById('voice-status');
+const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
+const pickTarget = text => {
+ const matches = [];
+ if (/\b(?:local|this computer|mac)\b/i.test(text)) matches.push('local');
+ if (/\b(?:aws|ec2)\b/i.test(text)) matches.push('aws');
+ if (/\bazure\b/i.test(text)) matches.push('azure');
+ return matches.length === 1 ? matches[0] : '';
+};
+targetForm.addEventListener('submit', async e => {
+ e.preventDefault();
+ const selected = pickTarget(promptInput.value);
+ promptInput.value='';
+ if (!selected) {
+  add('p','I can check one target at a time. Type local, AWS, or Azure. Don’t paste SSH keys or tokens into chat.',add('div','',thread,'bubble'));
+  return;
+ }
+ add('p',targetNames[selected],add('div','',thread,'bubble person'));
+ const card=add('div','',thread,'bubble');
+ add('strong','Drydock · '+targetNames[selected],card);
+ const state=add('p','Checking the selected machine…',card);
+ const btn=targetForm.querySelector('[type=submit]');
+ btn.disabled=true;
+ try {
+  const r=await fetch('/api/readiness?target='+encodeURIComponent(selected),{headers:{'X-Drydock-Check':'readiness'},cache:'no-store'});
+  if(!r.ok) throw Error('check');
+  const s=await r.json();
+  state.className=s.ready?'passed':'pending';
+  state.textContent=s.reachable?(s.ready?'Initial checks passed':'Connected; review blockers'):'Not verified';
+  if(s.reachable){
+   add('p',s.os+' / '+s.architecture+' · '+s.cpu+' CPUs · '+s.ramGiB.toFixed(1)+' GiB RAM · '+s.diskGiB.toFixed(1)+' GiB free disk',card);
+   add('p',['docker','python3','java','jenkins'].map(k=>k+': '+(s.tools[k]?'found':'not found')).join(' · '),card,'muted');
+  }
+  for(const gap of s.gaps) add('p',gap,card);
+  add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
+ }catch(_){state.textContent='Could not verify readiness. No server changes were made.';}
+ finally{btn.disabled=false;promptInput.focus();card.scrollIntoView({block:'nearest'});}
+});
+let activeRecognition;
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+mic.addEventListener('click',async()=>{
+ if(activeRecognition){activeRecognition.stop();return;}
+ if(!Speech || !('processLocally' in Speech.prototype) || typeof Speech.available!=='function'){
+  voiceStatus.textContent='On-device dictation isn’t available in this browser. You can still type.';return;
+ }
+ try {
+  mic.disabled=true;
+  if(await Speech.available({langs:['en-US'],processLocally:true})!=='available'){
+   voiceStatus.textContent='On-device English dictation isn’t installed or supported here. Type your message instead.';return;
+  }
+  const rec=new Speech();
+  rec.lang='en-US';
+  rec.processLocally=true;
+  rec.onresult = event => {
+   promptInput.value=event.results[0][0].transcript;
+   voiceStatus.textContent='Draft ready. Review it, then press Send.';
+  };
+  rec.onerror=()=>{voiceStatus.textContent='Local dictation was unavailable. You can type instead.';};
+  rec.onend=()=>{activeRecognition=undefined;mic.textContent='Mic';};
+  rec.start();
+  activeRecognition=rec;
+  mic.textContent='Stop';
+  voiceStatus.textContent='Listening on this device…';
+ }catch(_){activeRecognition=undefined;voiceStatus.textContent='Could not start on-device dictation. You can type instead.';}
+ finally{mic.disabled=false;}
+});
+const tree=document.getElementById('workspace-tree');
+const fileCode=document.getElementById('workspace-source');
+const fileTitle=document.getElementById('workspace-path');
+async function loadWorkspace(){
+ try{
+  const response=await fetch('/api/workspace',{headers:{'X-Drydock-Workspace':'tree'},cache:'no-store'});
+  if(!response.ok)throw Error('workspace');
+  const files=await response.json();
+  const root={dirs:new Map(),files:[]};
+  for(const file of files){
+   const parts=file.path.split('/');
+   let node=root;
+   for(const part of parts.slice(0,-1)){
+    if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),files:[]});
+    node=node.dirs.get(part);
+   }
+   node.files.push({name:parts.at(-1),path:file.path,content:file.content});
+  }
+  function draw(node,parent,depth){
+   const listing=add('ul','',parent,'tree-list');
+   for(const [name,child] of node.dirs){
+    const folder=document.createElement('details');
+    folder.open=depth===0;
+    add('li','',listing).append(folder);
+    add('summary','▱ '+name,folder);
+    draw(child,folder,depth+1);
+   }
+   for(const file of node.files){
+    const button=add('button',file.name,add('li','',listing),'tree-file');
+    button.type='button';
+    button.addEventListener('click',()=>{
+     for(const other of tree.querySelectorAll('button'))other.removeAttribute('aria-current');
+     button.setAttribute('aria-current','true');
+     fileTitle.textContent=file.path;
+     fileCode.textContent=file.content;
+     fileCode.scrollTop=0;
+    });
+   }
+  }
+  tree.replaceChildren();draw(root,tree,0);
+ }catch(_){tree.textContent='The source preview is not available.';}
+}
+loadWorkspace();
