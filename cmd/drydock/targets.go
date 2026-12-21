@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -167,24 +169,63 @@ func sshProfileArgs(target string) ([]string, bool, error) {
 }
 func sshCheck(ctx context.Context, s *targetCheck, scope, auth string) (bool, error) {
 	profile, configured, err := loadSSHProfile(s.Target)
-	if !configured || err != nil {
-		return configured, err
+	if err != nil {
+		return configured, errors.New("Drydock could not read the saved SSH profile. Open SSH setup and verify the intended connection settings.")
+	}
+	if !configured {
+		return false, nil
 	}
 	if scope != "" && (profile.scope(s.Target) != scope || profile.Agent != (auth == "agent")) {
 		return true, errDifferentSSHProfile
 	}
-	b, err := exec.CommandContext(ctx, "/usr/bin/ssh", append(profile.args(), linuxProbe)...).Output()
+	if profile.Agent && os.Getenv("SSH_AUTH_SOCK") == "" {
+		return true, errors.New("Drydock cannot see your SSH agent. Use a local key file or start Drydock from the Terminal session with the loaded key.")
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(profile.args(), linuxProbe)...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	b, err := cmd.Output()
 	if err != nil {
-		return true, err
+		return true, errors.New(sshReadinessHint(err, ctx.Err()))
 	}
 	if err := parseLinux(s, string(b)); err != nil {
-		return true, err
+		return true, errors.New("SSH responded, but Drydock could not read the Linux readiness report. Check that this is a Linux server and its non-interactive shell does not print extra output.")
 	}
 	s.SSHScope, s.SSHAuth = profile.scope(s.Target), "key"
 	if profile.Agent {
 		s.SSHAuth = "agent"
 	}
 	return true, nil
+}
+
+// Classify OpenSSH errors without sending raw command output to the browser.
+func sshReadinessHint(err, contextErr error) string {
+	if errors.Is(contextErr, context.DeadlineExceeded) {
+		return "The SSH check timed out. Confirm the server is running and its SSH port is reachable from this computer."
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		stderr := strings.ToLower(string(exit.Stderr))
+		switch {
+		case strings.Contains(stderr, "remote host identification has changed"):
+			return "The server presented a different host key. Stop and confirm its fingerprint with your administrator before trusting it."
+		case strings.Contains(stderr, "host key verification failed"), strings.Contains(stderr, "no host key is known"):
+			return "Drydock could not verify the host fingerprint. Compare it with a trusted source and complete the Terminal fingerprint step."
+		case strings.Contains(stderr, "permission denied (publickey"), strings.Contains(stderr, "too many authentication failures"), strings.Contains(stderr, "agent refused operation"):
+			return "The server did not accept the saved SSH credential. Check that the matching key is loaded for the saved username, or select the matching local key file."
+		case strings.Contains(stderr, "timed out"), strings.Contains(stderr, "no route to host"), strings.Contains(stderr, "network is unreachable"):
+			return "This computer could not reach the saved SSH port. Check that the server is running and its firewall or security group allows SSH from here."
+		case strings.Contains(stderr, "connection refused"):
+			return "The saved SSH port refused the connection. Confirm the port and that the SSH service is running."
+		case strings.Contains(stderr, "could not resolve hostname"):
+			return "This computer could not resolve the saved hostname. Check the server address and DNS."
+		case strings.Contains(stderr, "identity file"), strings.Contains(stderr, "load key"), strings.Contains(stderr, "bad permissions"):
+			return "Drydock could not load the saved local SSH key. Check its path, permissions, and whether it needs to be loaded into the SSH agent."
+		}
+		if exit.ExitCode() != 255 {
+			return "SSH ran the check, but the server did not complete the Linux readiness commands. Check the server’s non-interactive shell and standard Linux utilities."
+		}
+	}
+	return "Could not verify the SSH target. Check network access, the saved credential, and the trusted host fingerprint."
 }
 
 var errDifferentSSHProfile = fmt.Errorf("the requested SSH profile does not match the saved profile")
@@ -220,9 +261,9 @@ func registerTargets(mux *http.ServeMux) {
 				s.Gaps = append(s.Gaps, "SSH profile is not configured. Open Cloud Platforms → SSH connection setup in Drydock.")
 			}
 			if err == errDifferentSSHProfile {
-				s.Gaps = append(s.Gaps, "This server or sign-in method does not match the saved profile. Save the intended profile in Terminal before testing.")
+				s.Gaps = append(s.Gaps, "This server or sign-in method does not match the saved profile. Open SSH setup and choose the intended saved profile or verify and save new settings.")
 			} else if err != nil {
-				s.Gaps = append(s.Gaps, "Could not verify the SSH target. Open the SSH setup guide to check network access, the local key or agent, and the verified host key.")
+				s.Gaps = append(s.Gaps, err.Error())
 			}
 		}
 		if s.Reachable {

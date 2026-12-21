@@ -90,7 +90,11 @@ function showSSHKeyLoadingGuide(parent){
   if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save))return;
   const tell=message=>{
    profileStatus.set(target,message);
-   if(status){status.classList.remove('ssh-connection-result');status.textContent=message;}
+   if(status){
+    status.classList.remove('ssh-connection-result');status.textContent=message;
+    const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
+    if(badge){badge.textContent=message.startsWith('Checking')?'Checking…':'Not verified';delete badge.dataset.verified;}
+   }
    renderSavedProfile(target);
   };
   testing=true;if(trigger)trigger.disabled=true;
@@ -121,6 +125,10 @@ function showSSHKeyLoadingGuide(parent){
     status.textContent='✓ Connected. '+verification;
    }
    showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. The read-only check passed; no deployment has run.');
+   if(inline&&status){
+    const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
+    if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';}
+   }
    await continueAfterTarget();
    if(status&&!inline){
     const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
@@ -292,10 +300,18 @@ function showSSHKeyLoadingGuide(parent){
    chatGuide?.remove();chatGuide=add('section','',parent,'ssh-inline-guide');
    const surface=chatGuide;
    surface.setAttribute('aria-label','SSH setup in Chat');
-   add('strong','Connect '+draft.user+'@'+draft.host+' · port '+(draft.port||22),surface);
-   add('p','The same details are ready in Cloud → SSH connection setup. Keep your private key on this computer.',surface);
-   const choices=add('div','',surface,'suggested-targets');
-   const steps=add('div','',surface);
+   const header=add('header','',surface,'ssh-inline-header');
+   const title=add('div','',header);
+   add('h3','Connect to your server',title);
+   add('code',draft.user+'@'+draft.host+' · port '+(draft.port||22),title,'ssh-inline-destination');
+   add('span','Not verified',header,'ssh-inline-state');
+   add('p','Choose how you sign in. Then check the host fingerprint from Terminal on this computer. Your private key stays here.',surface,'ssh-inline-intro');
+   const choices=add('div','',surface,'ssh-inline-auth');
+   choices.setAttribute('role','group');
+   choices.setAttribute('aria-label','SSH sign-in method');
+   const details=add('details','',surface,'ssh-inline-steps');
+   add('summary','Show connection steps',details);
+   const steps=add('div','',details,'ssh-inline-content');
    const buttons=[];
    function show(mode){
     if(testing)return;
@@ -305,7 +321,7 @@ function showSSHKeyLoadingGuide(parent){
     renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:mode==='agent',inline:true,current});
    }
    for(const [id,label] of [['agent','Use SSH agent'],['key','Use a local key file']]){
-    buttons.push([id,action(choices,label,()=>show(id))]);
+    buttons.push([id,action(choices,label,()=>{show(id);details.open=true;})]);
    }
    show('agent');
    // Refresh saved-profile evidence before exposing replacement controls.

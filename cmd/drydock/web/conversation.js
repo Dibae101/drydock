@@ -20,7 +20,14 @@ const sideClose=document.getElementById('btw-close');
 const sideThread=document.getElementById('btw-thread');
 const sideForm=document.getElementById('btw-form');
 const sideInput=document.getElementById('btw-input');
-const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
+const lane={deployment:{busy:false},side:{history:[],busy:false}};
+const projectConversation=createProjectConversation();
+function activeConversation(){return projectConversation.select(project.repo,project.facts?.ImportID);}
+function projectSourceContext(){
+ if(!project.repo)return {};
+ return archiveID.test(project.repo)?{source:'zip'}:
+  safeName.test(project.repo)?{source:'github',projectName:project.repo}:{};
+}
 
 let pendingCloud='', pendingTargetActions=null;
 let reviewedPublicSource=null;
@@ -43,8 +50,10 @@ function restoreSSHChat(){
 function resetSSHChat(){
  sshChatDraft=null;rememberSSHChat();window.drydockSSHChat?.clear();
 }
-document.addEventListener('drydock:workspace-reset',()=>{resetSSHChat();clearPendingCloud();});
+document.addEventListener('drydock:workspace-reset',()=>{projectConversation.clear();resetSSHChat();clearPendingCloud();});
+document.addEventListener('drydock:source-cleared',()=>projectConversation.clear());
 document.addEventListener('drydock:repo',()=>queueMicrotask(()=>{
+ activeConversation();
  if(sshChatDraft&&sshChatDraft.scope!==sshDraftScope()){resetSSHChat();clearPendingCloud();}
 }));
 
@@ -84,13 +93,14 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  body.textContent='Drydock is reading your SSH details…';
  card.dataset.sshPending='true';
  const current=()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
+ const chatEpoch=activeConversation();
  let reply=modelReply;
  if(!reply){
   try{
    const request=message||'Help me continue the current SSH setup using the fields we already have.';
    const res=await localPost('/api/conversation',{
-    mode:'deployment',phase:'connect-'+d.target,sshContext:{host:!!d.host,user:!!d.user,target:d.target,present:true},
-    messages:[{role:'user',content:request}]
+    mode:'deployment',...projectSourceContext(),phase:'connect-'+d.target,sshContext:{host:!!d.host,user:!!d.user,target:d.target,present:true},
+    messages:projectConversation.messages(request)
    });
    if(!current()){card.remove();return;}
    const proposed=message?groundedSSHHint(res.ssh,message)?.details:null;
@@ -108,6 +118,7 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
    d.host?'I have the address. What is the SSH username?':'I have the username. What is the server IP or hostname?';
  if(reply&&!maybeCredential.test(reply)&&!(ready&&sshReplyRepeatsSetup(reply))){
   labelModelReply(card);body.textContent=reply;
+  if(message)projectConversation.remember(chatEpoch,message,reply);
  }else{
   card.querySelector('.message-label').textContent='Drydock · SSH setup';
   body.textContent=(reply?'':'Model reply unavailable. ')+fallback;
@@ -217,22 +228,25 @@ async function deploymentGuidance(card,kind,request){
  const node=card.querySelector('.message-text');
  const retry=add('button','Retry guidance',card,'rail-action');
  retry.type='button';retry.hidden=true;
- const scope=JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]);
+ const snapshot=()=>JSON.stringify([activeConversation(),project.target,window.drydockWorkflow?.chatContext()]);
+ const scope=snapshot();
  async function run(){
   retry.hidden=true;
   node.textContent='Drydock is thinking…';
   try{
+   if(scope!==snapshot())return;
+   const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
    const result=await localPost('/api/conversation',{
     mode:'deployment',guide:kind,...currentRepoReview(),target:project.probe?.reachable?project.target:'',
-    ...(project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),
+    ...projectSourceContext(),
     ...(workflow?.phase?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),
-    messages:[{role:'user',content:request}]
+    messages:projectConversation.messages(request)
    });
-   if(!card.isConnected||scope!==JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]))return;
+   if(!card.isConnected||scope!==snapshot())return;
    node.textContent=result.reply;
    labelModelReply(card.closest('article')||card);
-   lane.deployment.guidance={scope,request,reply:result.reply.slice(0,900)};
+   projectConversation.remember(chatEpoch,request,result.reply);
   }catch(_){
    if(!card.isConnected)return;
    node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
@@ -245,12 +259,10 @@ async function deploymentGuidance(card,kind,request){
 async function talk(mode,message,where,{view=''}={}){
  const desc=lane[mode];
  if(desc.busy)return;
- const conversationScope=()=>mode==='deployment'?
-  JSON.stringify([project.repo,window.drydockWorkflow?.memoryScope(),pendingCloud]):null;
- const workflowScope=conversationScope();
- if(mode==='deployment'&&desc.scope!==workflowScope){
-  desc.scope=workflowScope;desc.history=[];
- }
+ const chatEpoch=mode==='deployment'?activeConversation():null;
+ const currentProject=()=>mode==='side'||chatEpoch===activeConversation();
+ const actionScope=()=>JSON.stringify([activeConversation(),project.target,project.probe?.reachable,pendingCloud]);
+ const requestedActionScope=mode==='deployment'?actionScope():null;
  desc.busy=true;
  const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
  button.disabled=true;
@@ -258,10 +270,8 @@ async function talk(mode,message,where,{view=''}={}){
  const wait=showMessage(where,'assistant','Drydock is thinking…');
  try{
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
-  const guide=mode==='deployment'?desc.guidance:null;
-  const carry=guide&&guide.scope===JSON.stringify([project.repo,project.target,workflow])&&desc.history.length===0?
-   [{role:'user',content:guide.request},{role:'assistant',content:guide.reply}]:[];
-  const messages=[...carry,...desc.history,{role:'user',content:message}].slice(-7);
+  const messages=mode==='deployment'?projectConversation.messages(message):
+   [...desc.history,{role:'user',content:message}].slice(-7);
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
@@ -271,15 +281,16 @@ async function talk(mode,message,where,{view=''}={}){
   const result=await localPost('/api/conversation',{
    mode,...(mode==='deployment'?currentRepoReview():{}),
    ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),
-   ...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
+   ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
   });
   wait.remove();
-  if(mode==='deployment'&&conversationScope()!==workflowScope)return;
+  if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
   const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
     sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
   const card=showMessage(where,'assistant',result.reply);labelModelReply(card);
-  desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
+  if(mode==='deployment')projectConversation.remember(chatEpoch,message,result.reply);
+  else desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'&&view){
    // The user's explicit view request can open the existing UI; model text is
    // not authorization to execute commands or edit files.
@@ -291,6 +302,7 @@ async function talk(mode,message,where,{view=''}={}){
    if(Object.hasOwn(labels,result.action)){
     const click=add('button',result.action==='ssh'?labels.ssh:'Open '+labels[result.action],card,'rail-action');click.type='button';
     click.addEventListener('click',()=>{
+     if(actionScope()!==requestedActionScope)return;
      if(result.action!=='ssh'){showWorkspaceFromChat(result.action);return;}
      if(sshChatDraft?.scope===sshDraftScope())presentSSHChat();
      else if(chosenCloud===pendingCloud&&chosenCloud){sshChatDraft={scope:sshDraftScope(),target:chosenCloud};presentSSHChat();}
@@ -318,6 +330,7 @@ async function talk(mode,message,where,{view=''}={}){
   }
  }catch(error){
   wait.remove();
+  if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
   const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.');
   if(view){showWorkspaceFromChat(view,'',{receipt:false});return;}
   if(mode==='deployment'&&!project.probe?.reachable){
