@@ -1,3 +1,5 @@
+<img src="cmd/drydock/web/drydock.svg" width="64" height="64" alt="Drydock logo">
+
 # Drydock
 
 Drydock is a local-first DevOps workbench for rehearsing a change and exporting a patch with evidence.
@@ -38,3 +40,18 @@ Drydock keeps target checks, source discovery, infrastructure planning, CI, CD, 
 - **Deploy, verify, monitor:** the workflow map describes the remaining stages. External controllers, runner enrollment, deployment execution, and application-specific URL verification are not implied by a package install. The Parcel fixture is offline, and a Docker-ready target is not evidence that an app was deployed.
 
 Server Files are browser-local drafts scoped to the verified target and project, not an SSH file browser. An unverified target hides its drafts without deleting them.
+
+### Preview a private GitHub checkout locally
+
+Use your normal Git sign-in to clone the private repository and check out the branch you want to preview. From the Drydock checkout, create the ignored file `.drydock/local-repo-preview.json` with mode `0600`:
+
+```json
+{
+  "Repo": "your-org/your-repo",
+  "Checkout": "/absolute/path/to/your/local/checkout",
+  "Branch": "your-test-branch",
+  "AppDir": "optional-path-to-app"
+}
+```
+
+Leave `AppDir` empty for an app at the repository root. Paste the repository's GitHub URL in deployment chat after choosing a target. Drydock verifies the local origin and branch and classifies **committed filenames** at the current commit. It does not fetch, inspect file contents, run build scripts, send repository data to the model, or collect GitHub credentials. To preview a newer revision, update the checkout using your own Git workflow.

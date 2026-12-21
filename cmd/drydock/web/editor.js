@@ -49,6 +49,7 @@ async function loadDraftProfiles(){
   for(const target of ['aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
  }catch(_){draftProfiles={};}
  selectDraftScope(currentDraftTarget,currentDraftRepo);
+ document.dispatchEvent(new Event('drydock:workspace-ready'));
 }
 function selectDraftScope(target, repo, verified=draftTargetVerified&&target===currentDraftTarget){
  const wasEditable=canWriteServerDrafts();
@@ -91,7 +92,7 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat'&&activeTab!=='parcel')showDraftEditor(activeTab);
  renderDraftTree();
 }
-function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified;}
+function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified&&!(typeof window!=='undefined'&&window.drydockWorkflow?.wouldBlock('files'));}
 function writeServerDraft(path,value){
  if(!canWriteServerDrafts())throw Error('Choose a platform and verify its connection before changing deployment drafts.');
  const next=new Map(serverDrafts);
@@ -169,7 +170,7 @@ function renderDraftTree(note=editorFetchNote){
  }
  tree.replaceChildren();
  if(files.size)draw(root,tree,'',0);
- else if(!note)add('p',!currentDraftTarget?'Choose and verify a target to open Server Files.':serverDraftKey?!canWriteServerDrafts()?'Saved drafts stay hidden until you verify this target.':'No deployment files for this workspace.':draftProfiles?'No configured workspace for this server.':'Checking workspace configuration…',tree,'muted');
+ else if(!note&&canWriteServerDrafts())add('p','No deployment files for this workspace.',tree,'muted');
 }
 function updateEditorPosition(){
  const lineCount=fileCode.value.split('\n').length;
@@ -230,6 +231,7 @@ function openDraftDialog(intent,path,trigger){
  (intent==='delete'?editorDialogCancel:editorPath).focus();
 }
 function openFileGuide(){
+ if(typeof window!=='undefined'&&window.drydockWorkflow?.block('files'))return;
  guideAction('Server Files',!serverDraftKey&&draftTargetVerified?
   'The target responded, but no configured draft workspace is available. In Cloud Platforms, check the target configuration, then reload Drydock and verify the connection again.':
   'Choose This computer, AWS, or Azure and verify the connection. Then open Server Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{

@@ -23,19 +23,122 @@
   const button=add('button',label,card,'rail-action');
   button.type='button';button.addEventListener('click',run);return button;
  }
+ const nextButton=document.getElementById('project-next-step');
+ const releaseSteps=[
+  {id:'target',title:'Verify the target'},
+  {id:'repository',title:'Preview the repository'},
+  ...textByStep,
+  {id:'prepare',title:'Prepare deployment files'},
+  {id:'approval',title:'Dry run and approve'},
+  {id:'deploy',title:'Deploy and verify'}
+ ];
+ const helpFor={
+  target:'Choose This computer or configure your AWS or Azure VM, then run the read-only connection check.',
+  repository:'In deployment chat, enter the GitHub URL and wait for the repository preview. For a private repo, register its local checkout first.',
+  infrastructure:'Choose whether to use the existing target or an infrastructure-as-code tool.',
+  build:'Choose what will build and test this release, such as Jenkins or a manually verified artifact.',
+  delivery:'Choose how the artifact reaches the selected target, such as Docker & Compose.',
+  monitoring:'Choose how to observe the deployment.',
+  prepare:'Review the exact files and tools for this project. Drafts do not apply to the server.',
+  approval:'Review and rehearse the exact changes on the selected target. This preview has tool checks and install review, but no general release executor.',
+  deploy:'This preview cannot approve or launch an app release from this workflow. A verified external run can appear separately as evidence.'
+ };
+ function current(){
+  if(!project.probe?.reachable||!project.target||project.pending)return 'target';
+  if(!project.repoFresh||!project.repo)return 'repository';
+  const key=planKey();
+  if(!key)return 'infrastructure';
+  const choices=planChoices(key);
+  return textByStep.find(step=>!Object.hasOwn(choices,step.id))?.id||'prepare';
+ }
+ function rank(id){return releaseSteps.findIndex(stage=>stage.id===id);}
+ const requiredStage={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository',deployment:'prepare'};
+ const stepLabels={
+  target:'Choose a deployment target',repository:'Add a GitHub repository',
+  infrastructure:'Choose infrastructure',build:'Choose CI and build',
+  delivery:'Choose delivery',monitoring:'Choose monitoring',prepare:'Review deployment plan',
+  approval:'Review the dry-run requirements',deploy:'Review deployment requirements'
+ };
+ function showGate(feature,stage){writeGuide(stage);}
+ function wouldBlock(feature){
+  return Object.hasOwn(requiredStage,feature)&&rank(current())<rank(requiredStage[feature]);
+ }
+ function block(feature){
+  if(!wouldBlock(feature))return false;
+  showGate(feature,current());return true;
+ }
+ function renderPanelGuidance(at){
+  const terminalLocked=wouldBlock('terminal');
+  const toolsLocked=wouldBlock('tools');
+  document.getElementById('terminal-gate').hidden=!terminalLocked;
+  document.getElementById('terminal-run-menu').hidden=terminalLocked;
+  document.getElementById('terminal-gate-description').textContent='Choose and verify a target in main chat to run read-only commands.';
+  document.getElementById('tools-gate').hidden=!toolsLocked;
+  document.getElementById('tools-gate-description').textContent='Browse tools now. To check or install them, finish setup in main chat. Next: '+stepLabels[at]+'.';
+  document.getElementById('files-gate-title').textContent=wouldBlock('files')?stepLabels[at]:'Set up your draft workspace';
+  document.getElementById('files-gate-description').textContent=wouldBlock('files')?
+   'Choose a target and finish the deployment plan in main chat. Your drafts will appear here.':
+   'Drydock needs a configured draft workspace before you can create files.';
+ }
+ function chooseDelivery(method){
+  const at=current();
+  if(rank(at)<rank('delivery')){showGate('deployment',at);return false;}
+  const key=planKey();if(!key)return false;
+  const choices=planChoices(key);
+  const delivery=method==='docker'?'docker':'native';
+  if(choices.delivery===delivery)return true;
+  if(at!=='delivery'){showGate('deployment','delivery');return false;}
+  try{localStorage.setItem(key,JSON.stringify({...choices,delivery}));}
+  catch(_){return false;}
+  project.method=method;project.draft=false;renderTools();render();
+  selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
+  writeGuide();return false;
+ }
+ function render(){
+  const at=current(), atIndex=rank(at), choices=planChoices(planKey());
+  nextButton.textContent=stepLabels[at];
+  document.getElementById('starter-pipeline').textContent=!project.target?'Guide me through setup':stepLabels[at];
+  renderPanelGuidance(at);
+  stagesProject.replaceChildren();
+  for(const [i,stage] of releaseSteps.entries()){
+   const state=i<atIndex?'done':i===atIndex?'active':'locked';
+   const row=add('li','',stagesProject,'project-stage '+state);
+   const head=add('button','',row,'project-stage-row project-stage-button');
+   head.type='button';
+   if(state==='active')head.setAttribute('aria-current','step');
+   if(state==='locked')head.title='See the prerequisite in deployment chat';
+   add('strong',(i+1)+'. '+stage.title,head);
+   add('span',state==='done'?'Done':state==='active'?'Next':'Later',head,'project-chip');
+   if(state==='active')add('small',helpFor[stage.id],row);
+   if(state==='done'&&choices[stage.id])add('small',stage.choices.find(([v])=>v===choices[stage.id])?.[1]||'',row);
+   head.addEventListener('click',()=>state==='locked'?showGate('deployment',at==='prepare'&&i===atIndex+1?'approval':at==='prepare'?'deploy':at):writeGuide());
+  }
+
+ }
+ window.drydockWorkflow={block,wouldBlock,chooseDelivery,render};
+ nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
- function writeGuide(){
+ function writeGuide(stage=current()){
   focusChat();activeCard?.remove();
+  if(stage==='approval'||stage==='deploy'){
+   activeCard=showMessage(thread,'assistant',helpFor[stage]);
+   action(activeCard,'Review deployment plan',()=>writeGuide());
+   activeCard.scrollIntoView({block:'nearest'});
+   return;
+  }
   if(!project.target||!project.probe?.reachable||project.pending){
    const card=showMessage(thread,'assistant','Step 1 · Choose and verify the server you want to deploy to.');
    activeCard=card;suggestTargets(card,project.target&&draftProfiles?.[project.target]?project.target:'');
    add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
+   card.scrollIntoView({block:'nearest'});
    return;
   }
-  if(!project.repoFresh){
-   const card=showMessage(thread,'assistant','Step 2 · Share the public GitHub URL so we can check the project’s stack.');
+  if(!project.repoFresh||!project.repo){
+   const card=showMessage(thread,'assistant','Step 2 · Share the GitHub URL so we can check the project’s stack. Private repositories need a registered local checkout.');
    activeCard=card;
    if(project.repo)action(card,'Preview '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
+   action(card,'Enter GitHub URL',focusComposer);
+   card.scrollIntoView({block:'nearest'});
    return;
   }
   const key=planKey();
@@ -63,13 +166,20 @@
    const buttons=add('div','',card,'suggested-targets');
    for(const [value,label] of next.choices)action(buttons,label,()=>{
     if(planKey()!==key||!project.probe?.reachable)return;
+    if(current()!==next.id)return;
     try{localStorage.setItem(key,JSON.stringify({...planChoices(key),[next.id]:value}));}
     catch(_){add('p','Could not save that choice; no changes were made.',card,'muted');return;}
+    if(next.id==='delivery'){project.method=value==='docker'?'docker':value==='native'?'native':'';project.draft=false;}
+    renderTools();
+    render();
+    selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
     showMessage(thread,'user',label);
     writeGuide();
    });
    add('p','This records a choice only. We’ll check and review any needed tool before installing it.',card,'muted');
   }else{
+   action(card,'Open deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'})));
+   action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
    add('p','Next: review the exact infrastructure and delivery files, rehearse the changes, and approve the release. A deployment URL is only ready after a real service check.',card);
    const tools=add('div','',card,'suggested-targets');
    for(const step of lines){
@@ -82,8 +192,11 @@
   if(lines.length)action(card,'Edit choices from the start',()=>{
    if(planKey()!==key)return;
    try{localStorage.removeItem(key);}catch(_){return;}
+   project.method='';project.draft=false;renderTools();render();selectDraftScope(project.target,project.repo);
+   document.dispatchEvent(new Event('drydock:workflow-changed'));
    writeGuide();
   });
+  const help=action(card,'Troubleshoot deployment plan',()=>{});help.dataset.helpFeature='deployment';
   card.scrollIntoView({block:'nearest'});
  }
  function showAWSSecurity(){
@@ -101,17 +214,36 @@
    const link=add('a',label,docs,'rail-action');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   }
   add('p','This is guidance. Drydock has not audited your AWS account, VPC, or IAM settings, and nothing was changed.',card,'muted');
-  action(card,'Continue deployment plan',writeGuide);
+  action(card,'Continue deployment plan',()=>writeGuide());
   card.scrollIntoView({block:'nearest'});
  }
+ render();
+ document.dispatchEvent(new Event('drydock:workflow-changed'));
  document.addEventListener('drydock:aws-security',showAWSSecurity);
- document.addEventListener('drydock:continue-deployment',writeGuide);
- document.getElementById('starter-pipeline').addEventListener('click',writeGuide);
+ document.addEventListener('drydock:continue-deployment',()=>writeGuide());
+ function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
+ for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
+  document.getElementById(id).addEventListener('click',()=>writeGuide());
+ }
+ document.getElementById('starter-local').addEventListener('click',()=>{
+  if(!checkingTarget&&!lane.deployment.busy)chooseTarget('local');
+ });
+ document.getElementById('starter-cloud').addEventListener('click',()=>{
+  focusChat();activeCard?.remove();
+  activeCard=showMessage(thread,'assistant','Where should this app run? Choose a server to open its SSH connection guide. No changes will run.');
+  for(const id of ['aws','azure'])action(activeCard,'Set up '+targetNames[id],()=>openSSHSetup(id));
+  activeCard.scrollIntoView({block:'nearest'});
+ });
+ document.getElementById('starter-repo').addEventListener('click',()=>{
+  focusChat();activeCard?.remove();
+  activeCard=showMessage(thread,'assistant',project.probe?.reachable?'Paste your GitHub repository URL to preview the project.':'Paste your GitHub repository URL. We’ll keep it for this chat and ask you to choose a target before scanning.');
+  activeCard.scrollIntoView({block:'nearest'});focusComposer();
+ });
  document.addEventListener('drydock:optional-tool',event=>{
   const {label,message}=event.detail||{};
   if(typeof label!=='string'||typeof message!=='string')return;
   const card=showMessage(thread,'assistant',label+' · Optional tool setup\n'+message);
-  action(card,'Continue deployment plan',writeGuide);
+  action(card,'Continue deployment plan',()=>writeGuide());
   add('p','You can set this up now or leave it for later. We’ll walk through the project together in the main chat and check each tool when we need it.',card,'muted');
  });
 }

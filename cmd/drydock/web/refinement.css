@@ -140,3 +140,110 @@
 @media(max-width:365px){
  .workbench-status span:not([id]){display:none}
 }
+
+.sidebar-help-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#workspace-sidebar #feature-help-active{min-height:24px;font-size:11px;padding:2px 7px;margin:0;text-transform:none;letter-spacing:0}
+#setup-panel :is(#setup-controls,#setup-location,#feature-chat-intro)[hidden]{display:none}
+#feature-chat-intro p{margin:2px 0;font-size:12px;color:var(--secondary)}
+#ssh-setup-form [data-help-feature=ssh],.ssh-steps [data-help-feature=ssh]{justify-self:start}
+
+#ssh-guide-document{width:min(880px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 36px);padding:0;border:1px solid var(--border);border-radius:14px;color:var(--ink);background:var(--panel);box-shadow:var(--ui-shadow)}
+#ssh-guide-document::backdrop{background:#13233888}
+.ssh-document-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 22px;border-bottom:1px solid var(--border);background:var(--panel)}
+#workspace-sidebar .ssh-document-header p{font-size:10px;letter-spacing:.12em;margin:0 0 5px}
+#workspace-sidebar .ssh-document-header h2{font-size:20px;margin:0}
+.ssh-document-body{padding:16px 22px 22px}
+.ssh-document-tip{padding:10px 13px;margin:0 0 15px;background:var(--accent-soft);border-radius:8px;line-height:1.5}
+#ssh-guide-document .ssh-steps{padding-inline-start:23px}
+#ssh-guide-document .ssh-steps li{margin-bottom:13px}
+#ssh-guide-document .chat-code pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:none}
+@media(max-width:520px){.ssh-document-header,.ssh-document-body{padding-inline:13px}}
+
+.ssh-document-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+#ssh-document-chat{display:none}
+#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])){width:min(1110px,calc(100vw - 32px))}
+#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])) .ssh-document-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,1fr);align-items:start}
+#ssh-document-chat:has(#setup-panel:not([hidden])){display:block;position:sticky;top:66px;padding:12px 12px 12px 0}
+#ssh-document-chat #setup-panel{position:relative;inset:auto;width:100%;max-width:none;height:min(550px,calc(100dvh - 140px));max-height:none;box-shadow:none}
+#ssh-document-chat :is(#setup-minimize,#setup-maximize){display:none}
+@media(max-width:745px){#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])) .ssh-document-grid{grid-template-columns:minmax(0,1fr)}#ssh-document-chat:has(#setup-panel:not([hidden])){position:static;grid-row:1;padding:12px}#ssh-document-chat #setup-panel{height:400px}}
+#setup-panel:has(#feature-chat-intro:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#setup-panel .btw-thread{min-height:0}
+
+.workflow-welcome{margin-top:13px}
+#starter-pipeline{min-height:36px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:5px 13px;font-weight:700}
+#starter-pipeline:hover{filter:brightness(.94)}
+/* Terminal never takes space out of the composer or lets the welcome area paint into it. */
+#overview:has(#terminal-panel:not([hidden])) #chat-pane{min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr) auto auto}
+#overview:has(#terminal-panel:not([hidden])) #setup-thread{min-height:0;overflow:auto;contain:paint;padding-block:8px 10px;scroll-padding-block:8px}
+#overview:has(#terminal-panel:not([hidden])) #target-check{margin-block:4px 4px;box-shadow:none;align-self:start}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome{padding:1px 0 5px;margin:auto auto 0}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome :is(.welcome-mark,.chat-kicker){display:none}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome h1{font-size:clamp(23px,3.4vw,34px);margin:0 0 4px}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome>p{font-size:13px;margin:0 auto 5px}
+#overview:has(#terminal-panel:not([hidden])) .workflow-welcome{margin-top:5px}
+#overview:has(#terminal-panel:not([hidden])) #starter-pipeline{min-height:29px}
+#overview #terminal-panel{flex-basis:min(255px,30%)}
+@media(max-height:650px){#overview:has(#terminal-panel:not([hidden])) .chat-welcome>p{display:none}}
+
+#project-workspace{--status-height:40px}
+#project-workspace .workbench-status{gap:9px}
+#project-workspace #help-launcher{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:29px;padding:4px 10px;background:var(--nav);color:var(--nav-ink);border:1px solid var(--nav-hover);border-radius:8px;font-size:12px;font-weight:720;letter-spacing:.005em}
+#project-workspace #help-launcher:hover,#project-workspace #help-launcher[aria-expanded=true]{background:var(--nav-hover)}
+#help-launcher:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#help-launcher svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#overview:not(:has(#terminal-panel:not([hidden]))) #btw-panel{bottom:calc(var(--status-height) + 9px);right:10px;height:min(485px,calc(100dvh - 78px))}
+#btw-thread{min-height:0}
+.general-help-intro{padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.general-help-intro p{font-weight:760;font-size:15px;margin:0 0 4px}
+.general-help-intro small{font-size:12px;color:var(--secondary);line-height:1.45}
+.general-help-prompts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+@media(max-width:600px){
+ #project-workspace .workbench-host,#project-workspace #status-terminal{display:none}
+ #project-workspace #status-target{min-width:0}
+ #project-workspace #status-connection-text{display:none}
+}
+/* The Help launcher opens its own workspace area, not an overlay over deployment chat. */
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))){
+ display:grid;grid-template-columns:minmax(0,1fr) min(40%,402px);grid-template-rows:auto minmax(0,1fr);overflow:hidden
+}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #workspace-tabs{grid-area:1/1/2/-1}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) :is(#chat-pane,#file-pane,#parcel-pane){grid-area:2/1/3/2;min-width:0;min-height:0}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #btw-panel{
+ grid-area:2/2/3/3;position:relative;inset:auto;width:auto;height:auto;min-width:0;min-height:0;border:0;border-inline-start:1px solid var(--border);border-radius:0;box-shadow:none;z-index:auto
+}
+@media(max-width:900px){
+ #overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(138px,43%)}
+ #overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #btw-panel{grid-area:3/1/4/2;border-inline-start:0;border-top:1px solid var(--border)}
+}
+
+/* Show a feature before offering contextual help; the main chat owns workflow choices. */
+.workflow-starters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 auto 10px;text-align:left;max-width:680px}
+.workflow-starters button{background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:11px;padding:11px 12px;min-width:0;text-align:left;cursor:pointer}
+.workflow-starters button:hover{border-color:var(--accent);background:var(--canvas)}
+.workflow-starters button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.workflow-starters strong,.workflow-starters small{display:block}
+.workflow-starters strong{font-size:13px;line-height:1.35}
+.workflow-starters small{margin-top:4px;color:var(--secondary);font-size:12px;line-height:1.35}
+.panel-gate{margin:8px 0 12px;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--surface)}
+.panel-gate p{font-size:13px;line-height:1.4;margin:0 0 7px}
+.gate-actions{display:flex;gap:6px;flex-wrap:wrap}
+#terminal-panel .terminal-gate{margin:6px 10px 0;padding:7px 10px;overflow:auto;max-height:70%}
+#terminal-panel:has(.terminal-gate:not([hidden])) #terminal-output:has(.terminal-empty){display:none}
+#overview:has(#terminal-panel:not([hidden])) .workflow-starters small{display:none}
+#overview:has(#terminal-panel:not([hidden])) .workflow-starters button{padding:6px 8px}
+@media(max-width:620px){.workflow-starters{grid-template-columns:1fr}.workflow-starters small{display:none}}
+
+/* Help opens as a readable guide. Chat is a separate, explicit mode. */
+#overview #btw-panel{grid-template-rows:auto minmax(0,1fr) auto auto}
+.help-doc{min-height:0;overflow:auto;padding:14px 16px;line-height:1.55;font-size:14px}
+.help-doc h3{font-size:15px;margin:0 0 7px}
+.help-doc p{margin:0 0 10px}
+.help-doc ol{padding-left:22px;margin:0 0 15px}
+.help-doc li+li{margin-top:6px}
+.help-doc-actions{padding:7px 12px;border-top:1px solid var(--border)}
+#setup-panel:has(#setup-guide:not([hidden])){grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
+#setup-panel:has(#feature-chat-intro:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto auto auto}
+#setup-panel:has(#setup-controls[hidden]):has(#setup-guide:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto auto}
+#setup-panel:has(#setup-controls:not([hidden])):has(#setup-form:not([hidden])){grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
+.btw-panel :is(.btw-thread,form,button)[hidden]{display:none}

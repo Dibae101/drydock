@@ -36,17 +36,18 @@
   button?.focus();
  });
  sidebarToggle.addEventListener('click',()=>show(selected===null?remembered:null));
- document.getElementById('status-target').addEventListener('click',()=>show('status'));
+ document.getElementById('status-target').addEventListener('click',()=>show(project.target?'status':'cloud'));
  const statusTarget=document.getElementById('status-target');
  const statusText=document.getElementById('status-target-text');
  const connectionText=document.getElementById('status-connection-text');
  function setConnection(){
-  statusText.textContent=targetNames[project.target]||'No target selected';
+  statusText.textContent=project.target?'Target: '+targetNames[project.target]:'No deployment target';
   const connection=project.pending?'checking':project.probe?.reachable?'verified':project.target?'unverified':'no-target';
   statusTarget.dataset.connection=connection;
-  connectionText.textContent={checking:'Checking…',verified:'Connected',unverified:'Verify connection','no-target':'Choose a target'}[connection];
+  connectionText.textContent={checking:project.target==='local'?'Checking readiness…':'Checking SSH…',verified:project.target==='local'?'Local target selected':'Connected',unverified:project.target==='local'?'Readiness check unavailable':'Verify SSH','no-target':'Choose where to deploy'}[connection];
  }
  document.addEventListener('drydock:target',setConnection);
+
  setConnection();
  const picker=document.getElementById('view-picker');
  const query=document.getElementById('view-query');
@@ -76,7 +77,7 @@
  });
  query.addEventListener('input',populate);
  query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
- show(window.matchMedia('(max-width: 760px)').matches?null:'files');
+ show(window.matchMedia('(max-width: 760px)').matches?null:'project');
 }
 
 const drydockTerminalPanel=document.getElementById('terminal-panel');
@@ -130,7 +131,15 @@ function writeDrydockTerminal(id,text,at,command=false){
  const hint=document.getElementById('terminal-command-hint');
  const available=new Map();
  let busy=false, loading=false;
- const verified=()=>server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ const locked=()=>window.drydockWorkflow?.wouldBlock('terminal');
+ const verified=()=>!locked()&&server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ function refreshGate(){
+  if(locked()){
+   controls.hidden=true;
+   menu.setAttribute('aria-expanded','false');
+  }
+  sync();
+ }
  function sync(){
   const connected=verified();
   form.hidden=!connected;guide.hidden=!!connected;
@@ -157,6 +166,7 @@ function writeDrydockTerminal(id,text,at,command=false){
   finally{loading=false;sync();}
  }
  menu.addEventListener('click',()=>{
+  if(locked())return;
   controls.hidden=!controls.hidden;
   menu.setAttribute('aria-expanded',String(!controls.hidden));
   if(controls.hidden)return;
@@ -166,7 +176,7 @@ function writeDrydockTerminal(id,text,at,command=false){
  server.addEventListener('change',sync);
  command.addEventListener('change',sync);
  connect.addEventListener('click',async()=>{
-  if(!server.value||busy||project.pending)return;
+  if(locked()||!server.value||busy||project.pending)return;
   const target=server.value;
   const id=beginDrydockTerminal(targetNames[target],'Checking connection · read-only');
   busy=true;sync();
@@ -182,6 +192,8 @@ function writeDrydockTerminal(id,text,at,command=false){
   if(controls.hidden||!busy)server.value=event.detail.target;
   sync();
  });
+ document.addEventListener('drydock:repo',refreshGate);
+ document.addEventListener('drydock:workflow-changed',refreshGate);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const item=available.get(command.value);

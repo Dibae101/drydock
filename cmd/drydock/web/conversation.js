@@ -14,6 +14,8 @@ document.addEventListener('pointerdown',event=>{
 });
 const sidePanel=document.getElementById('btw-panel');
 const sideToggle=document.getElementById('btw-toggle');
+const helpLauncher=document.getElementById('help-launcher');
+let helpReturn=null;
 const sideClose=document.getElementById('btw-close');
 const sideThread=document.getElementById('btw-thread');
 const sideForm=document.getElementById('btw-form');
@@ -22,13 +24,36 @@ const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 let pendingRepo='', hasRepo=false;
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
-function showSide(open){
+const sideGuide=document.getElementById('btw-guide');
+const sideMode=document.getElementById('btw-chat-mode');
+let sideChatActive=false;
+function setSideMode(chat){
+ sideChatActive=chat;
+ sideGuide.hidden=chat;sideThread.hidden=!chat;sideForm.hidden=!chat;
+ sideMode.textContent=chat?'Back to the guide':'Ask in side chat';
+ document.getElementById('btw-heading').textContent=chat?'Help side chat':'Help guide';
+ (chat?sideInput:sideGuide).focus();
+}
+function showSide(open,{chat=false}={}){
+ if(open&&sidePanel.hidden)helpReturn=document.activeElement;
  sidePanel.hidden=!open;
  sideToggle.setAttribute('aria-expanded',String(open));
- if(open){sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
- else if(!panes.chat.hidden)promptInput.focus();
+ helpLauncher.setAttribute('aria-expanded',String(open));
+ helpLauncher.setAttribute('aria-label',open?'Close Help':'Open Help guide');
+ if(open){
+  sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));setSideMode(chat);
+ }else{
+  if(helpReturn instanceof HTMLElement&&!helpReturn.closest('[hidden],#side-chat-menu'))helpReturn.focus();
+  else helpLauncher.focus();
+  helpReturn=null;
+ }
 }
-sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
+sideMode.addEventListener('click',()=>setSideMode(!sideChatActive));
+sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden,{chat:true}));
+helpLauncher.addEventListener('click',()=>showSide(sidePanel.hidden));
+document.getElementById('btw-next').addEventListener('click',()=>{
+ showSide(false);document.dispatchEvent(new Event('drydock:continue-deployment'));
+});
 sideClose.addEventListener('click',()=>showSide(false));
 sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
 
@@ -115,7 +140,7 @@ function targetHint(message){
 function suggestTargets(card,likely,onSelect=chooseTarget){
  const actions=add('div','',card,'suggested-targets');
  for(const id of likely?[likely]:['local','aws','azure']){
-  const b=add('button',likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
+  const b=add('button',id==='local'?'Use this computer':likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
   b.type='button';
   b.addEventListener('click',async()=>{
    if(checkingTarget||lane.deployment.busy)return;
@@ -164,8 +189,8 @@ function openSSHSetup(target){
  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:target}));
 }
 async function chooseTarget(id){
- showMessage(thread,'user','Check '+targetNames[id]);
- await checkTarget(id);
+ showMessage(thread,'user',id==='local'?'Use this computer as the deployment target':'Check '+targetNames[id]);
+ if(id!=='local'||project.target!==id||!project.probe?.reachable||project.pending)await checkTarget(id);
  if(!project.probe?.reachable){
   const guide=showMessage(thread,'assistant','That target isn’t verified yet. For a Linux VM, enter its address, SSH username and port in SSH connection setup, verify the fingerprint, then test the connection. No install ran.');
   if(id!=='local'){
@@ -176,34 +201,27 @@ async function chooseTarget(id){
   return;
  }
  if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
- else if(!project.repoFresh)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository without running its code.');
  else document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
 }
 async function scanRepo(url){
+ if(!project.probe?.reachable||project.pending){pendingRepo=url;document.dispatchEvent(new Event('drydock:continue-deployment'));return;}
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
- const card=showMessage(thread,'assistant','Checking the public GitHub file listing…');
+ const card=showMessage(thread,'assistant','Checking the repository file listing…');
  try{
   const r=await localPost('/api/repo-preview',{url});
   hasRepo=true;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   if(r.Description)add('p',r.Description,card);
-  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?'Default branch: '+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
+  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
+  if(r.LocalCheckout)add('small','Commit '+r.Revision.slice(0,12)+(r.AppDir?' · '+r.AppDir:''),card,'muted');
+  const help=add('button','Troubleshoot repository preview',card,'rail-action');help.type='button';help.dataset.helpFeature='repository';
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
-  add('small',r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
-  const integrationLabels={'github-actions':'GitHub Actions Runner','gitlab-runner':'GitLab Runner',jenkins:'Jenkins',pulumi:'Pulumi'};
-  for(const id of r.IntegrationTools||[]){
-   if(!Object.hasOwn(integrationLabels,id))continue;
-   const action=add('button','Review '+integrationLabels[id],card,'rail-action');
-   action.type='button';
-   action.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
-  }
-  add('p','How would you like to deploy it?',card);offerMethods(card);
-  const plan=add('button','Continue deployment plan',card,'rail-action');plan.type='button';
-  plan.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment')));
+  add('small',r.LocalCheckout?'Committed filenames from this computer only. No code or credentials were sent to the model.':r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
+  document.dispatchEvent(new Event('drydock:continue-deployment'));
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -220,7 +238,7 @@ targetForm.addEventListener('submit',async e=>{
  }
  const side=msg.match(/^\/btw(?:\s+([\s\S]+))?$/i);
  if(side){
-  showSide(true);
+  showSide(true,{chat:true});
   if(side[1]&&!lane.side.busy)await talk('side',side[1],sideThread);
   else if(side[1])sideInput.value=side[1];
   return;
@@ -235,6 +253,7 @@ targetForm.addEventListener('submit',async e=>{
  }
  const optional=msg.match(/^(?:review|install|check)\s+(caddy|jenkins|java|pulumi|gitlab runner|github cli)\s*$/i);
  if(optional){
+  if(window.drydockWorkflow?.block('tools'))return;
   const name=optional[1].toLowerCase(), id=({'gitlab runner':'gitlab-runner','github cli':'gh'})[name]||name;
   document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id}));
   document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:optional[1],message:'Tool Library is open for an optional check or install review. No install was requested.'}}));
@@ -245,7 +264,7 @@ targetForm.addEventListener('submit',async e=>{
  if(repos.length===1){
   const repo=repos[0][0];
   showMessage(thread,'user',msg);
-  if(checkedTarget)await scanRepo(repo);
+  if(project.probe?.reachable&&!project.pending)await scanRepo(repo);
   else{
    pendingRepo=repo;
    suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg));
