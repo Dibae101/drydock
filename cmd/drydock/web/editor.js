@@ -131,6 +131,26 @@ exportLegacyDrafts.addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(_){}
 });
+// Built-in, dependency-free icons shared by project and deployment trees.
+function decorateTreeRow(row,label,folder=false){
+ const types={
+  js:['script','JS'],mjs:['script','JS'],jsx:['script','JS'],ts:['script','TS'],tsx:['script','TS'],
+  json:['config','{}'],yaml:['config','Y'],yml:['config','Y'],toml:['config','T'],
+  py:['runtime','Py'],go:['runtime','Go'],rs:['runtime','Rs'],java:['runtime','J'],cs:['runtime','C♯'],
+  html:['markup','<>'],htm:['markup','<>'],css:['markup','#'],scss:['markup','#'],
+  md:['docs','M'],txt:['docs',''],sh:['terminal','>'],bash:['terminal','>'],ps1:['terminal','>'],
+  png:['image',''],jpg:['image',''],jpeg:['image',''],webp:['image',''],svg:['image',''],gif:['image',''],
+  lock:['config',''],ini:['config',''],conf:['config','']
+ };
+ const lower=label.toLowerCase();
+ const [type,glyph]=folder?['folder','']:lower==='dockerfile'||lower.startsWith('dockerfile.')?['container','']:
+  (Object.hasOwn(types,lower.split('.').at(-1))?types[lower.split('.').at(-1)]:['file','']);
+ row.classList.add('explorer-tree-row');
+ const icon=document.createElement('span');
+ icon.className='explorer-file-icon';icon.dataset.icon=type;icon.setAttribute('aria-hidden','true');icon.textContent=glyph;
+ const caption=document.createElement('span');caption.className='explorer-tree-label';caption.textContent=label;
+ row.replaceChildren(icon,caption);row.title=label;
+}
 function renderDraftTree(note=editorFetchNote){
  editorFetchNote=note;
  editorTreeStatus.hidden=!note;
@@ -155,15 +175,16 @@ function renderDraftTree(note=editorFetchNote){
    folder.dataset.folder=dir;
    folder.open=depth===0||expanded.has(dir)||activeTab.startsWith(dir);
    add('li','',listing).append(folder);
-   add('summary','▱ '+name,folder);
+   decorateTreeRow(add('summary','',folder),name,true);
    draw(child,folder,dir,depth+1);
   }
   for(const file of node.files){
-   const button=add('button',file.name,add('li','',listing),'tree-file');
+   const button=add('button','',add('li','',listing),'tree-file');
+   decorateTreeRow(button,file.name);
    button.type='button';
    button.dataset.file=file.path;
    if(activeTab===file.path)button.setAttribute('aria-current','true');
-   if(serverDrafts.has(file.path))button.title='Local draft';
+   if(serverDrafts.has(file.path))button.title=file.path+' · Local draft';
    button.addEventListener('click',()=>{openWorkspaceTab(file.path,file.name);fileCode.focus();});
   }
  }

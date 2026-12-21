@@ -365,7 +365,7 @@ document.addEventListener('drydock:target',({detail})=>{
 document.addEventListener('drydock:repo',({detail})=>{
  if(!safeName.test(detail.Repo)&&!archiveID.test(detail.Repo))return;
  if(archiveID.test(detail.Repo)&&detail.ArchiveName)rememberArchive(detail.ImportID,detail.ArchiveName);
- if(project.repo!==detail.Repo)project.draft=false;
+ if(project.repo!==detail.Repo){project.draft=false;project.method='';}
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
  saveProject();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);renderProject();renderTools();
 });

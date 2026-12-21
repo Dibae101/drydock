@@ -27,6 +27,7 @@ type chatRequest struct {
 	Mode     string
 	Target   string
 	Phase    string
+	Source   string
 	Memory   *planChatMemory
 	Messages []chatTurn
 }
@@ -65,11 +66,11 @@ var deploymentPhase = map[string]string{
 	"target":         "Help the user choose or verify the deployment target: this computer, AWS, or Azure. Do not redirect a server connection question to a repository or another provider.",
 	"connect-aws":    "The user chose AWS and is connecting a Linux server first. Answer their connection question, then point to Set up AWS SSH or a saved AWS connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
 	"connect-azure":  "The user chose Azure and is connecting a Linux server first. Answer their connection question, then point to Set up Azure SSH or a saved Azure connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
-	"repository":     "The target is ready. Help the user share or preview a GitHub repository; do not ask them to pick the target again.",
-	"infrastructure": "Target and repository setup are complete. Explain existing infrastructure and infrastructure-as-code choices if asked.",
-	"build":          "Target and repository setup are complete. Answer questions about CI, building, and testing this release.",
-	"delivery":       "Target and repository setup are complete. Answer questions about how to deliver this release.",
-	"monitoring":     "Target and repository setup are complete. Answer questions about how to monitor this release.",
+	"repository":     "The target is ready. Help the user preview a GitHub repository or import a local ZIP; do not ask them to pick the target again.",
+	"infrastructure": "Target and project-source setup are complete. Explain existing infrastructure and infrastructure-as-code choices if asked.",
+	"build":          "Target and project-source setup are complete. Answer questions about CI, building, and testing this release.",
+	"delivery":       "Target and project-source setup are complete. Answer questions about how to deliver this release.",
+	"monitoring":     "Target and project-source setup are complete. Answer questions about how to monitor this release.",
 	"prepare":        "The planning choices are recorded. Help with reviewing draft files and required tools. Do not imply anything was applied.",
 }
 
@@ -143,6 +144,10 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Invalid workflow phase", 400)
 			return
 		}
+		if in.Source != "" && (in.Mode != "deployment" || (in.Source != "zip" && in.Source != "github")) {
+			http.Error(w, "Invalid project source", 400)
+			return
+		}
 		for i, turn := range in.Messages {
 			if (turn.Role != "assistant" && turn.Role != "user") || len(turn.Content) > 2200 || strings.TrimSpace(turn.Content) == "" ||
 				(i == len(in.Messages)-1 && turn.Role != "user") {
@@ -164,6 +169,11 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			prompt = sidePrompt
 		} else if knownPhase {
 			prompt += "\nCurrent workflow phase: " + phase
+		}
+		if in.Source == "zip" {
+			prompt += "\nThe active source is an already imported local ZIP project. Do not ask for a GitHub URL unless the user wants to replace the source. You cannot see its files."
+		} else if in.Source == "github" {
+			prompt += "\nThe active source has already been previewed from GitHub. Do not ask for the URL again unless the user wants to change the source."
 		}
 		if len(decisions) > 0 {
 			prompt += "\nSaved planning decisions (not executed or approved): " + strings.Join(decisions, "; ") + "."

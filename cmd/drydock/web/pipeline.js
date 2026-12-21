@@ -74,7 +74,7 @@
  const nextButton=document.getElementById('project-next-step');
  const releaseSteps=[
   {id:'target',title:'Verify the target'},
-  {id:'repository',title:'Preview the repository'},
+  {id:'repository',title:'Preview the project source'},
   ...textByStep,
   {id:'prepare',title:'Prepare deployment files'},
   {id:'approval',title:'Dry run and approve'},
@@ -142,10 +142,35 @@
   selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
   writeGuide();return false;
  }
+ const sourceCard=document.getElementById('active-source-card');
+ const sourceContinue=document.getElementById('active-source-continue');
+ const sourceFiles=document.getElementById('active-source-files');
+ const sourceReplace=document.getElementById('active-source-replace');
+ function renderSource(at){
+  const ready=!!(project.repo&&project.repoFresh);
+  const zip=ready&&archiveID.test(project.repo);
+  sourceCard.hidden=!ready;
+  document.getElementById('chat-starters').hidden=ready;
+  if(!ready)return;
+  document.getElementById('active-source-kind').textContent=zip?'ACTIVE PROJECT · LOCAL ZIP':'ACTIVE PROJECT · GITHUB';
+  document.getElementById('active-source-title').textContent=projectSourceLabel();
+  const count=zip?project.facts?.Entries?.filter(entry=>!entry.Directory).length:null;
+  const status=zip?(count==null?'Source saved locally.':count+' '+(count===1?'file':'files')+' saved locally.'):
+   'Repository preview ready.';
+  document.getElementById('active-source-next').textContent=status+' Next: '+stepLabels[at]+'.';
+  sourceContinue.textContent=stepLabels[at];
+  sourceFiles.hidden=!zip;
+  sourceReplace.textContent=zip?'Replace with GitHub':'Use another GitHub repo';
+ }
+ sourceContinue.addEventListener('click',()=>writeGuide());
+ sourceFiles.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:open-archive')));
+ sourceReplace.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)promptForRepo();});
+ document.getElementById('active-source-saved').addEventListener('click',()=>document.getElementById('starter-saved-projects').click());
  function render(){
   const at=current(), atIndex=rank(at), choices=planChoices(planKey());
   nextButton.textContent=stepLabels[at];
   document.getElementById('starter-pipeline').textContent=!project.target?'Guide me through setup':stepLabels[at];
+  renderSource(at);
   renderPanelGuidance(at);
   renderMemory(at,choices);
   stagesProject.replaceChildren();
@@ -177,13 +202,16 @@
  function promptForRepo(){
   focusChat();activeCard?.remove();
   const targetReady=!!(project.target&&project.probe?.reachable&&!project.pending);
-  const card=showMessage(thread,'assistant',targetReady?
+  const zip=project.repoFresh&&archiveID.test(project.repo);
+  const card=showMessage(thread,'assistant',zip?
+   'Paste a GitHub repository URL and send it. The ZIP stays active until the preview succeeds, and you can reopen it later from Saved projects.':
+   targetReady?
    'Paste the repository link into the message box below and send it. I’ll preview the project so we can plan how to deploy it.':
    'Paste the repository link below and send it. I’ll preview it now, then help you choose where to deploy.');
   activeCard=card;
-  const title=add('h2','Enter your GitHub URL',card,'repo-prompt-heading');
+  const title=add('h2',zip?'Replace project source':'Enter your GitHub URL',card,'repo-prompt-heading');
   card.querySelector('.message-text').before(title);
-  action(card,'Import a project ZIP',()=>document.dispatchEvent(new Event('drydock:open-archive')));
+  if(!zip)action(card,'Import a project ZIP',()=>document.dispatchEvent(new Event('drydock:open-archive')));
   add('p','Using a private repo? Register its local checkout first. Don’t paste an access token.',card,'muted');
   if(targetReady&&project.repo&&!project.repoFresh)
    action(card,'Preview saved repo: '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
@@ -289,6 +317,7 @@
  document.addEventListener('drydock:aws-security',showAWSSecurity);
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
  document.addEventListener('drydock:choose-repository',promptForRepo);
+ document.addEventListener('drydock:repo',()=>{activeCard?.remove();activeCard=null;});
  document.addEventListener('drydock:source-cleared',()=>{activeCard?.remove();activeCard=null;render();});
  function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
  for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){

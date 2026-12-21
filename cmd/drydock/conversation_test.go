@@ -177,3 +177,34 @@ func TestConversationCarriesPlanDecisionsAndNote(t *testing.T) {
 		t.Fatalf("unexpected completions: %d", calls)
 	}
 }
+
+func TestConversationUsesImportedSourceWithoutSharingFiles(t *testing.T) {
+	mux := http.NewServeMux()
+	calls := 0
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		calls++
+		if !strings.Contains(turns[0].Content, "already imported local ZIP project") ||
+			!strings.Contains(turns[0].Content, "You cannot see its files") {
+			t.Fatalf("expected local source context, got %v", turns)
+		}
+		return "Choose a target for the imported project.", nil
+	}, nil)
+	for _, tc := range []struct {
+		mode, source string
+		code         int
+	}{
+		{"deployment", "zip", 200},
+		{"side", "zip", 400},
+		{"deployment", "arbitrary", 400},
+	} {
+		body := `{"mode":"` + tc.mode + `","source":"` + tc.source + `","messages":[{"role":"user","content":"What next?"}]}`
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != tc.code {
+			t.Fatalf("got %d, want %d: %s", w.Code, tc.code, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("model called %d times; want one", calls)
+	}
+}

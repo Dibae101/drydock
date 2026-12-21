@@ -124,21 +124,21 @@
    const ul=add('ul','',parent,'tree-list');
    for(const [label,child] of [...node.dirs].sort(([a],[b])=>a.localeCompare(b))){
     const folder=add('details','',add('li','',ul));
-    add('summary',label,folder);
+    decorateTreeRow(add('summary','',folder),label,true);
     folder.open=depth===0&&node.dirs.size===1;
     draw(child,folder,depth+1);
    }
    for(const entry of node.files.sort((a,b)=>a.Path.localeCompare(b.Path))){
     const label=entry.Path.split('/').at(-1);
-    const button=add('button',label,add('li','',ul),'tree-file');button.type='button';
-    button.dataset.fileKind=({js:'JS',ts:'TS',json:'JSON',yaml:'YAML',yml:'YAML',py:'PY',go:'Go',md:'MD',toml:'TOML',sh:'SH',html:'HTML',css:'CSS'})[label.split('.').at(-1).toLowerCase()]||'FILE';
+    const button=add('button','',add('li','',ul),'tree-file');button.type='button';
+    decorateTreeRow(button,label);
     button.addEventListener('click',()=>{openWorkspaceTab('archive:'+entry.Path,label);fileCode.focus();});
    }
   }
   archiveTree.replaceChildren();
   const folder=add('details','',archiveTree);
   folder.open=true;
-  add('summary',name,folder);
+  decorateTreeRow(add('summary','',folder),name,true);
   draw(root.files.length===0&&root.dirs.size===1?[...root.dirs.values()][0]:root,folder,0);
   archiveTree.hidden=false;
  }
@@ -199,5 +199,5 @@
   }
  }
  document.addEventListener('drydock:restore-archive',event=>restoreProject(event.detail));
- restoreProject();
+ restoreProject().finally(()=>delete document.documentElement.dataset.restoringSource);
 }

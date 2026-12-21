@@ -106,7 +106,7 @@ async function talk(mode,message,where){
  const desc=lane[mode];
  if(desc.busy)return;
  const conversationScope=()=>mode==='deployment'?
-  window.drydockWorkflow?.memoryScope()??(pendingCloud?'connect:'+pendingCloud:null):null;
+  JSON.stringify([project.repo,window.drydockWorkflow?.memoryScope(),pendingCloud]):null;
  const workflowScope=conversationScope();
  if(mode==='deployment'&&desc.scope!==workflowScope){
   desc.scope=workflowScope;desc.history=[];
@@ -122,7 +122,7 @@ async function talk(mode,message,where){
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const result=await localPost('/api/conversation',{
-   mode,target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
+   mode,...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
   });
   wait.remove();
   if(mode==='deployment'&&conversationScope()!==workflowScope)return;
@@ -324,11 +324,17 @@ async function continueAfterTarget(){
  document.dispatchEvent(new Event('drydock:continue-deployment'));
 }
 async function scanRepo(url,{cloud=''}={}){
+ if(hasUnsavedDrafts()){showMessage(thread,'assistant','Save your open deployment drafts before switching project source.');return;}
+ const original=project.repo;
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
  const card=showMessage(thread,'assistant','Checking the repository file listing…');
  try{
   const r=await localPost('/api/repo-preview',{url});
+  if(project.repo!==original||hasUnsavedDrafts()){
+   card.querySelector('.message-text').textContent='The workspace changed while I was checking GitHub. Your current source is unchanged.';
+   return;
+  }
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   if(r.Description)add('p',r.Description,card);

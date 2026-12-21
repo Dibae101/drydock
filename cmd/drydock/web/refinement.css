@@ -435,3 +435,73 @@
  width:100%;text-align:start;white-space:normal;overflow-wrap:anywhere;margin:0
 }
 #panel-files #archive-actions #archive-location{margin:0}
+
+/* Active project replaces first-run prompts without taking over Files. */
+#overview #chat-starters[hidden],#active-source-card[hidden],#active-source-card [hidden]{display:none}
+#active-source-card{
+ flex:none;width:min(100%,630px);margin:0 auto;padding:16px;border:1px solid var(--border);
+ border-radius:14px;background:var(--panel);text-align:start;min-width:0;
+}
+#overview .thread:not(:has(.bubble)) #active-source-card{margin-block:auto}
+#active-source-kind{margin:0 0 4px;color:var(--accent);font-size:10px;letter-spacing:.1em}
+#active-source-title{margin:0;font-size:clamp(19px,3vw,27px);line-height:1.25;overflow-wrap:anywhere}
+#active-source-next{margin:5px 0 0;color:var(--secondary);font-size:13px;line-height:1.45}
+.active-source-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#active-source-continue{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* Explorer: inline disclosure arrows, clear folder silhouettes, and nested guides. */
+#project-workspace :is(#archive-tree,#workspace-tree) .tree-list{list-style:none;margin:0;padding:0}
+#project-workspace :is(#archive-tree,#workspace-tree) .tree-list li{margin:0}
+#project-workspace :is(#archive-tree,#workspace-tree) details>.tree-list{
+ margin-inline-start:13px;padding-inline-start:7px;border-inline-start:1px solid var(--border)
+}
+#project-workspace :is(#archive-tree,#workspace-tree) .explorer-tree-row{
+ display:flex;align-items:center;gap:7px;width:100%;min-width:0;min-height:29px;
+ box-sizing:border-box;border-radius:5px;padding:4px 6px;font-size:13px;line-height:1.25;text-align:start
+}
+#project-workspace :is(#archive-tree,#workspace-tree) summary.explorer-tree-row{padding-inline-start:20px}
+#project-workspace :is(#archive-tree,#workspace-tree) .explorer-tree-row::after{
+ inset-inline-start:2px;inset-inline-end:auto;inline-size:14px;block-size:14px;transform:translateY(-50%) rotate(-90deg)
+}
+#project-workspace :is(#archive-tree,#workspace-tree) details[open]>summary.explorer-tree-row::after{transform:translateY(-50%)}
+#project-workspace #archive-tree>details>summary.explorer-tree-row{padding-inline-end:32px}
+#project-workspace :is(#archive-tree,#workspace-tree) .explorer-tree-row:hover{background:var(--hover)}
+.explorer-tree-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.explorer-file-icon{
+ display:inline-grid;place-content:center;flex:none;width:16px;height:16px;color:var(--accent);position:relative;
+ font:750 9px/1 ui-monospace,monospace
+}
+.explorer-file-icon[data-icon=folder]{
+ color:#b56813;background:currentColor;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' d='M1.8 5.5h6l2 2h8.4v8.2a1 1 0 0 1-1 1H2.8a1 1 0 0 1-1-1z'/%3E%3C/svg%3E") center/contain no-repeat
+}
+details[open]>summary>.explorer-file-icon[data-icon=folder]{
+ mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' d='M2 16.5V5.5h5l2 2h7v3m-14 6h14l2-7H5z'/%3E%3C/svg%3E")
+}
+.explorer-file-icon[data-icon=file],.explorer-file-icon[data-icon=docs]:empty,.explorer-file-icon[data-icon=config]:empty,.explorer-file-icon[data-icon=image],.explorer-file-icon[data-icon=container]{
+ background:currentColor;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' d='M4 2h7l5 5v11H4zM11 2v5h5'/%3E%3C/svg%3E") center/contain no-repeat
+}
+.explorer-file-icon[data-icon=container]{
+ mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.35' stroke-linejoin='round' d='m10 2 7 4v8l-7 4-7-4V6zm0 8v8m-7-12 7 4 7-4'/%3E%3C/svg%3E")
+}
+.explorer-file-icon[data-icon=image]{
+ color:var(--good);
+ mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' d='M2.5 3.5h15v13h-15zm0 10 5-5 4 4 2-2 4 4'/%3E%3Ccircle cx='13.5' cy='7.5' r='1'/%3E%3C/svg%3E")
+}
+.explorer-file-icon[data-icon=script]{color:#956508}
+.explorer-file-icon[data-icon=config]{color:#754bb5}
+.explorer-file-icon[data-icon=runtime],.explorer-file-icon[data-icon=terminal]{color:var(--good)}
+.explorer-file-icon[data-icon=markup]{color:#a34431}
+:root[data-theme=dark] .explorer-file-icon:is([data-icon=folder],[data-icon=script]){color:#e5b761}
+:root[data-theme=dark] .explorer-file-icon[data-icon=config]{color:#c4a5ff}
+:root[data-theme=dark] .explorer-file-icon[data-icon=markup]{color:#ffa990}
+@media(forced-colors:active){.explorer-file-icon:empty{background:CanvasText;forced-color-adjust:none}}
+#source-restoring{
+ min-height:104px;place-content:center;margin:auto;width:min(100%,630px);
+ color:var(--secondary);text-align:center;font-size:14px
+}
+
+html[data-restoring-source] #overview #chat-starters{display:none}
+html[data-restoring-source] #overview #source-restoring{display:grid}
+html[data-restoring-source] #overview #active-source-card{display:none}
