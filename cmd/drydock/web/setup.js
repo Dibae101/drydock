@@ -1,6 +1,10 @@
 'use strict';
 {
  const panel=document.getElementById('setup-panel');
+ const dock=panel.parentElement;
+ const sshDocument=document.getElementById('ssh-guide-document');
+ const documentChat=document.getElementById('ssh-document-chat');
+ sshDocument.addEventListener('close',()=>{if(panel.parentElement===documentChat){dock.append(panel);if(!panel.hidden)input.focus();}});
  const toggle=document.getElementById('setup-toggle');
  const close=document.getElementById('setup-close');
  const maximize=document.getElementById('setup-maximize');
@@ -13,20 +17,38 @@
  const form=document.getElementById('setup-form');
  const input=document.getElementById('setup-input');
  const starter=document.getElementById('setup-starter');
+ const heading=document.getElementById('setup-heading');
+ const kicker=document.getElementById('setup-kicker');
+ const controls=document.getElementById('setup-controls');
+ const locationGuide=document.getElementById('setup-location');
+ const featureIntro=document.getElementById('feature-chat-intro');
+ const featureTitle=document.getElementById('feature-chat-title');
+ const featureStarter=document.getElementById('feature-chat-starter');
+ const sidebarHelp=document.getElementById('feature-help-active');
+ const panelTopics={files:'files',project:'project',tools:'integrations',cloud:'cloud',status:'status',settings:'settings'};
+ const topics={ssh:'SSH connection',files:'Server files',project:'Projects',integrations:'Integrations',cloud:'Cloud accounts',status:'Server status',terminal:'Terminal commands',settings:'Workspace settings',workflow:'DevOps workflow map',deployment:'Deployment plan',repository:'Repository preview'};
  const lanes=Object.fromEntries(['aws','azure','gcp'].map(id=>[id,{history:[],view:document.createDocumentFragment(),busy:false}]));
  let current='aws', returnFocus=null, state='closed';
+ const featureMode=()=>current.startsWith('feature:');
  function refresh(){
   const busy=lanes[current].busy;
-  starter.disabled=busy;form.querySelector('[type=submit]').disabled=busy;
+  starter.disabled=busy;featureStarter.disabled=busy;form.querySelector('[type=submit]').disabled=busy;
  }
  function empty(){
   if(thread.childNodes.length)return;
-  add('p','Ask a setup question or start with the official sign-in steps. This conversation is separate from deployment chat.',thread,'muted');
+  add('p',featureMode()?'Describe what you expected and what happened. I’ll suggest the next check for this feature.':'Ask a setup question or start with the official sign-in steps. This conversation is separate from deployment chat.',thread,'muted');
  }
  function pick(id){
   if(!Object.hasOwn(lanes,id)||current===id)return;
   lanes[current].view.append(...thread.childNodes);
-  current=id;provider.value=id;
+  current=id;
+  const isFeature=featureMode();
+  if(!isFeature)provider.value=id;
+  heading.textContent=isFeature?lanes[id].label:'Cloud setup';
+  kicker.textContent=isFeature?'TROUBLESHOOTING · SIDE CHAT':'/SETUP · SIDE CHAT';
+  controls.hidden=isFeature;locationGuide.hidden=isFeature;featureIntro.hidden=!isFeature;
+  featureTitle.textContent=isFeature?'Troubleshooting '+lanes[id].label:'';
+  input.placeholder=isFeature?'What isn’t working?':'Ask about sign-in or permissions…';
   thread.append(lanes[current].view);
   empty();refresh();
   thread.scrollTop=thread.scrollHeight;
@@ -43,7 +65,7 @@
    if(!sidePanel.hidden)showSide(false);
    empty();refresh();input.focus();
   }else if(compact){
-   resumeProvider.textContent=provider.selectedOptions[0]?.textContent||'';
+   resumeProvider.textContent=featureMode()?lanes[current].label:provider.selectedOptions[0]?.textContent||'';
    if(focus)resume.focus();
   }else{
    if(focus&&returnFocus instanceof HTMLElement&&!returnFocus.closest('[hidden], #side-chat-menu'))returnFocus.focus();
@@ -88,13 +110,23 @@
   }
   lane.busy=true;refresh();
   showMessage(where(id),'user',text);
-  const pending=showMessage(where(id),'assistant','Checking the setup guide…');
+  const isFeature=id.startsWith('feature:');
+  const pending=showMessage(where(id),'assistant',isFeature?'Checking the feature guide…':'Checking the setup guide…');
   try{
    const messages=[...lane.history,{role:'user',content:text}].slice(-7);
-   const result=await localPost('/api/cloud/setup-chat',{provider:id,messages});
+   const result=isFeature?await localPost('/api/troubleshoot',{feature:id.slice(8),messages}):await localPost('/api/cloud/setup-chat',{provider:id,messages});
    pending.remove();
    const reply=result.Reply||'The setup guide is unavailable.';
    const card=showMessage(where(id),'assistant',reply);
+   if(isFeature){
+    const steps=Array.isArray(result.Steps)?result.Steps:[];
+    if(steps.length){
+     const list=add('ol','',card,'setup-command-list');
+     steps.forEach((step,index)=>renderStep(list,step,index));
+    }
+    lane.history=[...messages,{role:'assistant',content:reply.slice(0,1200)}].slice(-6);
+    return;
+   }
    const details=document.createElement('details');details.className='setup-references';
    details.open=!!result.GuideOnly;
    card.append(details);
@@ -120,10 +152,10 @@
    if(current===id&&!panel.hidden)thread.scrollTop+=card.getBoundingClientRect().top-thread.getBoundingClientRect().top-6;
   }catch(error){
    pending.remove();
-   showMessage(where(id),'assistant',error.message.includes('credentials')?'Remove credentials before asking.':'The cloud setup guide couldn’t load. Try again.');
+   showMessage(where(id),'assistant',error.message.includes('credentials')?'Remove credentials before asking.':'The guide couldn’t load. Try again.');
   }finally{lane.busy=false;if(current===id)refresh();}
  }
- toggle.addEventListener('click',()=>show(state==='open'?'minimized':'open'));
+ toggle.addEventListener('click',()=>{if(featureMode()){pick(provider.value||'aws');show('open');}else show(state==='open'?'minimized':'open');});
  close.addEventListener('click',()=>{setMaximized(false);show('closed');});
  maximize.addEventListener('click',()=>setMaximized(!panel.classList.contains('setup-maximized')));
  minimize.addEventListener('click',()=>show('minimized'));
@@ -139,6 +171,28 @@
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();show('minimized');}});
  provider.addEventListener('change',()=>pick(provider.value));
  starter.addEventListener('click',()=>send('Show me the sign-in steps.'));
+ featureStarter.addEventListener('click',()=>send(current==='feature:ssh'?'How do I load my SSH key?':'What should I check first?'));
+ function troubleshoot(id,label,question){
+  if(!Object.hasOwn(topics,id)&&!/^tool:[a-zA-Z0-9][a-zA-Z0-9+-]{0,63}$/.test(id))return;
+  const key='feature:'+id;
+  if(!Object.hasOwn(lanes,key))lanes[key]={history:[],view:document.createDocumentFragment(),busy:false,label:topics[id]||label||'Integration'};
+  const about=document.getElementById('about-workflow');
+  if(about?.open)about.close();
+  if(sshDocument.open&&id==='ssh')documentChat.append(panel);
+  else if(sshDocument.open)sshDocument.close();
+  pick(key);show('open');
+  if(question&&!lanes[key].busy)send(question);
+ }
+ sidebarHelp.addEventListener('click',()=>{
+  const active=document.querySelector('[data-panel-toggle][aria-expanded=true]');
+  const scope=panelTopics[active?.dataset.panelToggle];
+  if(scope)troubleshoot(scope);
+ });
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-help-feature]');
+  if(button)troubleshoot(button.dataset.helpFeature,button.dataset.helpLabel,button.dataset.helpQuestion);
+ });
+
  form.addEventListener('submit',event=>{
   event.preventDefault();if(lanes[current].busy||!input.value.trim())return;
   const text=input.value;input.value='';send(text);
@@ -147,6 +201,7 @@
   const {provider:id,message}=event.detail||{};
   if(id&&Object.hasOwn(lanes,id))pick(id);
   else if(message&&providerHint(message))pick(providerHint(message));
+  else if(featureMode())pick(provider.value||'aws');
   show('open');
   if(message)send(message);
  });

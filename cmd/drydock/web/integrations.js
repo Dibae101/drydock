@@ -253,6 +253,10 @@
    add('small',clean(tool.Category)+' · '+description,card);
    if(clean(tool.Summary))add('p',tool.Summary,card,'muted');
    const actions=add('div','',card,'integration-actions');
+   const help=button(actions,'Troubleshoot '+tool.Label,()=>{});
+   help.dataset.helpFeature='tool:'+tool.ID;
+   help.dataset.helpLabel=tool.Label;
+
    const guided=add('div','',card);
    const result=add('p','',card,'integration-result');result.setAttribute('role','status');
    const planBox=add('div','',card,'integration-plan');

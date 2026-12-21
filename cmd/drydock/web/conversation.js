@@ -191,6 +191,7 @@ async function scanRepo(url){
   if(r.Description)add('p',r.Description,card);
   if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
   if(r.LocalCheckout)add('small','Commit '+r.Revision.slice(0,12)+(r.AppDir?' · '+r.AppDir:''),card,'muted');
+  const help=add('button','Troubleshoot repository preview',card,'rail-action');help.type='button';help.dataset.helpFeature='repository';
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);

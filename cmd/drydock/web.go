@@ -30,6 +30,7 @@ func webHandler(historyDir string) http.Handler {
 	complete := museCompletion(fixedClient(museDeadline))
 	registerConversation(mux, complete, fixedClient(7*time.Second))
 	registerCloudSetup(mux, complete)
+	registerTroubleshooting(mux, complete)
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		result, err := fixtureResult()

@@ -9,6 +9,13 @@
  const auth=document.getElementById('ssh-auth');
  const authNote=document.getElementById('ssh-auth-note');
  const result=document.getElementById('ssh-setup-steps');
+ const guide=document.getElementById('ssh-guide-document');
+ const reopen=document.getElementById('ssh-guide-reopen');
+ const dismiss=document.getElementById('ssh-document-close');
+ function openGuide(){if(!guide.open)guide.showModal();dismiss.focus();}
+ reopen.addEventListener('click',openGuide);
+ dismiss.addEventListener('click',()=>guide.close());
+ guide.addEventListener('close',()=>{if(!reopen.hidden&&document.getElementById('setup-panel').hidden)reopen.focus();});
  const providerHelp=document.getElementById('ssh-provider-help');
  const generate=document.getElementById('ssh-generate');
  let testing=false;
@@ -20,7 +27,7 @@
   const a=add('a',label,parent);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
  }
  function inputsChanged(){
-  result.hidden=true;result.replaceChildren();
+  reopen.hidden=true;result.replaceChildren();
   const mode=auth.value, noCredential=mode==='provider';
   generate.hidden=noCredential;
   for(const input of [host,user,port])input.disabled=noCredential;
@@ -52,7 +59,7 @@
   const destination=host.value.trim(), login=user.value.trim(), number=Number(port.value), target=platform.value;
   const safeDNS=destination.length<=253&&destination.replace(/\.$/,'').split('.').every(x=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(x));
   const safeIP6=destination.includes(':')&&/^[a-f\d:.]+$/i.test(destination);
-  result.replaceChildren();result.hidden=false;
+  result.replaceChildren();reopen.hidden=false;openGuide();
   if((!safeDNS&&!safeIP6)||!/^[a-z_][a-z\d_.-]{0,63}$/i.test(login)||!Number.isInteger(number)||number<1||number>65535){
    add('p','Enter only the server DNS name or IP, its SSH username, and the port. Don’t paste a full SSH command or any credentials.',result);return;
   }
@@ -63,7 +70,12 @@
    return row;
   }
   const agent=auth.value==='agent';
-  if(agent)step('Confirm your agent has an authorized key','Run locally. If no identities are listed, load an existing key using ssh-add and the local path. Give your admin only the public key if the server doesn’t have it yet.','ssh-add -l');
+  if(agent){
+   step('Load the private key for this server','In Mac Terminal, type ssh-add followed by a space, drag the existing .pem or SSH private key file from Finder into Terminal, and press Return. If this key is already loaded, skip to the next step. If you don’t have it, choose No SSH credential yet.','ssh-add "$HOME/.ssh/YOUR_PRIVATE_KEY"');
+   const load=step('Confirm that the key loaded','Run this in the same Terminal. A fingerprint means a key is loaded. “The agent has no identities” means the list is empty: go back to step 1. The matching public key must be authorized for this server’s SSH username.','ssh-add -l');
+   const help=add('button','The agent has no identities',load,'rail-action');
+   help.type='button';help.dataset.helpFeature='ssh';help.dataset.helpQuestion='The agent has no identities.';
+  }
   else step('Locate your key on this computer','Replace the example key path below with your existing key path in each command, including the shell quotes. Never paste the file contents into a form or chat.');
   const trust='"$HOME/.ssh/drydock_known_hosts"';
   const exampleKey='"$HOME/.ssh/YOUR_PRIVATE_KEY"';

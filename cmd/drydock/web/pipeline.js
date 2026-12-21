@@ -84,6 +84,7 @@
    try{localStorage.removeItem(key);}catch(_){return;}
    writeGuide();
   });
+  const help=action(card,'Troubleshoot deployment plan',()=>{});help.dataset.helpFeature='deployment';
   card.scrollIntoView({block:'nearest'});
  }
  function showAWSSecurity(){

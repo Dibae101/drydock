@@ -140,3 +140,32 @@
 @media(max-width:365px){
  .workbench-status span:not([id]){display:none}
 }
+
+.sidebar-help-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#workspace-sidebar #feature-help-active{min-height:24px;font-size:11px;padding:2px 7px;margin:0;text-transform:none;letter-spacing:0}
+#setup-panel :is(#setup-controls,#setup-location,#feature-chat-intro)[hidden]{display:none}
+#feature-chat-intro p{margin:2px 0;font-size:12px;color:var(--secondary)}
+#ssh-setup-form [data-help-feature=ssh],.ssh-steps [data-help-feature=ssh]{justify-self:start}
+
+#ssh-guide-document{width:min(880px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 36px);padding:0;border:1px solid var(--border);border-radius:14px;color:var(--ink);background:var(--panel);box-shadow:var(--ui-shadow)}
+#ssh-guide-document::backdrop{background:#13233888}
+.ssh-document-header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 22px;border-bottom:1px solid var(--border);background:var(--panel)}
+#workspace-sidebar .ssh-document-header p{font-size:10px;letter-spacing:.12em;margin:0 0 5px}
+#workspace-sidebar .ssh-document-header h2{font-size:20px;margin:0}
+.ssh-document-body{padding:16px 22px 22px}
+.ssh-document-tip{padding:10px 13px;margin:0 0 15px;background:var(--accent-soft);border-radius:8px;line-height:1.5}
+#ssh-guide-document .ssh-steps{padding-inline-start:23px}
+#ssh-guide-document .ssh-steps li{margin-bottom:13px}
+#ssh-guide-document .chat-code pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:none}
+@media(max-width:520px){.ssh-document-header,.ssh-document-body{padding-inline:13px}}
+
+.ssh-document-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+#ssh-document-chat{display:none}
+#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])){width:min(1110px,calc(100vw - 32px))}
+#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])) .ssh-document-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,1fr);align-items:start}
+#ssh-document-chat:has(#setup-panel:not([hidden])){display:block;position:sticky;top:66px;padding:12px 12px 12px 0}
+#ssh-document-chat #setup-panel{position:relative;inset:auto;width:100%;max-width:none;height:min(550px,calc(100dvh - 140px));max-height:none;box-shadow:none}
+#ssh-document-chat :is(#setup-minimize,#setup-maximize){display:none}
+@media(max-width:745px){#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])) .ssh-document-grid{grid-template-columns:minmax(0,1fr)}#ssh-document-chat:has(#setup-panel:not([hidden])){position:static;grid-row:1;padding:12px}#ssh-document-chat #setup-panel{height:400px}}
+#setup-panel:has(#feature-chat-intro:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto auto}
+#setup-panel .btw-thread{min-height:0}
