@@ -41,9 +41,11 @@ function deploymentTargetIntent(text, pending=''){
 
 // A chat message can populate a draft, never start a network check or replace a
 // profile. Accept only unambiguous, independently validated address fields.
-function sshChatDetails(text,inSetup=false){
+function sshChatDetails(text,inSetup=false,expectLogin=false){
  const msg=text.trim();
  if(msg.length>420||/\?\s*$/.test(msg)||/[;`<>|&$\\]/.test(msg)||/\b(?:not|don't|instead of|or|example|e\.g\.)\b/i.test(msg))return null;
+ const namedLogin=msg.match(/^(?:my\s+|the\s+)?(?:ssh\s+)?(?:username|user|login)\s+([a-z_][\w.-]{0,63})[.]?$/i);
+ const bareLogin=expectLogin?msg.match(/^(ubuntu|ec2-user|admin|debian|centos|fedora|rocky|almalinux|opc|azureuser)[.]?$/i):null;
  const endpoint=msg.match(/^(?:ssh\s+)?([a-z_][\w.-]{0,63})@([a-z\d.:\[\]-]+)$/i);
  const hosts=[...msg.matchAll(/\b(?:server\s+(?:address|ip|host(?:name)?)|ip(?:\s+address)?|hostname|host)\s*(?::|=|\bis\b)\s*([a-z\d.:\[\]-]+)/gi)];
  const users=[...msg.matchAll(/\b(?:ssh\s+)?(?:username|user|login)\s*(?::|=|\bis\b)\s*([a-z_][\w.-]{0,63})/gi)];
@@ -54,7 +56,7 @@ function sshChatDetails(text,inSetup=false){
  const ip=ips.length===1&&(users.length||/^(?:\d{1,3}\.){3}\d{1,3}\.?$/.test(msg)||/\bip(?: address)?\b/i.test(msg))?ips[0]:'';
  const host=(endpoint?.[2]||hosts[0]?.[1]||ip).replace(/^\[|\]$|\.$/g,'');
  const shorthand=inSetup&&host?msg.match(/^([a-z_][\w.-]{0,63})\s+(?:and|,\s*)\s*(?:the\s+)?(?:ip(?: address)?|host(?:name)?|server address)\s*(?::|=|\bis\b)/i):null;
- const user=(endpoint?.[1]||users[0]?.[1]||shorthand?.[1]||'').replace(/\.$/,'');
+ const user=(endpoint?.[1]||users[0]?.[1]||shorthand?.[1]||namedLogin?.[1]||bareLogin?.[1]||'').replace(/\.$/,'');
  const port=ports.length?Number(ports[0][1]):0;
  if((host&&!sshDraftHost(host))||(user&&!/^[a-z_][\w.-]{0,63}$/i.test(user))||(ports.length&&(port<1||port>65535)))return null;
  return host||user||port?{...(host?{host}:{}),...(user?{user}:{}),...(port?{port}:{})}:null;
@@ -102,12 +104,14 @@ function mergeSSHDraft(previous,fields,scope,target){
  const replacing=fields?.host&&previous?.host&&fields.host!==previous.host;
  return {...(same&&!replacing?previous:{}),...fields,scope,target};
 }
-function recoverSSHDraft(saved,scope,now=Date.now()){
- if(!saved||saved.scope!==scope||!Number.isFinite(saved.at)||saved.at>now||now-saved.at>30*60*1000||
-   !['','server','aws','azure'].includes(saved.target)||('host'in saved&&(typeof saved.host!=='string'||!sshDraftHost(saved.host)))||
-   ('user'in saved&&(typeof saved.user!=='string'||!/^[a-z_][\w.-]{0,63}$/i.test(saved.user)))||
-   ('port'in saved&&(!Number.isInteger(saved.port)||saved.port<1||saved.port>65535)))return null;
- return {scope,target:saved.target,...(saved.host?{host:saved.host}:{}),...(saved.user?{user:saved.user}:{}),...(saved.port?{port:saved.port}:{})};
+function sshDraftReceipt(draft){
+ if(draft.host&&draft.user)return 'Your SSH details are ready. Compare the host fingerprint from a trusted source before verifying and saving.';
+ if(draft.host)return 'I have the server address '+draft.host+'. What is the SSH username?';
+ if(draft.user)return 'I have the SSH username '+draft.user+'. What is the server IP address or hostname?';
+ return 'What is the server IP address or hostname, and what SSH username should I use?';
+}
+function sshReplyNamesAnotherIP(reply,host){
+ return [...reply.matchAll(/(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)/g)].some(x=>x[0]!==host);
 }
 
 // Interpret explicit deployment decisions, not tool comparisons or questions.

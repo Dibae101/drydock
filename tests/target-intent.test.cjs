@@ -87,12 +87,20 @@ test('SSH draft preserves corrections, never values from another host, provider 
  assert.equal(merge(second,{},'source-a','azure').port,undefined);
  assert.equal(merge(second,{},'source-b','aws').host,undefined);
 });
-test('reload recovers only a recent same-project draft, never credentials or verification',()=>{
- const recover=drydockIntent('recoverSSHDraft');
- const saved={scope:'a',target:'aws',host:'192.0.2.20',user:'ubuntu',at:1000,key:'never restore',connected:true};
- assert.deepEqual(JSON.parse(JSON.stringify(recover(saved,'a',1001))),{scope:'a',target:'aws',host:'192.0.2.20',user:'ubuntu'});
- assert.equal(recover(saved,'b',1001),null);
- assert.equal(recover(saved,'a',2000000),null);
+test('fresh SSH turns ask for only the missing field, without older facts',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const receipt=drydockIntent('sshDraftReceipt');
+ const merge=drydockIntent('mergeSSHDraft');
+ const user=merge(null,parse('username Ubuntu'),'project','server');
+ assert.equal(user.host,undefined);
+ assert.match(receipt(user),/Ubuntu.*What is the server IP/);
+ const ip=merge(null,parse('192.0.2.20'),'project','server');
+ assert.equal(ip.user,undefined);
+ assert.match(receipt(ip),/192\.0\.2\.20.*What is the SSH username/);
+ assert.equal(parse('ubuntu',true,true).user,'ubuntu');
+ assert.equal(parse('ubuntu'),null);
+ assert.equal(parse('thanks',true,true),null);
+ assert.equal(drydockIntent('sshReplyNamesAnotherIP')('Try 198.51.100.1','192.0.2.20'),true);
  const hint=drydockIntent('groundedSSHHint');
  assert.equal(hint({port:2222},'Please use port 2222').details.port,2222);
 });
