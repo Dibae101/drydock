@@ -86,8 +86,6 @@ run.addEventListener('click', async () => {
 const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
-const mic = document.getElementById('voice-input');
-const voiceStatus = document.getElementById('voice-status');
 const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
 async function checkTarget(selected) {
  if (checkingTarget) return;
@@ -113,34 +111,6 @@ async function checkTarget(selected) {
  }catch(_){showWaterfall(selected,null);state.textContent='Could not verify readiness. No server changes were made.';}
  finally{btn.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
-let activeRecognition;
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-mic.addEventListener('click',async()=>{
- if(activeRecognition){activeRecognition.stop();return;}
- if(!Speech || !('processLocally' in Speech.prototype) || typeof Speech.available!=='function'){
-  voiceStatus.textContent='On-device dictation isn’t available in this browser. You can still type.';return;
- }
- try {
-  mic.disabled=true;
-  if(await Speech.available({langs:['en-US'],processLocally:true})!=='available'){
-   voiceStatus.textContent='On-device English dictation isn’t installed or supported here. Type your message instead.';return;
-  }
-  const rec=new Speech();
-  rec.lang='en-US';
-  rec.processLocally=true;
-  rec.onresult = event => {
-   promptInput.value=event.results[0][0].transcript;
-   voiceStatus.textContent='Draft ready. Review it, then press Send.';
-  };
-  rec.onerror=()=>{voiceStatus.textContent='Local dictation was unavailable. You can type instead.';};
-  rec.onend=()=>{activeRecognition=undefined;mic.textContent='Mic';};
-  rec.start();
-  activeRecognition=rec;
-  mic.textContent='Stop';
-  voiceStatus.textContent='Listening on this device…';
- }catch(_){activeRecognition=undefined;voiceStatus.textContent='Could not start on-device dictation. You can type instead.';}
- finally{mic.disabled=false;}
-});
 const tree=document.getElementById('workspace-tree');
 const fileCode=document.getElementById('workspace-source');
 const fileTitle=document.getElementById('workspace-path');

@@ -63,3 +63,6 @@
 .delete-actions button{padding:7px 11px}
 .danger-button{font:650 12px system-ui;border:1px solid transparent;border-radius:6px;background:#a92d30;color:#fff;cursor:pointer}
 .danger-button:disabled{opacity:.45;cursor:not-allowed}
+#voice-controls{display:flex;gap:6px;flex-wrap:wrap;align-items:baseline;justify-content:center;padding-bottom:9px}
+#voice-controls #voice-status{margin:4px 0}
+#voice-download{margin:1px 0 3px}
