@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -192,4 +195,99 @@ func configureSSHProfile(argv []string) error {
 		fmt.Fprintln(os.Stdout, "SSH and Linux verified. Saving local connection settings only.")
 		return nil
 	})
+}
+
+type sshSaveRequest struct {
+	Target, Host, User, Key string
+	Port                    int
+	Agent, Replace          bool
+}
+
+func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSaveRequest) (string, error)) {
+	mux.HandleFunc("POST /api/ssh/profile", func(w http.ResponseWriter, r *http.Request) {
+		var in sshSaveRequest
+		if !dockerLocalOrigin(r) {
+			http.Error(w, "Open the local Drydock workspace to save a connection.", http.StatusForbidden)
+			return
+		}
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		scope, err := save(r.Context(), in)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		conversationJSON(w, struct{ Scope string }{Scope: scope})
+	})
+}
+
+var sshSaveMu sync.Mutex
+
+func saveSSHProfileFromWorkspace(ctx context.Context, in sshSaveRequest) (string, error) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return "", errors.New("In-app profile saving is supported on macOS and Linux. Use the Windows guide for a manual SSH check.")
+	}
+	return saveWorkspaceSSHProfile(ctx, in, verifyWorkspaceSSHProfile)
+}
+
+func verifyWorkspaceSSHProfile(ctx context.Context, p sshProfile) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(p.args(), "uname -s")...)
+	out, err := cmd.Output()
+	if err != nil {
+		return errors.New("Drydock could not verify SSH with the trusted host key and selected credential. Check the fingerprint, key access, and username. The profile was not saved.")
+	}
+	if strings.TrimSpace(string(out)) != "Linux" {
+		return errors.New("The server did not report Linux. The profile was not saved.")
+	}
+	return ctx.Err()
+}
+
+func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(context.Context, sshProfile) error) (string, error) {
+	path, err := profilePath(in.Target)
+	if err != nil {
+		return "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", errors.New("Drydock could not find its local home folder.")
+	}
+	trust := filepath.Join(home, ".ssh", "drydock_known_hosts")
+	p := sshProfile{Host: in.Host, User: in.User, Port: in.Port, Trust: trust, Key: in.Key, Agent: in.Agent}
+	if err := p.validate(); err != nil {
+		return "", err
+	}
+	info, err := os.Lstat(trust)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Mode().Perm()&0022 != 0 {
+		return "", errors.New("Verify the fingerprint in Terminal first to create Drydock’s local known-hosts file.")
+	}
+	if p.Agent && os.Getenv("SSH_AUTH_SOCK") == "" {
+		return "", errors.New("Drydock cannot see your SSH agent. Start Drydock from the Terminal session with the loaded key, or use a local key path.")
+	}
+	if !sshSaveMu.TryLock() {
+		return "", errors.New("A profile check is already running. Try again when it finishes.")
+	}
+	defer sshSaveMu.Unlock()
+	verify := func(p sshProfile) error { return check(ctx, p) }
+	current, exists, loadErr := loadSSHProfile(in.Target)
+	if exists && loadErr == nil && current == p {
+		if err := verify(p); err != nil {
+			return "", err
+		}
+		return p.scope(in.Target), nil
+	}
+	if (exists || loadErr != nil) && !in.Replace {
+		return "", errors.New("This platform already has a profile. Select Replace existing profile only if this is the intended server.")
+	}
+	if err := persistSSHProfile(path, p, in.Replace, verify); err != nil {
+		var filesystemError *os.PathError
+		var linkError *os.LinkError
+		if errors.As(err, &filesystemError) || errors.As(err, &linkError) {
+			return "", errors.New("Drydock could not write the local profile. Nothing was changed on the server.")
+		}
+		return "", err
+	}
+	return p.scope(in.Target), nil
 }

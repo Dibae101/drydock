@@ -160,6 +160,7 @@
   starter.hidden=chat;
   kicker.textContent=chat?'TROUBLESHOOTING · SIDE CHAT':'DOCUMENTATION · HELP';
   chatMode.textContent=chat?'Back to the guide':'Ask in side chat';
+  document.getElementById('setup-safety').textContent=chat?'Keep passwords, keys and codes out of chat.':'Run commands in Terminal. Never share credentials.';
   if(!chat)renderGuide();
   if(focus&&!panel.hidden)(chat?input:guide).focus();
  }

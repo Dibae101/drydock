@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -83,5 +85,75 @@ func TestReadinessRejectsMismatchedProfileWithoutContactingAnotherHost(t *testin
 	}
 	if _, err := sshCheck(context.Background(), &targetCheck{Target: "aws"}, strings.Repeat("b", 64), "agent"); err != errDifferentSSHProfile {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceSSHProfileSaveRequiresLocalOriginAndTrustedProbe(t *testing.T) {
+	root := t.TempDir()
+	oldDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(oldDir); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("HOME", root)
+	t.Setenv("SSH_AUTH_SOCK", "test-agent")
+	trust := filepath.Join(root, ".ssh", "drydock_known_hosts")
+	if err := os.MkdirAll(filepath.Dir(trust), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(trust, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"DRYDOCK_AWS_SSH_HOST", "DRYDOCK_AWS_SSH_USER", "DRYDOCK_AWS_SSH_KEY", "DRYDOCK_AWS_KNOWN_HOSTS"} {
+		t.Setenv(name, "")
+	}
+	mux := http.NewServeMux()
+	calls := 0
+	registerSSHProfileSave(mux, func(ctx context.Context, in sshSaveRequest) (string, error) {
+		return saveWorkspaceSSHProfile(ctx, in, func(_ context.Context, p sshProfile) error {
+			calls++
+			if p.Trust != trust || !p.Agent || !strings.Contains(strings.Join(p.args(), " "), "StrictHostKeyChecking=yes") {
+				t.Fatal("untrusted probe configuration")
+			}
+			if p.Host == "unverified.example" {
+				return errors.New("fixture host key mismatch")
+			}
+			return nil
+		})
+	})
+	for _, tt := range []struct {
+		origin, host  string
+		replace       bool
+		status, calls int
+	}{
+		{"https://other.example", "test.example", false, 403, 0},
+		{"http://127.0.0.1:8765", "unverified.example", false, 400, 1},
+		{"http://127.0.0.1:8765", "test.example", false, 200, 2},
+		{"http://127.0.0.1:8765", "other.example", false, 400, 2},
+		{"http://127.0.0.1:8765", "unverified.example", true, 400, 3},
+	} {
+		req := localConversationRequest("/api/ssh/profile", fmt.Sprintf(`{"target":"aws","host":%q,"user":"deploy","port":2222,"agent":true,"replace":%t}`, tt.host, tt.replace))
+		req.Header.Set("Origin", tt.origin)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tt.status || calls != tt.calls {
+			t.Fatalf("status %d calls %d: %s", rec.Code, calls, rec.Body.String())
+		}
+		if tt.calls < 2 {
+			if _, present, _ := loadSSHProfile("aws"); present {
+				t.Fatal("unverified profile saved")
+			}
+		} else {
+			if p, present, err := loadSSHProfile("aws"); err != nil || !present || p.Host != "test.example" {
+				t.Fatal("verified profile lost after a rejected replacement")
+			}
+		}
 	}
 }

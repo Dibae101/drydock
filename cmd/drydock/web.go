@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"runtime"
 	"time"
 )
 
@@ -20,6 +21,7 @@ func webHandler(historyDir string) http.Handler {
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
 	registerTargets(mux)
+	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
 	registerAWSAccount(mux)
 	registerTerminal(mux, executeTargetCommand)
 	serveIntegrations(mux)
@@ -32,6 +34,9 @@ func webHandler(historyDir string) http.Handler {
 	registerConversation(mux, complete, fixedClient(7*time.Second))
 	registerCloudSetup(mux, complete)
 	registerTroubleshooting(mux, complete)
+	mux.HandleFunc("GET /api/workspace/platform", func(w http.ResponseWriter, r *http.Request) {
+		conversationJSON(w, struct{ OS string }{OS: runtime.GOOS})
+	})
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		result, err := fixtureResult()

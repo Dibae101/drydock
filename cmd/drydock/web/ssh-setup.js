@@ -78,58 +78,101 @@ function showSSHKeyLoadingGuide(parent){
   if((!safeDNS&&!safeIP6)||!/^[a-z_][a-z\d_.-]{0,63}$/i.test(login)||!Number.isInteger(number)||number<1||number>65535){
    add('p','Enter only the server DNS name or IP, its SSH username, and the port. Don’t paste a full SSH command or any credentials.',result);return;
   }
-  const list=add('ol','',result,'ssh-steps');
-  function step(title, note, command){
-   const row=add('li','',list);add('strong',title,row);add('p',note,row);
-   if(command)appendCodeBlock(row,command,'Terminal on this computer',false);
-   return row;
-  }
-  const agent=auth.value==='agent';
-  if(agent){
-   const keyStep=step('Load your existing key on this Mac','Use the key for this server from wherever you saved it. Nothing is uploaded. If the key is already loaded, skip to the next step.');
-   showSSHKeyLoadingGuide(keyStep);
-   const load=step('Confirm that the key loaded','Run this in the same Terminal. A fingerprint means a key is loaded. “The agent has no identities” means the list is empty: go back to step 1. The matching public key must be authorized for this server’s SSH username.','ssh-add -l');
-   const help=add('button','The agent has no identities',load,'rail-action');
-   help.type='button';help.dataset.helpFeature='ssh';help.dataset.helpQuestion='The agent has no identities.';
-  }
-  else step('Locate your key on this computer','Find your existing PEM in Finder. Replace the example path in both commands with the full path to that file, keeping the quotes if the path contains spaces. Use the path only in Mac Terminal, never the file contents.');
-  const trust='"$HOME/.ssh/drydock_known_hosts"';
-  const exampleKey='"/full/path/to/my-server.pem"';
-  const command='ssh -F /dev/null -o StrictHostKeyChecking=ask -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile='+trust+
-   ' -o ForwardAgent=no -o ForwardX11=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no'+
-   (agent?' -o IdentityFile=none':' -o IdentitiesOnly=yes -o IdentityAgent=none -i '+exampleKey)+
-   ' -p '+number+' -l '+login+' -- '+destination+' uname -s';
-  step('Verify the server’s host key','Get the expected fingerprint from your admin or a trusted provider console first. When SSH prompts, accept only if it matches. If it differs, stop. A successful check prints Linux.',
-   'mkdir -p "$HOME/.ssh"\n'+command);
-  const save='go run ./cmd/drydock ssh-profile --target '+target+' --host '+destination+' --user '+login+' --port '+number+
-   ' --known-hosts '+trust+(agent?' --agent':' --identity '+exampleKey);
-  step('Verify and save the local profile','From the Drydock checkout, run this to verify Linux over strict SSH and save the connection settings locally. If the platform already has a profile, the command refuses to replace it unless you deliberately add --replace.',save);
-  const last=step('Test from Drydock','After it says the profile was saved, click here. This checks the selected server and reads its basic capacity; it does not install or change anything.');
-  const test=add('button','Test connection in Drydock',last,'rail-action');test.type='button';
-  const status=add('p','',last,'muted');status.setAttribute('role','status');
-  test.addEventListener('click',async()=>{
-   if(testing||project.pending)return;
-   testing=true;test.disabled=true;status.textContent='Testing the saved SSH connection…';
-   try{
-    const name=destination.toLowerCase();
-    const hostKey=number===22?name:(name.includes(':')?'['+name+']':name)+':'+number;
-    const material=new TextEncoder().encode([target,hostKey,login].join('\0'));
-    const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',material));
-    const profile=[...bytes].map(byte=>byte.toString(16).padStart(2,'0')).join('');
-    await loadDraftProfiles();
-    const report=await checkTarget(target,{quiet:true,profile,auth:agent?'agent':'key'});
-    status.textContent=project.target===target&&project.probe?.reachable?
-     'Connection verified: '+targetNames[target]+' · '+project.probe.os+' / '+project.probe.architecture+'. You can continue in chat.':
-     report?.gaps?.[0]||'Connection not verified. Save the intended profile, then see Troubleshoot SSH.';
-    if(project.target===target&&project.probe?.reachable){
-     const next=add('button','Continue in chat',last,'rail-action');next.type='button';
-     next.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment')),{once:true});
-    }
-   }catch(_){status.textContent='The test could not finish. Check the saved profile and retry.';}
-   finally{testing=false;test.disabled=false;}
+  const osOptions=[['darwin','macOS'],['linux','Linux'],['windows','Windows']];
+  let clientOS=/windows/i.test(navigator.userAgent)?'windows':/macintosh/i.test(navigator.userAgent)?'darwin':'linux';
+  let workspaceOS='';
+  const platforms=add('div','',result,'suggested-targets ssh-client-platforms');
+  platforms.setAttribute('role','group');platforms.setAttribute('aria-label','Computer running the SSH client');
+  add('strong','Where will you run SSH?',platforms);
+  const panels=add('div','',result);
+  const buttons=osOptions.map(([id,name])=>{
+   const button=add('button',name,platforms,'rail-action');
+   button.type='button';
+   button.addEventListener('click',()=>{if(!testing){clientOS=id;renderClientGuide();}});
+   return [id,button];
   });
-  const refs=add('p','',result);
-  link('OpenSSH host verification guide','https://man.openbsd.org/ssh_config',refs);
+  const agent=auth.value==='agent';
+  function renderClientGuide(){
+   if(testing)return;
+   for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===clientOS));
+   panels.replaceChildren();
+   const windows=clientOS==='windows',mac=clientOS==='darwin';
+   add('p',windows?'Run these commands on your Windows computer in PowerShell, not on the remote server.':'Run these commands in Terminal on this '+(mac?'Mac':'Linux computer')+', not on the remote server.',panels);
+   const list=add('ol','',panels,'ssh-steps');
+   function step(title,note,command){
+    const row=add('li','',list);add('strong',title,row);add('p',note,row);
+    if(command)appendCodeBlock(row,command,windows?'PowerShell on this computer':'Terminal on this computer',false);
+    return row;
+   }
+   const first=step('Check the OpenSSH client','If ssh is not found, install or enable your operating system’s OpenSSH Client feature before continuing.','ssh -V');
+   if(windows)link('Microsoft: install and use OpenSSH','https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse',first);
+   if(agent){
+    const keyStep=step('Load your existing private key','The matching public key must already be authorized for this server. The private key stays on this computer.');
+    if(mac)showSSHKeyLoadingGuide(keyStep);
+    else{
+     add('p',windows?'If the SSH agent service is stopped, follow Microsoft’s instructions. Then open PowerShell in the folder containing the key.':'Open Terminal in the key’s folder. If no agent is available to Drydock, use the local-key option or launch Drydock from the same session as your agent.',keyStep);
+     if(windows)link('Microsoft: enable and use ssh-agent','https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement',keyStep);
+     add('p','Use your actual filename in place of my-server.pem:',keyStep);
+     add('code',windows?'ssh-add ".\\my-server.pem"':'ssh-add "./my-server.pem"',add('pre','',keyStep));
+    }
+    step('Confirm your agent lists the key','A fingerprint means a key is loaded. “The agent has no identities” means you need to load the key first.','ssh-add -l');
+   }else step('Find the private key on this computer','Use its absolute path in the example below. Do not paste or upload the contents of the key.');
+   const targetArgs=' -p '+number+' -l '+login+' -- '+destination;
+   const authArgs=agent?' -o IdentityFile=none -o IdentitiesOnly=no':
+    ' -o IdentitiesOnly=yes -o IdentityAgent=none -i '+(windows?'"C:\\path\\to\\my-server.pem"':'"/full/path/to/my-server.pem"');
+   const common=' -o StrictHostKeyChecking=ask -o UpdateHostKeys=no -o ForwardAgent=no -o ForwardX11=no -o ClearAllForwardings=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no';
+   const verify=windows?
+    'New-Item -ItemType Directory -Force -Path "$HOME/.ssh" | Out-Null\n'+
+    'ssh -F none -o GlobalKnownHostsFile=none -o UserKnownHostsFile=~/.ssh/drydock_known_hosts'+common+authArgs+targetArgs:
+    'mkdir -p "$HOME/.ssh"\nssh -F /dev/null -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile="$HOME/.ssh/drydock_known_hosts"'+common+authArgs+targetArgs;
+   step('Verify the server’s host key','Get the expected fingerprint from your admin or trusted cloud console. Accept only if the displayed fingerprint matches. The Linux check should print Linux.',
+    verify+' uname -s');
+   if(windows){
+    step('Checking a Windows server instead?','Manual check only, and only if OpenSSH Server is enabled. Drydock does not save profiles from the Windows guide or deploy to Windows servers.',
+     verify+' cmd.exe /c ver');
+   }else if(workspaceOS&&clientOS!==workspaceOS){
+    step('Save from the computer running Drydock','The SSH guide you selected does not match the computer running this Drydock instance. Switch to that computer’s tab to save a profile there.');
+   }else{
+    const last=step('Verify and save in Drydock','This checks that Drydock itself can reach the same Linux server using the trusted fingerprint and selected credential. It saves the settings locally, then reads server basics. Nothing is installed or changed on the server.');
+    let path;
+    if(!agent){
+     const label=add('label','Absolute key path on this computer',last,'ssh-local-path');
+     path=add('input','',label);path.type='text';path.placeholder='/full/path/to/my-server.pem';path.autocomplete='off';path.spellcheck=false;path.maxLength=4096;
+     add('p','Enter the path only, without shell quotes. The key itself is not uploaded.',last,'muted');
+    }
+    const opt=add('label','',last,'approval-check');
+    const replace=add('input','',opt);replace.type='checkbox';
+    opt.append('Replace an existing '+targetNames[target]+' profile (only if you intend to switch servers)');
+    const test=add('button','Verify and save connection',last,'rail-action');test.type='button';
+    const status=add('p','',last,'muted');status.setAttribute('role','status');
+    test.addEventListener('click',async()=>{
+     if(testing||project.pending)return;
+     const key=path?.value.trim()||'';
+     if(!agent&&!key){status.textContent='Enter the absolute path to your local key.';path.focus();return;}
+     testing=true;test.disabled=true;status.textContent='Checking the trusted SSH connection…';
+     try{
+      const profile=await localPost('/api/ssh/profile',{target,host:destination,user:login,port:number,key,agent,replace:replace.checked});
+      await loadDraftProfiles();
+      const report=await checkTarget(target,{quiet:true,profile:profile.Scope,auth:agent?'agent':'key'});
+      status.textContent=report?.reachable?'Profile saved. Connection verified · '+report.os+' / '+report.architecture+'.':
+       'Profile saved after strict SSH verification. The separate capacity check did not complete.';
+      if(report?.reachable){
+       const next=add('button','Continue in chat',last,'rail-action');next.type='button';
+       next.addEventListener('click',()=>{guide.close();document.dispatchEvent(new Event('drydock:continue-deployment'));},{once:true});
+      }
+     }catch(error){status.textContent=error.message||'Drydock couldn’t verify this connection.';}
+     finally{testing=false;test.disabled=false;}
+    });
+   }
+   const refs=add('p','',panels);
+   link('OpenSSH host verification guide','https://man.openbsd.org/ssh_config',refs);
+  }
+  renderClientGuide();
+  // Detect the hosting OS separately from the browser OS. Never silently change a guide already chosen.
+  fetch('/api/workspace/platform',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(info=>{
+   if(info&&osOptions.some(([id])=>id===info.OS)&&panels.isConnected){workspaceOS=info.OS;if(workspaceOS!==clientOS)renderClientGuide();}
+  }).catch(()=>{});
+
  });
  inputsChanged();
 }
