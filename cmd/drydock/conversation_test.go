@@ -98,6 +98,52 @@ func TestRepoPreviewOnlyFetchesFixedPublicGitHubListing(t *testing.T) {
 	}
 }
 
+func TestPublicPreviewRecoversWithoutMislabelingPublicRepos(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		statuses   []int
+		wantStatus int
+		wantText   string
+	}{
+		{"transient", []int{503, 200}, 200, "HTML entry point (index.html)"},
+		{"unavailable", []int{502, 502}, 502, "Retry the preview"},
+		{"limited", []int{429}, 429, "limiting public requests"},
+		{"limited-forbidden", []int{403}, 429, "limiting public requests"},
+		{"not-found", []int{404}, 404, "did not find that repository publicly"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			hits := 0
+			client := &http.Client{Transport: conversationTransport(func(r *http.Request) (*http.Response, error) {
+				body := "{}"
+				status := 200
+				header := make(http.Header)
+				if strings.HasSuffix(r.URL.Path, "/contents") {
+					if hits >= len(tc.statuses) {
+						t.Fatal("unexpected retry")
+					}
+					status = tc.statuses[hits]
+					hits++
+					body = `[{"name":"index.html","type":"file"}]`
+					if tc.name == "limited-forbidden" {
+						header.Set("X-RateLimit-Remaining", "0")
+					}
+				}
+				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			registerConversation(mux, nil, client)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, localConversationRequest("/api/repo-preview", `{"url":"https://github.com/mdn/beginner-html-site-styled"}`))
+			if w.Code != tc.wantStatus || !strings.Contains(w.Body.String(), tc.wantText) || hits != len(tc.statuses) {
+				t.Fatalf("status=%d requests=%d body=%s", w.Code, hits, w.Body.String())
+			}
+		})
+	}
+	if reviewSourceRank("index.html") == 0 {
+		t.Fatal("source review omitted the static HTML entry point")
+	}
+}
+
 func TestNativeToolEvidenceDoesNotGuessUnrelatedRuntime(t *testing.T) {
 	for _, q := range []struct {
 		lang  string

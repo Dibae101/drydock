@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -682,7 +683,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		}
 		data, err := inspectPublicRepo(r, github, repo)
 		if err != nil {
-			http.Error(w, "Repository unavailable. For a private repo, clone it using your own Git credentials and register the checkout locally. Do not paste credentials into chat.", 422)
+			writeGitHubPreviewError(w, err)
 			return
 		}
 		conversationJSON(w, data)
@@ -703,6 +704,41 @@ func parsePublicRepo(raw string) (string, bool) {
 	}
 	return strings.Join(seg, "/"), true
 }
+
+type githubResponseError struct {
+	status  int
+	limited bool
+}
+
+func (e *githubResponseError) Error() string { return fmt.Sprintf("GitHub response %d", e.status) }
+
+func transientGitHubPreviewError(err error) bool {
+	var response *githubResponseError
+	if errors.As(err, &response) {
+		return response.status >= 500 && response.status <= 599
+	}
+	var network net.Error
+	return errors.As(err, &network)
+}
+
+func writeGitHubPreviewError(w http.ResponseWriter, err error) {
+	var response *githubResponseError
+	if errors.As(err, &response) {
+		switch {
+		case response.limited:
+			http.Error(w, "GitHub is limiting public requests. Wait before trying again. Your current project is unchanged.", http.StatusTooManyRequests)
+			return
+		case response.status == http.StatusNotFound:
+			http.Error(w, "GitHub did not find that repository publicly. Check the URL. For a private repository, register an authorized local checkout.", http.StatusNotFound)
+			return
+		case response.status == http.StatusForbidden:
+			http.Error(w, "GitHub denied the listing request. Check that the repository is publicly accessible.", http.StatusForbidden)
+			return
+		}
+	}
+	http.Error(w, "Drydock could not load the file listing from GitHub. Retry the preview. Your current project is unchanged.", http.StatusBadGateway)
+}
+
 func getGitHub(r *http.Request, client *http.Client, route string, out any) error {
 	req, err := http.NewRequestWithContext(r.Context(), "GET", "https://api.github.com/repos/"+route, nil)
 	if err != nil {
@@ -716,7 +752,7 @@ func getGitHub(r *http.Request, client *http.Client, route string, out any) erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("GitHub response %d", resp.StatusCode)
+		return &githubResponseError{status: resp.StatusCode, limited: resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")}
 	}
 	return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
 }
@@ -725,7 +761,19 @@ func inspectPublicRepo(r *http.Request, client *http.Client, repo string) (repoR
 	defer cancel()
 	r = r.WithContext(ctx)
 	var entries []repoEntry
-	if err := getGitHub(r, client, repo+"/contents", &entries); err != nil {
+	err := getGitHub(r, client, repo+"/contents", &entries)
+	if err != nil && transientGitHubPreviewError(err) && ctx.Err() == nil {
+		entries = nil
+		timer := time.NewTimer(300 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			err = getGitHub(r, client, repo+"/contents", &entries)
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+	}
+	if err != nil {
 		return repoReport{}, err
 	}
 	var meta struct {
@@ -831,6 +879,9 @@ func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) 
 		m := manifest{}
 		if e.Type == "file" {
 			m = markers[e.Name]
+			if e.Name == "index.html" {
+				m = manifest{"HTML entry point (index.html)", ""}
+			}
 			switch path.Ext(e.Name) {
 			case ".csproj":
 				m = manifest{".NET project", "dotnet"}

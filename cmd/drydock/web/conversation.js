@@ -255,7 +255,7 @@ function showMessage(where,role,content,{follow=true}={}){
 }
 async function localPost(endpoint,body,signal){
  const r=await fetch(endpoint,{signal,method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
- if(!r.ok)throw Error((await r.text()).trim());
+ if(!r.ok){const error=Error((await r.text()).trim());error.status=r.status;throw error;}
  return r.json();
 }
 // Format the model's one closing question as a separate, accessible line.
@@ -739,7 +739,17 @@ async function scanRepo(url,{cloud=''}={}){
    const next=add('button','Continue when ready',card,'rail-action');next.type='button';
    next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
   }
- }catch(error){card.querySelector('.message-text').textContent=error.message;}
+ }catch(error){
+  const canRetry=error.status===502||error.status===503||error instanceof TypeError;
+  card.querySelector('.message-text').textContent=error instanceof TypeError?'Drydock could not reach the preview service. Retry the preview.':error.message;
+  if(canRetry&&project.repo===original&&card.isConnected){
+   const retry=add('button','Retry repository preview',card,'rail-action');retry.type='button';
+   retry.addEventListener('click',()=>{
+    if(lane.deployment.busy||checkingTarget||project.repo!==original)return;
+    card.remove();void scanRepo(url,{cloud});
+   });
+  }
+ }
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
 targetForm.addEventListener('submit',async e=>{

@@ -118,7 +118,7 @@ func reviewSourceRank(name string) int {
 		return 2
 	case "Dockerfile", "Containerfile", "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml", "Jenkinsfile", "Procfile":
 		return 3
-	case "manage.py", "main.py", "app.py", "server.py", "wsgi.py", "asgi.py", "main.go", "server.js":
+	case "index.html", "manage.py", "main.py", "app.py", "server.py", "wsgi.py", "asgi.py", "main.go", "server.js":
 		return 4
 	}
 	file := path.Base(name)
