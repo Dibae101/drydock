@@ -189,6 +189,7 @@ function showDockerReview(){
   open.type='button';
   open.addEventListener('click',()=>{openWorkspaceTab(path,file.name);fileCode.focus();});
  }
+ appendDockerPreflight(card);
  add('small','No install, approval, or server change was triggered.',card,'muted');
  if(file)document.dispatchEvent(new CustomEvent('drydock:draft'));
  card.scrollIntoView({block:'nearest'});
@@ -275,5 +276,11 @@ function showWaterfall(target, report, pending = false) {
  if (project.method==='docker') stage('Docker & Compose',docker&&r?.composeVersion?'Installed':(r?.tools?.docker?'CLI found':r?.reachable?'Not detected':'Not verified'),
        docker?'Docker '+docker+' · Compose '+(r.composeVersion||'not reported')+' · service '+(r.dockerService||'not checked')+
        '. These are read-only observations, not a new installation.':'No Docker version was reported by this check.',docker?'passed':'pending');
+ if (project.method==='docker') {
+  const li=add('li','',waterfallStages,'waterfall-step');
+  add('strong','Docker preflight',li);
+  const message=add('p',project.dockerPreflight?.state==='installed'?'Daemon verified; no install needed.':project.dockerPreflight?.state==='simulated'?'Package simulation completed; install not started.':'No preflight has run for this target.',li,'muted');
+  message.id='docker-preflight-status';
+ }
  stage('Deployment','Not started','No installation or deployment has been approved or applied.','');
 }

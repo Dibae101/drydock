@@ -20,6 +20,7 @@ func webHandler(historyDir string) http.Handler {
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
 	registerTargets(mux)
+	registerDockerPreflight(mux, readDockerPreflight)
 	registerWorkspace(mux, historyDir)
 	registerConversation(mux, museCompletion(fixedClient(18*time.Second)), fixedClient(7*time.Second))
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))

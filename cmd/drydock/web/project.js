@@ -37,7 +37,7 @@ deleteConfirm.addEventListener('click',()=>{
 });
 const stateKey='drydock.project.v1';
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
-const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null};
+const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null};
 function loadProject(){
  try{
   const saved=JSON.parse(localStorage.getItem(stateKey)||'null');
@@ -59,7 +59,7 @@ function renderProject(){
   ['Server',project.pending?'Checking':project.probe?.reachable?'Connected':project.target?'Needs check':'Choose target',target,project.probe?.reachable?'done':project.pending?'active':'waiting'],
   ['Repository',project.repoFresh?'Previewed':project.repo?'Saved · preview again':'Add GitHub URL',project.repo||'Public GitHub repository',project.repoFresh?'done':'waiting'],
   ['Deployment files',project.draft?'Draft reviewed':'No verified plan',project.draft?'Docker playbook · review only':'Propose a change after discovery',project.draft?'active':'waiting'],
-  ['Dry run and approval','Not run','Requires a validated plan','waiting'],
+  ['Dry run and approval','Local rehearsal not run',project.dockerPreflight?.state==='installed'?'Docker preflight passed; no install needed':project.dockerPreflight?.state==='simulated'?'Server package simulation only':'Requires a validated plan','waiting'],
   ['Deploy and verify','Not started','No server change applied','waiting']
  ];
  stagesProject.replaceChildren();
@@ -103,6 +103,7 @@ function showTool(id){
   add('small','Docker and Compose are already installed. No install was requested.',card,'muted');
  else if(!verified) add('small','Check the selected server before preparing an install.',card,'muted');
  else add('small','No validated installer for this tool is connected. Nothing was downloaded or installed.',card,'muted');
+ if(id==='docker')appendDockerPreflight(card);
  if(project.target){
   const b=add('button','Recheck target tools',card,'rail-action');
   b.type='button';b.addEventListener('click',()=>checkTarget(project.target));
@@ -128,6 +129,38 @@ function renderTools(){
   btn.setAttribute('aria-label',absent&&id==='docker'?'Prepare Docker install review':'View '+tool[0]+' status');
   btn.addEventListener('click',()=>showTool(id));
  }
+}
+function appendDockerPreflight(card){
+ const target=project.target;
+ if(!['aws','azure'].includes(target)){
+  add('small','The package preflight is for an existing Ubuntu x86-64 SSH target, not macOS.',card,'muted');
+  return;
+ }
+ const button=add('button','Run read-only Docker preflight',card,'rail-action');
+ button.type='button';
+ const result=add('p','No packages are downloaded or installed by this check.',card,'muted');
+ result.setAttribute('role','status');
+ button.addEventListener('click',async()=>{
+  if(project.target!==target){result.textContent='Target changed. Open a fresh review for the new target.';return;}
+  button.disabled=true;
+  result.textContent='Checking the Docker daemon and, if needed, simulating package changes…';
+  try{
+   const response=await localPost('/api/docker/preflight',{target});
+   if(project.target!==target){result.textContent='Result belongs to the previous target.';return;}
+   project.dockerPreflight=response;
+   const outcomes={
+    installed:'Docker Engine and Compose are already installed. The daemon answered. Nothing to install.',
+    simulated:'Ubuntu package simulation succeeded: '+response.packageChanges+' pending package changes. This was read-only, not a local rehearsal; approval stays off.',
+    unsupported:'This target is not Ubuntu x86-64. No package simulation or installation ran.',
+    'cannot-simulate':'Ubuntu could not resolve the packages from its current package lists. Nothing was downloaded or installed.'
+   };
+   result.textContent=outcomes[response.state]||'No verified preflight result.';
+   renderProject();
+   const note = document.getElementById('docker-preflight-status');
+   if(note)note.textContent=result.textContent;
+  }catch(error){result.textContent=error.message||'Could not verify Docker preflight.';}
+  finally{button.disabled=false;}
+ });
 }
 function chooseMethod(method){
  if(project.method!==method)project.draft=false;
@@ -167,7 +200,7 @@ document.getElementById('return-entry').addEventListener('click',()=>{location.h
 for(const btn of document.querySelectorAll('[data-starter]'))btn.addEventListener('click',()=>{promptInput.value=btn.dataset.starter;promptInput.focus();});
 document.getElementById('starter-tools').addEventListener('click',()=>{const first=listTools.querySelector('button');first?.scrollIntoView({block:'nearest'});first?.focus();});
 document.addEventListener('drydock:target',({detail})=>{
- if(project.target!==detail.target)project.draft=false;
+ if(project.target!==detail.target){project.draft=false;project.dockerPreflight=null;}
  if(!detail.pending&&detail.report?.reachable)project.probe=detail.report;
  else if(project.target!==detail.target||!detail.pending)project.probe=null;
  Object.assign(project,{target:detail.target,pending:detail.pending});

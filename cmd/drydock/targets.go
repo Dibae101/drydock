@@ -157,25 +157,33 @@ func localCheck(ctx context.Context, s *targetCheck) error {
 	s.Reachable = true
 	return nil
 }
-func sshCheck(ctx context.Context, s *targetCheck) (bool, error) {
-	name := strings.ToUpper(s.Target)
+func sshProfileArgs(target string) ([]string, bool, error) {
+	name := strings.ToUpper(target)
 	host, user := os.Getenv("DRYDOCK_"+name+"_SSH_HOST"), os.Getenv("DRYDOCK_"+name+"_SSH_USER")
 	key, trust := os.Getenv("DRYDOCK_"+name+"_SSH_KEY"), os.Getenv("DRYDOCK_"+name+"_KNOWN_HOSTS")
 	if host == "" || user == "" || key == "" || trust == "" {
-		return false, nil
+		return nil, false, nil
 	}
 	if !validSSHHost(host, user) || !strings.HasPrefix(key, "/") || !strings.HasPrefix(trust, "/") {
-		return true, fmt.Errorf("invalid SSH profile")
+		return nil, true, fmt.Errorf("invalid SSH profile")
 	}
 	// Credentials and destinations are configured by the operator outside the web UI.
 	// User input never becomes an SSH destination, local option, or a shell command.
-	args := []string{"-F", "/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile=" + trust, "-o", "IdentitiesOnly=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-i", key, "-l", user, "--", host, linuxProbe}
-	b, err := exec.CommandContext(ctx, "/usr/bin/ssh", args...).Output()
+	args := []string{"-F", "/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile=" + trust, "-o", "IdentitiesOnly=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-i", key, "-l", user, "--", host}
+	return args, true, nil
+}
+func sshCheck(ctx context.Context, s *targetCheck) (bool, error) {
+	args, configured, err := sshProfileArgs(s.Target)
+	if !configured || err != nil {
+		return configured, err
+	}
+	b, err := exec.CommandContext(ctx, "/usr/bin/ssh", append(args, linuxProbe)...).Output()
 	if err != nil {
 		return true, err
 	}
 	return true, parseLinux(s, string(b))
 }
+
 func registerTargets(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/readiness", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("target")
