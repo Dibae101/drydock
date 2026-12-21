@@ -81,8 +81,8 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  editorCreate.hidden=!canWriteServerDrafts();
  editorGuide.hidden=canWriteServerDrafts();
  editorLock.hidden=canWriteServerDrafts();
- if (!canWriteServerDrafts()) {
-  if (editorDialog.open) editorDialog.close();
+ if (!canWriteServerDrafts()&&editorDialog.open) editorDialog.close();
+ if (!canReadServerDrafts()) {
   for (const [key,entry] of openTabs) {
    if (!validServerDraftPath(key)) continue;
    entry.slot.remove();openTabs.delete(key);
@@ -108,8 +108,9 @@ function writeServerDraft(path,value){
  serverDrafts=next;
  document.dispatchEvent(new Event('drydock:drafts-changed'));
 }
+function canReadServerDrafts(){return !!serverDraftKey&&draftTargetVerified;}
 function visibleServerDrafts(){
- if(!canWriteServerDrafts())return new Map();
+ if(!canReadServerDrafts())return new Map();
  return new Map([...serverDrafts].map(([path,content])=>[path,{name:path.split('/').at(-1),path,content,status:'Local draft'}]));
 }
 function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0);}
@@ -258,7 +259,7 @@ function showDraftEditor(key){
  fileCode.readOnly=!editable;
  editorSave.hidden=editorDelete.hidden=!editable;
  editorSave.disabled=!pending;
- editorNotice.textContent=!editable&&!isOriginal?'Verify this target to edit the draft.':pending?'Unsaved edits':'No server changes are made here.';
+ editorNotice.textContent=!editable&&!isOriginal?'Saved local draft. Refresh the project source and finish setup in Chat before editing.':pending?'Unsaved edits':'No server changes are made here.';
  fileCode.scrollTop=fileCode.scrollLeft=0;
  fileCode.setSelectionRange(0,0);
  updateEditorPosition();

@@ -659,7 +659,8 @@ async function reviewGitHubSource(url,repoCard,r){
  }
  async function run(){
   try{
-   const report=await localPost('/api/repo-review',{url,target:project.probe?.reachable&&!project.pending?project.target:''});
+   const target=project.probe?.reachable&&!project.pending?project.target:'';
+   const report=await localPost('/api/repo-review',{url,target});
    if(!repoCard.isConnected||project.repo!==r.Repo)return false;
    const groups=[['Stack',report.Summary?.stack],['Recommended deployment',report.Summary?.deployment],['What to confirm',report.Summary?.confirm]];
    if(groups.some(([,items])=>!Array.isArray(items)||!items.length))throw Error('Unexpected model review');
@@ -669,6 +670,8 @@ async function reviewGitHubSource(url,repoCard,r){
     groups[2]=['Recorded choice',['Database: '+(database==='sqlite'?'SQLite':'PostgreSQL')]];
    if(saved['django-host']&&/\b(?:allowed.hosts|domain|host name)\b/i.test(groups[2][1][0]))
     groups[2]=['Recorded choice',['Django allowed host: '+(saved['django-host']==='server-ip'?'verified server IP':saved['django-host'].slice(7))]];
+   if(groups[2][0]==='What to confirm'&&target==='local'&&/\b(?:public(?:ly)?|public access|external access|internet[- ]facing)\b/i.test(groups[2][1][0]))
+    groups[2]=['Target scope',['Private local rehearsal. No public access or release is authorized.']];
    status.remove();retry.remove();
    const snippet=groups.flatMap(([label,items])=>[label,...items]).join(' · ').slice(0,650);
    reviewedPublicSource={repo:r.Repo,summary:maybeCredential.test(snippet)?'':snippet,revision:report.Revision};

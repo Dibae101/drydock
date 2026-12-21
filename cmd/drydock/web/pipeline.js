@@ -271,7 +271,8 @@
   const ready=()=>!!sequence()&&!!project.repoFresh&&!!window.drydockTerminal?.verified()&&
    !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()));
   if(!ready()){
-   const card=showMessage(thread,'assistant','Auto needs a verified target and confirmed stack. Finish the open decisions first. Nothing ran.');
+   const staleSource=!!project.repo&&!project.repoFresh;
+   const card=showMessage(thread,'assistant',staleSource?'Refresh the saved repository preview before starting Auto. Nothing ran.':'Auto needs a verified target and confirmed stack. Finish the open decisions first. Nothing ran.');
    action(card,'Review deployment plan',()=>writeGuide());
    return;
   }
@@ -621,7 +622,7 @@
   document.getElementById('tools-gate-description').textContent='Browse tools now. To check or install them, finish setup in main chat. Next: '+stepLabels[at]+'.';
   document.getElementById('files-gate-title').textContent='Draft workspace';
   document.getElementById('files-gate-description').textContent=wouldBlock('files')?
-   'Source files are available now. Finish setup in Chat to create deployment drafts.':
+   'Saved drafts are read-only until the source preview and setup are ready. Finish setup in Chat to create or edit drafts.':
    'Drydock needs a configured draft workspace before you can create files.';
  }
  function chooseDelivery(method){

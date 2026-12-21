@@ -175,18 +175,20 @@ function deploymentRecipeIntent(input){
 }
 function deploymentRecipeTasks(choices,signals=[]){
  const django=signals.includes('Django entry point (manage.py)');
+ const staticNative=choices.delivery==='native'&&signals.includes('HTML entry point (index.html)')&&
+  signals.every(signal=>['HTML entry point (index.html)','GitHub configuration directory','Jenkins pipeline definition'].includes(signal));
  const tasks=[{
-  id:'app',title:django?'Confirm Django production settings':'Confirm how the app runs',
-  detail:django?'Confirm the Django settings module, database, static files, migrations and health endpoint. Keep secrets outside the repository.':'Confirm the application directory, build/test commands, service port and required environment settings.'
+  id:'app',title:staticNative?'Confirm the static site files':django?'Confirm Django production settings':'Confirm how the app runs',
+  detail:staticNative?'Confirm the publish directory, HTML entry point, and linked assets. Only add a build step if the source needs one.':django?'Confirm the Django settings module, database, static files, migrations and health endpoint. Keep secrets outside the repository.':'Confirm the application directory, build/test commands, service port and required environment settings.'
  }];
  const infra={terraform:'Terraform',opentofu:'OpenTofu',pulumi:'Pulumi',ansible:'Ansible'};
  if(infra[choices.infrastructure])tasks.push({id:'infra-'+choices.infrastructure,title:'Define the '+infra[choices.infrastructure]+' scope',detail:'Keep the verified server as the destination. Decide whether this tool should manage any existing resources or be guidance-only. No provisioning, import or apply without a separately reviewed plan.'});
  const delivery={docker:['Prepare Docker deployment files','Draft the Dockerfile and Compose settings as needed. Pin the runtime and rehearse build, startup and health checks.'],kubernetes:['Prepare Kubernetes manifests','Confirm the intended cluster and namespace. A verified SSH server is not proof of cluster access. Validate manifests before any apply.'],argocd:['Prepare the Argo CD delivery plan','Confirm the cluster, namespace and Git source before drafting a sync plan.'],flux:['Prepare the Flux delivery plan','Confirm the cluster, namespace and Git source before drafting reconciliation manifests.'],native:['Prepare the native service','Draft the service and runtime setup for the verified target.']};
- if(delivery[choices.delivery])tasks.push({id:'delivery-'+choices.delivery,title:delivery[choices.delivery][0],detail:delivery[choices.delivery][1]});
+ if(!staticNative&&delivery[choices.delivery])tasks.push({id:'delivery-'+choices.delivery,title:delivery[choices.delivery][0],detail:delivery[choices.delivery][1]});
  const build={jenkins:['Prepare the Jenkins pipeline','Confirm where Jenkins runs, its trusted checkout credentials, build agent and artifact destination. Draft a Jenkinsfile that tests before publishing or deploying.'],'github-actions':['Prepare GitHub Actions CI','Draft a workflow that tests the build and produces a versioned release artifact.'],'gitlab-runner':['Prepare GitLab CI','Confirm the runner, then draft build and test jobs for a versioned artifact.'],manual:['Review the build artifact','Identify the artifact, source revision and test evidence.']};
- if(build[choices.build])tasks.push({id:'build-'+choices.build,title:build[choices.build][0],detail:build[choices.build][1]});
+ if(build[choices.build])tasks.push({id:'build-'+choices.build,title:build[choices.build][0],detail:staticNative?(choices.build==='manual'?'Check the HTML entry point and local assets at the selected revision.':'Draft checks for the HTML entry point and its local assets. Do not add publishing or an artifact upload unless requested.'):build[choices.build][1]});
  if(choices.monitoring&&choices.monitoring!=='existing')tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
- tasks.push({id:'review',title:'Review release, health check and rollback',detail:'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
+ tasks.push({id:'review',title:staticNative?'Review the static site rehearsal':'Review release, health check and rollback',detail:staticNative?'Review the selected revision, file checks, and target. If publishing is requested later, review the publish destination, HTTP checks, and rollback separately. Nothing is published in this preview.':'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
  return tasks;
 }
 

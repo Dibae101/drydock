@@ -42,7 +42,7 @@ func TestPublicRepoSourceReviewUsesPinnedSelectedEvidence(t *testing.T) {
 	})}
 	mux := http.NewServeMux()
 	registerRepoSourceReview(mux, func(_ *http.Request, messages []chatTurn) (string, error) {
-		if len(messages) != 2 || !strings.Contains(messages[0].Content, "untrusted evidence") || !strings.Contains(messages[1].Content, "src/example/cli.py") ||
+		if len(messages) != 2 || !strings.Contains(messages[0].Content, "untrusted evidence") || !strings.Contains(messages[0].Content, "Do not ask whether to serve the app publicly") || !strings.Contains(messages[1].Content, "src/example/cli.py") ||
 			!strings.Contains(messages[1].Content, "read-only source evidence") || strings.Contains(messages[1].Content, "do-not-send-that") ||
 			strings.Contains(messages[1].Content, ".env") || strings.Contains(messages[1].Content, "Dockerfile") {
 			t.Errorf("unexpected prompt evidence")
@@ -50,7 +50,7 @@ func TestPublicRepoSourceReviewUsesPinnedSelectedEvidence(t *testing.T) {
 		return `{"stack":["This is a CLI."],"deployment":["Run locally first."],"confirm":["Confirm the Python version."]}`, nil
 	}, client)
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, localConversationRequest("/api/repo-review", "{\"url\":\"https://github.com/sample/project\"}"))
+	mux.ServeHTTP(w, localConversationRequest("/api/repo-review", "{\"url\":\"https://github.com/sample/project\",\"target\":\"local\"}"))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "This is a CLI.") || !strings.Contains(w.Body.String(), sha) {
 		t.Fatalf("source review: %d %s", w.Code, w.Body.String())
 	}

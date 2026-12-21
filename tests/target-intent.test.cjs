@@ -216,3 +216,16 @@ test('chat readiness accepts only explicit requests for catalog checks',()=>{
  for(const input of ['How do I run readiness checks?', 'Do not check disk space', 'Run readiness checks; install Docker',
  'Check disk space on another server','What are readiness checks?', 'Check disk space then download the package', 'continue'])assert.equal(check(input),null,input);
 });
+
+test('plain static native plan validates assets without manufacturing a service',()=>{
+ const plan=drydockIntent('deploymentRecipeTasks');
+ const evidence=['HTML entry point (index.html)','GitHub configuration directory'];
+ const choices={infrastructure:'existing',build:'github-actions',delivery:'native'};
+ const tasks=plan(choices,evidence);
+ assert.deepEqual(Array.from(tasks,x=>x.id),['app','build-github-actions','review']);
+ assert.match(tasks[0].detail,/linked assets/);
+ assert.match(tasks[1].detail,/Do not add publishing/);
+ assert.match(tasks[2].title,/static site rehearsal/);
+ assert.ok(plan(choices,[...evidence,'Node.js package manifest']).some(x=>x.id==='delivery-native'));
+ assert.ok(plan({...choices,delivery:'docker'},evidence).some(x=>x.id==='delivery-docker'));
+});
