@@ -190,7 +190,6 @@
 
 .workflow-welcome{margin-top:13px}
 #starter-pipeline{min-height:36px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:5px 13px;font-weight:700}
-#starter-pipeline:hover{filter:brightness(.94)}
 /* Terminal never takes space out of the composer or lets the welcome area paint into it. */
 #overview:has(#terminal-panel:not([hidden])) #chat-pane{min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr) auto auto}
 #overview:has(#terminal-panel:not([hidden])) #setup-thread{min-height:0;overflow:auto;contain:paint;padding-block:8px 10px;scroll-padding-block:8px}

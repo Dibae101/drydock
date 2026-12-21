@@ -1,5 +1,11 @@
 /* Conversation styling is scoped to the central chat, not the IDE controls. */
-#overview{--reading-width:760px}
+#overview{
+ --reading-width:760px;
+ --chat-accent-tint:#000;
+ /* Keep the text/background pair together in every interaction state. */
+ --chat-accent-hover:color-mix(in srgb,var(--accent) 86%,var(--chat-accent-tint));
+ --chat-accent-pressed:color-mix(in srgb,var(--accent) 74%,var(--chat-accent-tint));
+}
 #overview #setup-thread{gap:22px}
 #overview #setup-thread>.assistant-message{max-width:100%;width:100%;box-sizing:border-box}
 #overview #setup-thread>.assistant-message:not(.review-card)>.message-label{
@@ -15,26 +21,39 @@
 #overview #target-check .composer-send{
  min-height:42px;border-radius:999px;padding-inline:14px;background:var(--ink);border-color:var(--ink);color:var(--canvas);font-weight:650
 }
-#overview #target-check .composer-send:hover{background:color-mix(in srgb,var(--ink) 84%,var(--canvas))}
+#overview #target-check .composer-send:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 87%,var(--canvas))}
+#overview #target-check .composer-send:active:not(:disabled){background:color-mix(in srgb,var(--ink) 77%,var(--canvas))}
 #overview #target-check .composer-send:disabled{opacity:.52;cursor:not-allowed}
 #overview #target-check :is(#voice-input,.side-chat-menu>summary){min-height:40px;border-radius:999px}
 #overview #setup-thread .chat-action-row{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin-top:12px}
-#overview #setup-thread :is(.assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,.workflow-welcome-actions>.rail-action,.ssh-verify-action){
+#overview :is(#setup-thread,#active-source-card) :where(
+ .assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,
+ .workflow-welcome-actions>.rail-action,.active-source-actions>.rail-action,.ssh-verify-action
+):where(:not([hidden])){
  display:inline-flex;align-items:center;justify-content:center;gap:8px;
  min-height:42px;max-width:100%;box-sizing:border-box;padding:8px 13px;
  border-radius:11px;line-height:1.3;font-size:13px;font-weight:650;white-space:normal;
  background:var(--panel);color:var(--ink);border:1px solid var(--border)
 }
 #overview #setup-thread :is(.assistant-message>.rail-action,.suggested-targets>.rail-action){margin:6px 6px 0 0}
-#overview #setup-thread :is(.assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,.workflow-welcome-actions>.rail-action,.ssh-verify-action):hover{
- background:var(--hover);border-color:var(--accent)
+#overview :is(#setup-thread,#active-source-card) :where(
+ .assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,
+ .workflow-welcome-actions>.rail-action,.active-source-actions>.rail-action,.ssh-verify-action
+):where(:hover:not(:disabled,[hidden])){background:var(--hover);border-color:var(--accent)}
+/* Primary variants set both colors, rather than inheriting a neutral hover. */
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action){
+ background:var(--chat-action-bg,var(--accent));border-color:var(--chat-action-bg,var(--accent));color:var(--accent-ink)
 }
-#overview #setup-thread .chat-action-row>.chat-primary-action,
-#overview #setup-thread .ssh-inline-verify .ssh-verify-action{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-#overview #setup-thread .chat-action-row>.chat-primary-action:hover,
-#overview #setup-thread .ssh-inline-verify .ssh-verify-action:hover{
- filter:brightness(.91)
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action):hover:not(:disabled){
+ --chat-action-bg:var(--chat-accent-hover)
 }
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action):active:not(:disabled){
+ --chat-action-bg:var(--chat-accent-pressed)
+}
+#overview :is(#setup-thread,#active-source-card,#target-check,#btw-form) :is(button,summary):focus-visible{
+ outline:2px solid var(--focus);outline-offset:2px
+}
+#overview :is(#setup-thread,#active-source-card,#btw-form) button:disabled{opacity:.55;cursor:not-allowed}
 #overview #setup-thread .chat-primary-action::after{
  content:"";height:6px;width:6px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);margin-inline:2px 1px
 }
