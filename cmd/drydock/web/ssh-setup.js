@@ -355,7 +355,25 @@ function showSSHKeyLoadingGuide(parent){
     auth.value=method.value;inputsChanged();
     renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:method.value==='agent',client:selected,inline:true,current});
    }
-   client.addEventListener('change',()=>{details.open=true;show();});method.addEventListener('change',()=>{details.open=true;show();});
+   function reveal(control,focus=false){
+    if(!control)return;
+    requestAnimationFrame(()=>{
+     if(!details.open||!control.isConnected||!current())return;
+     const transcript=surface.closest('#setup-thread');
+     if(!transcript)return;
+     const rail=transcript.getBoundingClientRect();
+     const composer=document.getElementById('target-check')?.getBoundingClientRect();
+     const boundary={top:Math.max(0,rail.top),bottom:Math.min(window.innerHeight,rail.bottom,composer?.top??Infinity)};
+     if(focus)control.focus({preventScroll:true});
+     const offset=chatRevealOffset(control.getBoundingClientRect(),boundary);
+     if(offset)transcript.scrollTop+=offset;
+    });
+   }
+   details.addEventListener('toggle',()=>{if(details.open&&!client.value)reveal(client,true);});
+   client.addEventListener('change',()=>{
+    details.open=true;show();reveal(authLabel.hidden?client:method);
+   });
+   method.addEventListener('change',()=>{details.open=true;show();reveal(method);});
    renderSavedShortcut();
    refreshSavedProfile(target).then(()=>{renderSavedShortcut();if(client.value)show();});
   },

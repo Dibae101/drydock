@@ -567,3 +567,8 @@ details[open]>summary .explorer-folder-open{display:inline}
 }
 :is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre code{color:inherit;background:none}
 #overview .assistant-message .message-text strong{color:var(--accent)}
+
+/* Keep inline setup in the scrollable transcript, above the composer. */
+#overview #setup-thread{min-block-size:0;scroll-padding-block:10px}
+#overview #setup-thread:has(.ssh-inline-steps[open]){padding-block-end:24px}
+.ssh-inline-selectors :is(label,select){max-inline-size:100%}

@@ -44,3 +44,11 @@ test('highlights known SSH and project facts without turning model text into mar
  assert.ok(parts.some(x=>!x.strong&&x.text.includes('<i>other</i>')));
  assert.equal(chatEmphasisParts('192x0x2x33',['192.0.2.33']).some(x=>x.strong),false);
 });
+
+test('reveals a setup control above the composer without scrolling visible controls',()=>{
+ const {chatRevealOffset}=require('../cmd/drydock/web/chat-context.js');
+ const viewport={top:20,bottom:420};
+ assert.equal(chatRevealOffset({top:390,bottom:448},viewport),38);
+ assert.equal(chatRevealOffset({top:5,bottom:45},viewport),-25);
+ assert.equal(chatRevealOffset({top:60,bottom:120},viewport),0);
+});

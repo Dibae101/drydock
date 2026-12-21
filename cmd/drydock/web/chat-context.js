@@ -33,4 +33,10 @@ function chatEmphasisParts(text,known){
  if(end<text.length)parts.push({text:text.slice(end),strong:false});
  return parts;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts};
+// Amount to scroll only the conversation, keeping the composer in place.
+function chatRevealOffset(control,viewport,gap=10){
+ if(control.bottom>viewport.bottom-gap)return control.bottom-viewport.bottom+gap;
+ if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
+ return 0;
+}
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset};
