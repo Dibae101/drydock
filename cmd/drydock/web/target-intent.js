@@ -40,7 +40,7 @@ function deploymentTargetIntent(text, pending=''){
 // profile. Accept only unambiguous, independently validated address fields.
 function sshChatDetails(text){
  const msg=text.trim();
- if(msg.length>420||/[;`<>|&$\\]/.test(msg)||/\b(?:not|don't|instead of|or|example|e\.g\.)\b/i.test(msg))return null;
+ if(msg.length>420||/\?\s*$/.test(msg)||/[;`<>|&$\\]/.test(msg)||/\b(?:not|don't|instead of|or|example|e\.g\.)\b/i.test(msg))return null;
  const endpoint=msg.match(/^(?:ssh\s+)?([a-z_][\w.-]{0,63})@([a-z\d.:\[\]-]+)$/i);
  const hosts=[...msg.matchAll(/\b(?:server\s+(?:address|ip|host(?:name)?)|ip(?:\s+address)?|hostname|host)\s*(?::|=|\bis\b)\s*([a-z\d.:\[\]-]+)/gi)];
  const users=[...msg.matchAll(/\b(?:ssh\s+)?(?:username|user|login)\s*(?::|=|\bis\b)\s*([a-z_][\w.-]{0,63})/gi)];
@@ -59,7 +59,7 @@ function sshDraftHost(host){
  return host.length<=253&&(host.includes(':')?/^[a-f\d:.]+$/i.test(host):host.split('.').every(x=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(x)));
 }
 function chatWorkspaceIntent(text){
- const match=text.trim().match(/^(?:(?:please|can you|could you)\s+)?(?:open|show(?: me)?|view)\s+(?:the\s+|my\s+)?(projects?|tools?|integrations?|cloud(?: platforms?)?|(?:server )?status|terminal|(?:project |deployment )?files|settings)\s*[.!?]?$/i);
+ const match=text.trim().match(/^(?:(?:please|can you|could you)\s+)?(?:open|show(?: me)?|view)\s+(?:the\s+|my\s+|all\s+my\s+|all\s+|saved\s+)?(projects?|tools?|integrations?|cloud(?: platforms?)?|(?:server )?status|terminal|(?:project |deployment )?files|settings)\s*[.!?]?$/i);
  if(!match)return '';
  const key=match[1].toLowerCase();
  return ({project:'project',projects:'project',tool:'tools',tools:'tools',integration:'tools',integrations:'tools',cloud:'cloud','cloud platform':'cloud','cloud platforms':'cloud',status:'status','server status':'status',terminal:'terminal',files:'project-files','project files':'project-files','deployment files':'deployment-files',settings:'settings'})[key];
@@ -82,8 +82,21 @@ function groundedSSHHint(hint,text){
  const result={};
  if(typeof hint.host==='string'&&sshDraftHost(hint.host)&&contains(hint.host))result.host=hint.host;
  if(typeof hint.user==='string'&&/^[a-z_][\w.-]{0,63}$/i.test(hint.user)&&contains(hint.user))result.user=hint.user;
- if(Number.isInteger(hint.port)&&hint.port>=1&&hint.port<=65535&&new RegExp('\\\\bport\\\\s*(?::|=|is)?\\\\s*'+hint.port+'\\\\b','i').test(text))result.port=hint.port;
+ if(Number.isInteger(hint.port)&&hint.port>=1&&hint.port<=65535&&[...text.matchAll(/\bport\s*(?::|=|is)?\s*(\d{1,5})\b/gi)].some(m=>Number(m[1])===hint.port))result.port=hint.port;
  const target=hint.target==='aws'&&/\b(?:aws|ec2|amazon)\b/i.test(text)?'aws':
   hint.target==='azure'&&/\bazure\b/i.test(text)?'azure':'';
  return Object.keys(result).length||target?{details:result,target}:null;
+}
+
+function mergeSSHDraft(previous,fields,scope,target){
+ const same=previous?.scope===scope&&(!previous.target||!target||previous.target===target);
+ const replacing=fields?.host&&previous?.host&&fields.host!==previous.host;
+ return {...(same&&!replacing?previous:{}),...fields,scope,target};
+}
+function recoverSSHDraft(saved,scope,now=Date.now()){
+ if(!saved||saved.scope!==scope||!Number.isFinite(saved.at)||saved.at>now||now-saved.at>30*60*1000||
+   !['','aws','azure'].includes(saved.target)||('host'in saved&&(typeof saved.host!=='string'||!sshDraftHost(saved.host)))||
+   ('user'in saved&&(typeof saved.user!=='string'||!/^[a-z_][\w.-]{0,63}$/i.test(saved.user)))||
+   ('port'in saved&&(!Number.isInteger(saved.port)||saved.port<1||saved.port>65535)))return null;
+ return {scope,target:saved.target,...(saved.host?{host:saved.host}:{}),...(saved.user?{user:saved.user}:{}),...(saved.port?{port:saved.port}:{})};
 }

@@ -26,6 +26,8 @@ type targetCheck struct {
 	DockerVersion  string          `json:"dockerVersion,omitempty"`
 	ComposeVersion string          `json:"composeVersion,omitempty"`
 	DockerService  string          `json:"dockerService,omitempty"`
+	SSHScope       string          `json:"sshScope,omitempty"`
+	SSHAuth        string          `json:"sshAuth,omitempty"`
 	Gaps           []string        `json:"gaps"`
 }
 
@@ -175,7 +177,14 @@ func sshCheck(ctx context.Context, s *targetCheck, scope, auth string) (bool, er
 	if err != nil {
 		return true, err
 	}
-	return true, parseLinux(s, string(b))
+	if err := parseLinux(s, string(b)); err != nil {
+		return true, err
+	}
+	s.SSHScope, s.SSHAuth = profile.scope(s.Target), "key"
+	if profile.Agent {
+		s.SSHAuth = "agent"
+	}
+	return true, nil
 }
 
 var errDifferentSSHProfile = fmt.Errorf("the requested SSH profile does not match the saved profile")

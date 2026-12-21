@@ -24,21 +24,40 @@ const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 
 let pendingCloud='', pendingTargetActions=null;
 let sshChatDraft=null;
+const sshChatDraftKey='drydock:ssh-chat-draft';
+function sshDraftScope(){return JSON.stringify([project.repo,project.facts?.ImportID||'']);}
+function rememberSSHChat(){
+ try{
+  if(sshChatDraft)sessionStorage.setItem(sshChatDraftKey,JSON.stringify({...sshChatDraft,at:Date.now()}));
+  else sessionStorage.removeItem(sshChatDraftKey);
+ }catch(_){}
+}
+function restoreSSHChat(){
+ if(sshChatDraft)return;
+ try{sshChatDraft=recoverSSHDraft(JSON.parse(sessionStorage.getItem(sshChatDraftKey)),sshDraftScope());}
+ catch(_){}
+ if(sshChatDraft?.target)pendingCloud=sshChatDraft.target;
+}
+function resetSSHChat(){
+ sshChatDraft=null;rememberSSHChat();window.drydockSSHChat?.clear();
+}
+document.addEventListener('drydock:workspace-reset',()=>{resetSSHChat();clearPendingCloud();});
+document.addEventListener('drydock:repo',()=>queueMicrotask(()=>{
+ if(sshChatDraft&&sshChatDraft.scope!==sshDraftScope()){resetSSHChat();clearPendingCloud();}
+}));
+
 function sshConversation(message,details=null,{echo=true,provider=''}={}){
  const intent=deploymentTargetIntent(message,pendingCloud);
  if(intent?.action==='cloud')return false;
  const hint=targetHint(message);
  const target=provider||(Object.hasOwn(serverNames,hint)?hint:'')||pendingCloud||
-   (sshChatDraft?.repo===project.repo?sshChatDraft.target:'');
+   (sshChatDraft?.scope===sshDraftScope()?sshChatDraft.target:'');
  if(!details){
-  if(!sshChatDraft||sshChatDraft.repo!==project.repo||!target||sshChatDraft.target!==target||
+  if(!sshChatDraft||sshChatDraft.scope!==sshDraftScope()||!target||sshChatDraft.target!==target||
      !/^(?:(?:please|can you|could you) )?(?:how (?:do|can) i (?:ssh|connect|(?:create|save) (?:an? |the )?(?:ssh )?profile)|(?:show|give) (?:me )?(?:the )?(?:(?:ssh|connection) )?(?:commands|steps)|(?:set up|configure) ssh)\b/i.test(message))return false;
  }
- const previous=sshChatDraft?.repo===project.repo?sshChatDraft:null;
- const base=previous&&(!previous.target||!target||previous.target===target)?previous:{};
- // Never combine a changed host with a username or port from a different host.
- const old=details?.host&&base.host&&details.host!==base.host?{}:base;
- sshChatDraft={...old,...details,repo:project.repo,target};
+ sshChatDraft=mergeSSHDraft(sshChatDraft,details,sshDraftScope(),target);
+ rememberSSHChat();
  if(echo)showMessage(thread,'user',message);
  presentSSHChat();
  return true;
@@ -49,7 +68,7 @@ function presentSSHChat(){
   const card=showMessage(thread,'assistant','I’ve noted '+(d.host&&d.user?'the server address and username':d.host?'the server address':d.user?'the username':'the SSH port')+'. Is this an AWS EC2 instance or an Azure VM?');
   const options=optionalChatSuggestions(card);
   for(const [id,label] of Object.entries(serverNames))setupChoice(options,label,'Use the details you shared',()=>{
-   if(sshChatDraft===d){d.target=id;presentSSHChat();}
+   if(sshChatDraft===d&&d.scope===sshDraftScope()){d.target=id;rememberSSHChat();presentSSHChat();}
   });
   return;
  }
@@ -64,7 +83,7 @@ function presentSSHChat(){
   return;
  }
  const card=showMessage(thread,'assistant','Your SSH details are ready. First, verify the server’s fingerprint from Terminal. Then verify and save the connection here. Don’t paste your PEM key into Chat.');
- window.drydockSSHChat?.show(card,d.target,d,()=>sshChatDraft===d&&project.repo===d.repo&&pendingCloud===d.target);
+ window.drydockSSHChat?.show(card,d.target,d,()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target);
  card.scrollIntoView({block:'nearest'});
 }
 function showWorkspaceFromChat(view,message=''){
@@ -211,7 +230,7 @@ async function talk(mode,message,where){
   const messages=[...carry,...desc.history,{role:'user',content:message}].slice(-7);
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
-  const draft=mode==='deployment'&&sshChatDraft?.repo===project.repo?sshChatDraft:null;
+  const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
   const sshContext=mode==='deployment'&&(draft||chosenCloud)?{
    host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud
   }:null;
@@ -231,8 +250,8 @@ async function talk(mode,message,where){
     const click=add('button',result.action==='ssh'?labels.ssh:'Open '+labels[result.action],card,'rail-action');click.type='button';
     click.addEventListener('click',()=>{
      if(result.action!=='ssh'){showWorkspaceFromChat(result.action);return;}
-     if(sshChatDraft?.repo===project.repo)presentSSHChat();
-     else if(chosenCloud===pendingCloud&&chosenCloud){sshChatDraft={repo:project.repo,target:chosenCloud};presentSSHChat();}
+     if(sshChatDraft?.scope===sshDraftScope())presentSSHChat();
+     else if(chosenCloud===pendingCloud&&chosenCloud){sshChatDraft={scope:sshDraftScope(),target:chosenCloud};presentSSHChat();}
      else offerServerTypes();
     });
    }
@@ -283,8 +302,8 @@ function cloudConnectionActions(card,id){
  pendingTargetActions=actions;
  const setup=add('button','Set up SSH for '+serverNames[id],actions,'rail-action');setup.type='button';
  setup.addEventListener('click',()=>{
-  if(sshChatDraft?.repo===project.repo&&(!sshChatDraft.target||sshChatDraft.target===id))sshChatDraft.target=id;
-  else sshChatDraft={repo:project.repo,target:id};
+  if(sshChatDraft?.scope===sshDraftScope()&&(!sshChatDraft.target||sshChatDraft.target===id))sshChatDraft.target=id;
+  else sshChatDraft={scope:sshDraftScope(),target:id};
   presentSSHChat();
  });
  if(draftProfiles?.[id]){
@@ -297,12 +316,13 @@ function cloudConnectionActions(card,id){
  });
 }
 function clearPendingCloud(){
+ if(sshChatDraft)resetSSHChat();
  pendingCloud='';
  pendingTargetActions?.remove();
  pendingTargetActions=null;
 }
 function offerOtherTargets(){
- sshChatDraft=null;window.drydockSSHChat?.clear();
+ resetSSHChat();
  clearPendingCloud();
  suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
 }
@@ -310,11 +330,14 @@ async function handleTypedTarget(intent){
  if(intent.action==='choose'){offerOtherTargets();return;}
  if(intent.action==='server'){offerServerTypes();return;}
  if(intent.action==='cloud'){offerCloudAccounts(intent.target);return;}
- if(intent.action!=='check'&&Object.hasOwn(serverNames,intent.target)&&sshChatDraft?.repo===project.repo&&!sshChatDraft.target){
-  sshChatDraft.target=intent.target;presentSSHChat();return;
+ if(intent.action!=='check'&&Object.hasOwn(serverNames,intent.target)&&sshChatDraft?.scope===sshDraftScope()&&!sshChatDraft.target){
+  sshChatDraft.target=intent.target;rememberSSHChat();presentSSHChat();return;
  }
  const id=intent.target;
- if(sshChatDraft?.target&&sshChatDraft.target!==id){sshChatDraft=null;window.drydockSSHChat?.clear();}
+ if(intent.action==='check'&&sshChatDraft?.scope===sshDraftScope()&&sshChatDraft.target===id){
+  presentSSHChat();return;
+ }
+ if(sshChatDraft?.target&&sshChatDraft.target!==id){resetSSHChat();}
  if(id==='local'||(intent.action==='check'&&draftProfiles?.[id])){
   await chooseTarget(id,{echo:false});return;
  }
@@ -493,10 +516,11 @@ targetForm.addEventListener('submit',async e=>{
   else if(side[1])sideInput.value=side[1];
   return;
  }
+ restoreSSHChat();
  const view=chatWorkspaceIntent(msg);
  if(view){showWorkspaceFromChat(view,msg);return;}
  const sshDetails=sshChatDetails(msg);
- const confirming=sshChatDraft?.repo===project.repo?sshChatProvider(msg):'';
+ const confirming=sshChatDraft?.scope===sshDraftScope()?sshChatProvider(msg):'';
  if(confirming&&sshConversation(msg,sshDetails||{},{provider:confirming}))return;
  if((sshDetails||sshChatDraft)&&sshConversation(msg,sshDetails))return;
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}

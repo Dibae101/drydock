@@ -35,6 +35,7 @@ deleteConfirm.addEventListener('click',()=>{
   deleteError.hidden=false;return;
  }
  // Reopen the blank workspace, discarding this tab's pending chat and project state.
+ document.dispatchEvent(new Event('drydock:workspace-reset'));
  window.location.replace(window.location.pathname+window.location.search);
 });
 const stateKey='drydock.project.v1';
@@ -109,6 +110,7 @@ function switchWorkspace(entry){
   if(entry)localStorage.setItem(stateKey,JSON.stringify(entry));
   else localStorage.removeItem(stateKey);
  }catch(_){switchNote.textContent='Could not switch workspaces.';switchNote.hidden=false;return;}
+ document.dispatchEvent(new Event('drydock:workspace-reset'));
  window.location.replace(window.location.pathname+window.location.search);
 }
 document.getElementById('project-start-chat').addEventListener('click',()=>{

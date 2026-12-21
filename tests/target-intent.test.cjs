@@ -70,3 +70,29 @@ test('model SSH hints cannot invent or execute anything',()=>{
  assert.equal(hint({host:'192.0.2.42',user:'ubuntu'},'Should I use ubuntu?'),null);
  assert.equal(hint({host:'example.org',user:'admin'},'I log in as ubuntu'),null);
 });
+
+test('question-shaped SSH details do not stage a destination',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ for(const msg of ['Is username: ubuntu?','host: 192.0.2.999','Should I use host: server.example?'])assert.equal(parse(msg),null,msg);
+ assert.equal(parse('ssher@[2001:db8::1]').host,'2001:db8::1');
+ assert.equal(drydockIntent('chatWorkspaceIntent')('Show me all my projects'),'project');
+});
+test('SSH draft preserves corrections, never values from another host, provider or project',()=>{
+ const merge=drydockIntent('mergeSSHDraft');
+ const first=merge(null,{user:'deployer'},'source-a','');
+ const second=merge(first,{host:'192.0.2.20',port:2222},'source-a','aws');
+ assert.equal(second.user,'deployer');
+ assert.equal(merge(second,{user:'ubuntu'},'source-a','aws').host,'192.0.2.20');
+ assert.equal(merge(second,{host:'192.0.2.21'},'source-a','aws').user,undefined);
+ assert.equal(merge(second,{},'source-a','azure').port,undefined);
+ assert.equal(merge(second,{},'source-b','aws').host,undefined);
+});
+test('reload recovers only a recent same-project draft, never credentials or verification',()=>{
+ const recover=drydockIntent('recoverSSHDraft');
+ const saved={scope:'a',target:'aws',host:'192.0.2.20',user:'ubuntu',at:1000,key:'never restore',connected:true};
+ assert.deepEqual(JSON.parse(JSON.stringify(recover(saved,'a',1001))),{scope:'a',target:'aws',host:'192.0.2.20',user:'ubuntu'});
+ assert.equal(recover(saved,'b',1001),null);
+ assert.equal(recover(saved,'a',2000000),null);
+ const hint=drydockIntent('groundedSSHHint');
+ assert.equal(hint({port:2222},'Please use port 2222').details.port,2222);
+});

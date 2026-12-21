@@ -23,7 +23,7 @@ func webHandler(historyDir string) http.Handler {
 	registerTargets(mux)
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
 	registerAWSAccount(mux)
-	registerTerminal(mux, executeTargetCommand)
+	registerTerminal(mux, executeBoundTargetCommand)
 	serveIntegrations(mux)
 	registerIntegrationInstaller(mux, integrationInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: rehearseIntegrationPackage})
 	registerDockerPreflight(mux, readDockerPreflight)

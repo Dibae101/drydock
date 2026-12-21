@@ -113,6 +113,18 @@ const drydockTerminalToggle=document.getElementById('terminal-toggle');
 const drydockTerminalOutput=document.getElementById('terminal-output');
 const drydockTerminalTarget=document.getElementById('terminal-target');
 let drydockTerminalSequence=0;
+let terminalProject=JSON.stringify([project.repo,project.facts?.ImportID||'']);
+function resetTerminalOnProjectChange(){
+ const next=JSON.stringify([project.repo,project.facts?.ImportID||'']);
+ if(terminalProject===next)return;
+ terminalProject=next;
+ ++drydockTerminalSequence;
+ drydockTerminalTarget.textContent='No command run';
+ drydockTerminalOutput.replaceChildren();
+}
+document.addEventListener('drydock:repo',resetTerminalOnProjectChange);
+document.addEventListener('drydock:source-cleared',resetTerminalOnProjectChange);
+
 function setDrydockTerminal(open){
  drydockTerminalPanel.hidden=!open;
  drydockTerminalToggle.setAttribute('aria-expanded',String(open));
@@ -163,7 +175,8 @@ function writeDrydockTerminal(id,text,at,command=false){
  const available=new Map();
  let busy=false, loading=false;
  const locked=()=>window.drydockWorkflow?.wouldBlock('terminal');
- const verified=()=>!locked()&&server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ const verified=()=>!locked()&&server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending&&
+  (server.value==='local'||(project.probe.sshScope&&project.probe.sshAuth));
  function refreshGate(){
   if(locked()){
    controls.hidden=true;
@@ -234,7 +247,8 @@ function writeDrydockTerminal(id,text,at,command=false){
   busy=true;sync();
   writeDrydockTerminal(id,'Running read-only command…');
   try{
-   const result=await localPost('/api/terminal/run',{target,id:item.ID});
+   const profile=target==='local'?{}:{profile:project.probe.sshScope,auth:project.probe.sshAuth};
+   const result=await localPost('/api/terminal/run',{target,id:item.ID,...profile});
    if(result.Output)writeDrydockTerminal(id,result.Output);
    writeDrydockTerminal(id,result.Status==='completed'?'Completed · no changes made.':'Command returned a nonzero status.');
   }catch(error){writeDrydockTerminal(id,error.message||'The command could not be completed.');}
