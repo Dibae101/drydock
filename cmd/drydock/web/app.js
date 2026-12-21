@@ -168,7 +168,7 @@ async function loadWorkspace(){
     if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),files:[]});
     node=node.dirs.get(part);
    }
-   node.files.push({name:parts.at(-1),path:file.path,content:file.content});
+   node.files.push({name:parts.at(-1),path:file.path,content:file.content,status:file.status});
   }
   function draw(node,parent,depth){
    const listing=add('ul','',parent,'tree-list');
@@ -185,7 +185,7 @@ async function loadWorkspace(){
     button.addEventListener('click',()=>{
      for(const other of tree.querySelectorAll('button'))other.removeAttribute('aria-current');
      button.setAttribute('aria-current','true');
-     fileTitle.textContent=file.path;
+     fileTitle.textContent=file.path + (file.status ? " · " + file.status : "");
      fileCode.textContent=file.content;
      fileCode.scrollTop=0;
     });

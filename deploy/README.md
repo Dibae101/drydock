@@ -16,3 +16,5 @@ The existing AWS test machine is not managed by this repository. Do not import, 
 5. Only a future bounded runner may apply the approved plan and independently verify the result. No arbitrary shell action or server apply is exposed by this preview.
 
 `ansible/docker-runner.yaml` captures the intended Docker setup as a candidate playbook. It has not been run or validated by Ansible here. A later check-mode against a remote target still requires separate permission; it is not a local rehearsal or proof of a successful apply. The already-installed Docker packages were verified previously, not installed by this playbook.
+
+The workspace file panel renders only the server deployment artifacts in the curated preview. The Docker readiness script records the read-only checks used to verify the existing runner. The earlier AWS checks ran as equivalent diagnostics; the newly saved script has only been syntax-checked so far, and the Ansible playbook has not been applied.

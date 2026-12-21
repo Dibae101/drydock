@@ -11,6 +11,7 @@ import (
 type workspaceFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
+	Status  string `json:"status"`
 }
 
 func workspaceHandler(path string) http.HandlerFunc {
@@ -31,7 +32,21 @@ func workspaceHandler(path string) http.HandlerFunc {
 			http.Error(w, "workspace preview invalid", 500)
 			return
 		}
-		jsonReply(w, files)
+		allowed := map[string]string{
+			"deploy/target.example.yaml":        "Example configuration",
+			"deploy/ansible/docker-runner.yaml": "Draft; not applied",
+			"deploy/checks/docker-readiness.sh": "Saved check; prior equivalent AWS checks passed",
+		}
+		visible := make([]workspaceFile, 0, len(allowed))
+		seen := map[string]bool{}
+		for _, file := range files {
+			if status, ok := allowed[file.Path]; ok && !seen[file.Path] {
+				file.Status = status
+				visible = append(visible, file)
+				seen[file.Path] = true
+			}
+		}
+		jsonReply(w, visible)
 	}
 }
 func registerWorkspace(mux *http.ServeMux, historyDir string) {
