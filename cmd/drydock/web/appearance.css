@@ -1,0 +1,39 @@
+/* IDE-style light/dark palette. Light is explicit; OS preference does not override it. */
+:root[data-theme=light]{
+ color-scheme:light;--canvas:#fff;--rail:#f4f6fb;--surface:#fafbff;--panel:#fff;
+ --ink:#242a3a;--secondary:#59647b;--border:#dce2ee;--hover:#e8edf8;
+ --accent:#454ab6;--accent-ink:#fff;--accent-soft:#e8e9ff;--focus:#4f55d0;
+ --good:#137356;--bad:#a92d30;--warn:#88560b;--code:#f5f7fc;
+}
+:root[data-theme=dark]{
+ color-scheme:dark;--canvas:#191b24;--rail:#151720;--surface:#222534;--panel:#1b1e2b;
+ --ink:#edf0fa;--secondary:#aab3cc;--border:#383e53;--hover:#30364b;
+ --accent:#abaeff;--accent-ink:#15182b;--accent-soft:#30365b;--focus:#babdff;
+ --good:#8de9c6;--bad:#ffaaa9;--warn:#ffd28d;--code:#141720;
+}
+body{background:var(--canvas);color:var(--ink)}
+.tool-sidebar,.workspace-rail{background:var(--rail);border-color:var(--border)}
+.tool-sidebar .brand,.tool-sidebar .brand strong{color:var(--ink)}
+.tool-sidebar .brand{border-radius:6px;padding:4px 6px}
+.workspace-rail h2,.side-demo h2{color:var(--ink)}
+.sidebar-title,.tool-sidebar summary,.tool-sidebar a,.tree-file,.tree-list summary{color:var(--secondary)}
+.tool-sidebar a:hover,.tool-sidebar summary:hover,.tree-file:hover{background:var(--hover);color:var(--ink)}
+.tree-file[aria-current]{background:var(--accent-soft);color:var(--accent)}
+.side-demo,.source-preview{border-color:var(--border)}
+.tool-sidebar .stage,.side-action button,.tool-sidebar .detail{background:var(--panel);color:var(--ink);border-color:var(--border)}
+.source-preview pre{background:var(--code);color:var(--ink);border-color:var(--border)}
+.chat-main .thread{scrollbar-color:var(--border) transparent}
+.welcome p,.muted,.side-action small,.detail code,#voice-status{color:var(--secondary)}
+.chat-main .bubble{background:var(--surface);border-color:var(--border)}
+.chat-main .bubble.person{background:var(--accent-soft);border-color:var(--border)}
+.chat-main .composer{background:var(--panel);border-color:var(--border);box-shadow:0 4px 18px color-mix(in srgb,var(--ink) 8%,transparent)}
+.chat-main .composer input,.chat-main .composer button{color:var(--ink)}
+.chat-main .composer button{border-color:var(--border)}
+.chat-main .composer button[type=submit]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pill{color:var(--secondary)}.passed{color:var(--good)}.failed{color:var(--bad)}.pending{color:var(--warn)}
+:is(a,button,summary,input):focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.appearance-settings{border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:0 0 15px;padding:4px 0}
+.appearance-settings summary{font-size:14px;font-weight:650}
+.theme-choices{display:flex;gap:5px;padding:2px 9px 8px}
+.theme-choices button{background:var(--panel);color:var(--secondary);border:1px solid var(--border);font:inherit;border-radius:6px;padding:4px 11px;cursor:pointer}
+.theme-choices button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--focus)}

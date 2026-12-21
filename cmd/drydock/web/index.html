@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drydock</title><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
-<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/theme.js" defer></script><script src="/app.js" defer></script></head>
 <body><div class="chat-layout">
 <aside class="tool-sidebar" aria-label="Workspace sidebar">
 <a class="brand" href="/" aria-label="Drydock home">◈ <strong>Drydock</strong></a>
-<h2 class="sidebar-title">Workspace tools</h2>
+<details class="appearance-settings"><summary>Settings</summary><div class="theme-choices" role="group" aria-label="Color theme"><button type="button" data-drydock-theme="light" aria-pressed="true">Light</button><button type="button" data-drydock-theme="dark" aria-pressed="false">Dark</button></div></details><h2 class="sidebar-title">Workspace tools</h2>
 <a href="http://127.0.0.1:8001/" target="_blank" rel="noopener noreferrer">Activity Log ↗</a>
 <section class="side-demo" aria-label="Parcel demo"><h2>Parcel demo</h2><div class="side-action"><button id="run" type="button">Run Parcel check</button><strong id="status" role="status">Ready</strong><small id="summary">Offline fixture only</small></div>
 <div class="grid"><section id="timeline" class="card"><h2>Stage timeline</h2><p class="muted">Select a stage to inspect its evidence.</p><ol id="stages"><li class="muted">No stages run yet.</li></ol></section>
