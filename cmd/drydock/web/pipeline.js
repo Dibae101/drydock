@@ -92,7 +92,7 @@
   deploy:'This preview cannot approve or launch an app release from this workflow. A verified external run can appear separately as evidence.'
  };
  function current(){
-  if(!project.probe?.reachable||!project.target||project.pending)return 'target';
+  if(!project.probe?.reachable||!project.target||project.pending||(pendingCloud&&pendingCloud!==project.target))return 'target';
   if(!project.repoFresh||!project.repo)return 'repository';
   const key=planKey();
   if(!key)return 'infrastructure';
@@ -196,8 +196,9 @@
    activeCard.scrollIntoView({block:'nearest'});
    return;
   }
-  if(!project.target||!project.probe?.reachable||project.pending){
-   const card=showMessage(thread,'assistant','Where would you like the app to run? You can use this computer or connect a Linux server on AWS or Azure.');
+  if(current()==='target'){
+   if(pendingCloud){offerCloudConnection(pendingCloud,{echo:false});return;}
+   const card=showMessage(thread,'assistant','Where would you like to deploy? You can run here, connect a server you already have, or set up a cloud account or managed service.');
    activeCard=card;suggestTargets(card);
    add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
    card.scrollIntoView({block:'nearest'});
@@ -294,9 +295,9 @@
   if(!checkingTarget&&!lane.deployment.busy)chooseTarget('local');
  });
  document.getElementById('starter-cloud').addEventListener('click',()=>{
-  focusChat();activeCard?.remove();
-  activeCard=showMessage(thread,'assistant','Which platform is your server on? I’ll help you connect it before checking anything.');
-  suggestTargets(activeCard);
+  focusChat();activeCard?.remove();clearPendingCloud();
+  activeCard=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
+  offerServerTypes(activeCard);
   activeCard.scrollIntoView({block:'nearest'});
  });
  document.getElementById('starter-repo').addEventListener('click',promptForRepo);

@@ -22,6 +22,7 @@ const sideForm=document.getElementById('btw-form');
 const sideInput=document.getElementById('btw-input');
 const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 let pendingRepo='', hasRepo=false;
+let pendingCloud='', pendingTargetActions=null;
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
 const sideGuide=document.getElementById('btw-guide');
@@ -103,7 +104,9 @@ async function localPost(endpoint,body){
 async function talk(mode,message,where){
  const desc=lane[mode];
  if(desc.busy)return;
- const workflowScope=mode==='deployment'?window.drydockWorkflow?.memoryScope():null;
+ const conversationScope=()=>mode==='deployment'?
+  window.drydockWorkflow?.memoryScope()??(pendingCloud?'connect:'+pendingCloud:null):null;
+ const workflowScope=conversationScope();
  if(mode==='deployment'&&desc.scope!==workflowScope){
   desc.scope=workflowScope;desc.history=[];
  }
@@ -115,19 +118,22 @@ async function talk(mode,message,where){
  try{
   const messages=[...desc.history,{role:'user',content:message}].slice(-7);
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
+  const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
+  const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const result=await localPost('/api/conversation',{
-   mode,target:mode==='deployment'?checkedTarget:'',...(workflow?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
+   mode,target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
   });
   wait.remove();
-  if(mode==='deployment'&&window.drydockWorkflow?.memoryScope()!==workflowScope)return;
+  if(mode==='deployment'&&conversationScope()!==workflowScope)return;
   const card=showMessage(where,'assistant',result.reply);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'){
    if(/\/btw\b/i.test(result.reply)){
     const b=add('button','Open /btw',card,'rail-action');b.type='button';b.addEventListener('click',()=>showSide(true,{chat:true}));
-   }else if(!checkedTarget){
-    const likely=targetHint(message);
-    if(likely||/\b(?:run|deploy|host|target|server|cloud|where)\b/i.test(message+' '+result.reply))suggestTargets(card,likely);
+   }else if(chosenCloud){
+    cloudConnectionActions(card,chosenCloud);
+   }else if(!project.probe?.reachable&&/\b(?:which|where|options|target|server)\b/i.test(message)){
+    suggestTargets(card,targetHint(message));
    }
    const current=window.drydockWorkflow?.chatContext();
    if(current?.label){
@@ -139,7 +145,10 @@ async function talk(mode,message,where){
  }catch(error){
   wait.remove();
   const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.');
-  if(mode==='deployment'&&!checkedTarget)suggestTargets(card,targetHint(message));
+  if(mode==='deployment'&&!project.probe?.reachable){
+   if(pendingCloud)cloudConnectionActions(card,pendingCloud);
+   else suggestTargets(card,targetHint(message));
+  }
  }finally{desc.busy=false;button.disabled=false;}
 }
 
@@ -151,38 +160,108 @@ function targetHint(message){
  ].filter(([,match])=>match.test(message));
  return targets.length===1?targets[0][0]:'';
 }
-function offerCloudConnection(id){
- showMessage(thread,'user','Connect an '+targetNames[id]+' server');
- const card=showMessage(thread,'assistant','Let’s connect your '+targetNames[id]+' server. Set up SSH for a new server, or explicitly check a saved connection.');
+const serverNames={aws:'AWS EC2',azure:'Azure VM'};
+function offerCloudConnection(id,{echo=true,intro=''}={}){
+ if(echo)showMessage(thread,'user','Connect an '+serverNames[id]);
+ pendingCloud=id;
+ const card=showMessage(thread,'assistant',(intro?intro+' ':'')+'Let’s connect to your '+serverNames[id]+' server first. '+
+  (draftProfiles?.[id]?'Set up SSH for a new server, or check your saved connection.':'Set up SSH with the server address and username. You’ll verify the connection before we move on.'));
+ cloudConnectionActions(card,id);
+ card.scrollIntoView({block:'nearest'});
+}
+function cloudConnectionActions(card,id){
+ pendingTargetActions?.remove();
  const actions=add('div','',card,'suggested-targets');
- const setup=add('button','Set up '+targetNames[id]+' SSH',actions,'rail-action');setup.type='button';
+ pendingTargetActions=actions;
+ const setup=add('button','Set up SSH for '+serverNames[id],actions,'rail-action');setup.type='button';
  setup.addEventListener('click',()=>openSSHSetup(id));
  if(draftProfiles?.[id]){
-  const saved=add('button','Check saved '+targetNames[id]+' connection',actions,'rail-action');saved.type='button';
+  const saved=add('button','Check saved '+serverNames[id]+' connection',actions,'rail-action');saved.type='button';
   saved.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)chooseTarget(id);});
  }
  const other=add('button','Choose another target',actions,'rail-action');other.type='button';
  other.addEventListener('click',()=>{
-  if(!checkingTarget&&!lane.deployment.busy)
-   suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
+  if(!checkingTarget&&!lane.deployment.busy){offerOtherTargets();promptInput.focus({preventScroll:true});}
+ });
+}
+function clearPendingCloud(){
+ pendingCloud='';
+ pendingTargetActions?.remove();
+ pendingTargetActions=null;
+}
+function offerOtherTargets(){
+ clearPendingCloud();
+ suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
+}
+async function handleTypedTarget(intent){
+ if(intent.action==='choose'){offerOtherTargets();return;}
+ if(intent.action==='server'){offerServerTypes();return;}
+ if(intent.action==='cloud'){offerCloudAccounts(intent.target);return;}
+ const id=intent.target;
+ if(id==='local'||(intent.action==='check'&&draftProfiles?.[id])){
+  await chooseTarget(id,{echo:false});return;
+ }
+ if(project.target===id&&project.probe?.reachable&&!project.pending&&intent.action!=='check'){
+  const card=showMessage(thread,'assistant',targetNames[id]+' is already connected. Continue with this server, or set up SSH for a different one.');
+  pendingCloud=id;
+  const next=add('button','Continue with '+targetNames[id],card,'rail-action');next.type='button';
+  next.addEventListener('click',continueAfterTarget);
+  cloudConnectionActions(card,id);
+  return;
+ }
+ offerCloudConnection(id,{echo:false});
+}
+function setupChoice(group,label,detail,select){
+ const b=add('button','',group,'rail-action chat-setup-choice');
+ b.type='button';
+ add('strong',label,b);
+ if(detail)add('small',detail,b);
+ b.addEventListener('click',async()=>{
+  if(checkingTarget||lane.deployment.busy)return;
+  group.remove();
+  await select();
+ });
+ return b;
+}
+function offerServerTypes(card=null,onSelect=null){
+ clearPendingCloud();
+ card??=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
+ const group=add('div','',card,'suggested-targets setup-choice-group');
+ for(const [id,title] of Object.entries(serverNames)){
+  setupChoice(group,title,'Connect an existing server over SSH',()=>onSelect?onSelect(id):offerCloudConnection(id));
+ }
+ setupChoice(group,'Another Linux host','See what Drydock supports today',()=>{
+  const help=showMessage(thread,'assistant','Drydock currently saves SSH connections for AWS EC2 and Azure VMs. A different VPS or a server on your network isn’t supported in this build. You can still use this computer or review cloud account options.');
+  suggestTargets(help);
  });
  card.scrollIntoView({block:'nearest'});
 }
-function suggestTargets(card,likely='',onSelect=null){
- const actions=add('div','',card,'suggested-targets');
- const all=['local','aws','azure'];
- const ordered=all.includes(likely)?[likely,...all.filter(id=>id!==likely)]:all;
- for(const id of ordered){
-  const b=add('button',id==='local'?'Use this computer':targetNames[id],actions,'rail-action');
-  b.type='button';
-  b.addEventListener('click',async()=>{
-   if(checkingTarget||lane.deployment.busy)return;
-   actions.remove();
-   if(onSelect)await onSelect(id);
-   else if(id==='local')await chooseTarget(id);
-   else offerCloudConnection(id);
-  });
+function offerCloudAccounts(provider='',card=null){
+ clearPendingCloud();
+ const names={aws:'AWS account',azure:'Azure / AKS',gcp:'Google Cloud / GKE'};
+ const descriptions={aws:'Check identity and regional read access',azure:'Setup guide only',gcp:'Setup guide only'};
+ function open(id){
+  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
+  document.querySelector('[data-cloud-provider="'+id+'"]').click();
  }
+ const own=Object.hasOwn(names,provider);
+ card??=showMessage(thread,'assistant',own?
+  names[provider]+' is a cloud setup path, separate from an SSH connection to a server. '+(provider==='aws'?'You can check your signed-in account. This does not verify a deployment target.':'Drydock has setup guidance, not a live account connection for this provider.') :
+  'Which cloud account or managed service are you setting up? This is separate from connecting to an existing server.');
+ const group=add('div','',card,'suggested-targets setup-choice-group');
+ for(const id of (own?[provider]:Object.keys(names)))setupChoice(group,names[id],descriptions[id],()=>open(id));
+ setupChoice(group,'Connect an existing Linux server','Use SSH instead',()=>offerServerTypes());
+ card.scrollIntoView({block:'nearest'});
+}
+function suggestTargets(card,likely='',onSelect=null){
+ const group=add('div','',card,'suggested-targets setup-choice-group');
+ const options={
+  local:['Use this computer','Build or run here',()=>onSelect?onSelect('local'):chooseTarget('local')],
+  server:['Connect an existing Linux server','Connect over SSH to a machine you already have',()=>offerServerTypes(null,onSelect)],
+  cloud:['Cloud account or managed service','Set up access or view provider guidance',()=>offerCloudAccounts()]
+ };
+ const order=likely==='aws'||likely==='azure'?['server','local','cloud']:['local','server','cloud'];
+ for(const id of order)setupChoice(group,...options[id]);
 }
 function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
  selectWorkspaceTab('chat');
@@ -224,23 +303,23 @@ function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
 function openSSHSetup(target){
  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:target}));
 }
-async function chooseTarget(id){
- showMessage(thread,'user',id==='local'?'Use this computer as the deployment target':'Check '+targetNames[id]);
+async function chooseTarget(id,{echo=true}={}){
+ if(id==='local')clearPendingCloud();
+ else pendingCloud=id;
+ if(echo)showMessage(thread,'user',id==='local'?'Use this computer as the deployment target':'Check '+targetNames[id]);
  if(id!=='local'||project.target!==id||!project.probe?.reachable||project.pending)await checkTarget(id);
  if(!project.probe?.reachable){
   const guide=showMessage(thread,'assistant',id==='local'?
    'I couldn’t verify this computer. You can retry or choose a server instead.':
    'I couldn’t verify that saved connection. Update the SSH details for this server, or choose a different deployment target.');
-  if(id!=='local'){
-   const setup=add('button','Set up SSH for '+targetNames[id],guide,'rail-action');setup.type='button';
-   setup.addEventListener('click',()=>openSSHSetup(id));
-  }
-  suggestTargets(guide,'');
+  if(id!=='local')cloudConnectionActions(guide,id);
+  else suggestTargets(guide);
   return;
  }
  await continueAfterTarget();
 }
 async function continueAfterTarget(){
+ if(project.probe?.reachable&&!project.pending)clearPendingCloud();
  if(project.probe?.reachable&&!project.pending&&pendingRepo&&!lane.deployment.busy){
   const repo=pendingRepo;pendingRepo='';await scanRepo(repo);
  }else document.dispatchEvent(new Event('drydock:continue-deployment'));
@@ -306,20 +385,18 @@ targetForm.addEventListener('submit',async e=>{
  if(repos.length===1){
   const repo=repos[0][0];
   showMessage(thread,'user',msg);
-  if(project.probe?.reachable&&!project.pending)await scanRepo(repo);
+  const intent=deploymentTargetIntent(msg.replace(repo,'').trim(),pendingCloud);
+  const cloud=Object.hasOwn(serverNames,intent?.target)&&intent?.action!=='cloud'?intent.target:pendingCloud;
+  if(project.probe?.reachable&&!project.pending&&(!cloud||cloud===project.target))await scanRepo(repo);
   else{
    pendingRepo=repo;
-   suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg));
+   if(cloud)offerCloudConnection(cloud,{echo:false,intro:'I’ll keep that repository link for after the connection is verified.'});
+   else suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg.replace(repo,'')));
   }
   return;
  }
- const explicit=msg.match(/^(?:(check|use) )?(aws|azure|local|this computer)$/i);
- if(explicit){
-  const id=explicit[2].toLowerCase();
-  if(id==='local'||id==='this computer'||explicit[1]?.toLowerCase()==='check')await chooseTarget(id==='this computer'?'local':id);
-  else offerCloudConnection(id);
-  return;
- }
+ const intent=deploymentTargetIntent(msg,pendingCloud);
+ if(intent){showMessage(thread,'user',msg);await handleTypedTarget(intent);return;}
  await talk('deployment',msg,thread);
 });
 sideForm.addEventListener('submit',async e=>{

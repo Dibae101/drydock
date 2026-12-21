@@ -62,7 +62,9 @@ const deployPrompt = "You are Drydock, a deployment planning assistant. Chat nat
 
 // Only app-defined phase IDs are accepted. Never interpolate arbitrary client text.
 var deploymentPhase = map[string]string{
-	"target":         "Help the user choose or verify the target: this computer, AWS, or Azure. The GitHub link can be entered first.",
+	"target":         "Help the user choose or verify the deployment target: this computer, AWS, or Azure. Do not redirect a server connection question to a repository or another provider.",
+	"connect-aws":    "The user chose AWS and is connecting a Linux server first. Answer their connection question, then point to Set up AWS SSH or a saved AWS connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
+	"connect-azure":  "The user chose Azure and is connecting a Linux server first. Answer their connection question, then point to Set up Azure SSH or a saved Azure connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
 	"repository":     "The target is ready. Help the user share or preview a GitHub repository; do not ask them to pick the target again.",
 	"infrastructure": "Target and repository setup are complete. Explain existing infrastructure and infrastructure-as-code choices if asked.",
 	"build":          "Target and repository setup are complete. Answer questions about CI, building, and testing this release.",
@@ -85,7 +87,7 @@ func planningMemory(in chatRequest) ([]string, bool) {
 	if in.Memory == nil {
 		return nil, true
 	}
-	if in.Mode != "deployment" || in.Phase == "" || in.Phase == "target" || in.Phase == "repository" ||
+	if in.Mode != "deployment" || in.Phase == "" || in.Phase == "target" || in.Phase == "repository" || strings.HasPrefix(in.Phase, "connect-") ||
 		len(in.Memory.Note) > 2000 || secretPattern.MatchString(in.Memory.Note) {
 		return nil, false
 	}

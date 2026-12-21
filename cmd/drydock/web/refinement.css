@@ -291,3 +291,13 @@
 .workflow-welcome-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
 #starter-saved-projects{min-height:36px}
 #overview:has(#terminal-panel:not([hidden])) #starter-saved-projects{min-height:29px}
+
+/* Target choices describe the action and the connection type before selection. */
+#overview .setup-choice-group{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+#overview .setup-choice-group .chat-setup-choice{
+ display:grid;gap:3px;text-align:start;white-space:normal;flex:1 1 155px;
+ color:var(--ink);background:var(--surface);padding:8px 10px
+}
+#overview .setup-choice-group .chat-setup-choice:hover{background:var(--hover)}
+#overview .chat-setup-choice strong{font-size:13px;font-weight:680}
+#overview .chat-setup-choice small{font-size:12px;line-height:1.35;color:var(--secondary)}
