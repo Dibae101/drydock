@@ -89,7 +89,7 @@ function showSSHKeyLoadingGuide(parent){
   if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save))return;
   const tell=message=>{
    profileStatus.set(target,message);
-   if(status)status.textContent=message;
+   if(status){status.classList.remove('ssh-connection-result');status.textContent=message;}
    renderSavedProfile(target);
   };
   testing=true;if(trigger)trigger.disabled=true;

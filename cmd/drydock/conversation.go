@@ -28,6 +28,7 @@ type chatRequest struct {
 	Target   string
 	Phase    string
 	Source   string
+	Guide    string
 	Memory   *planChatMemory
 	Messages []chatTurn
 }
@@ -148,6 +149,17 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Invalid project source", 400)
 			return
 		}
+		guide, knownGuide := map[string]string{
+			"choose":    "Help the user choose a tool for this phase. Give one plain-language recommendation, explain its tradeoff briefly, then ask one question. Named suggestions are optional.",
+			"tool":      "Focus only on the chosen tool for the current phase, using the saved decisions. Give one concrete, read-only next step or ask one question if a prerequisite is unknown. Do not jump to another phase or offer a checklist of all tools.",
+			"connected": "The selected target passed the read-only connection check. Explain what to do with this target next. If a project source is already present, do not ask for it again. Do not request an AWS audit, assume access to a cloud account, or give a security checklist unless asked.",
+			"drafts":    "The planning choices are saved. Explain which one deployment artifact to prepare first and ask for the minimum information needed to draft it. No release runner is available for this workflow. Do not list all the tools again or imply files have been generated.",
+			"cluster":   "The user prefers Kubernetes. Ask whether they have a cluster or need to choose one, then give one relevant next step. The preview can guide but cannot verify cluster access or apply manifests. Do not send them to Docker Compose.",
+		}[in.Guide]
+		if in.Guide != "" && (in.Mode != "deployment" || !knownGuide) {
+			http.Error(w, "Invalid deployment guidance request", http.StatusBadRequest)
+			return
+		}
 		for i, turn := range in.Messages {
 			if (turn.Role != "assistant" && turn.Role != "user") || len(turn.Content) > 2200 || strings.TrimSpace(turn.Content) == "" ||
 				(i == len(in.Messages)-1 && turn.Role != "user") {
@@ -174,6 +186,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			prompt += "\nThe active source is an already imported local ZIP project. Do not ask for a GitHub URL unless the user wants to replace the source. You cannot see its files."
 		} else if in.Source == "github" {
 			prompt += "\nThe active source has already been previewed from GitHub. Do not ask for the URL again unless the user wants to change the source."
+		}
+		if knownGuide {
+			prompt += "\nGuidance task: " + guide + " Keep it conversational and specific. Do not claim a command was run or an artifact exists. Do not request credentials. Ask before suggesting any state-changing action. You do not control approvals, choose tools, or advance the workflow."
 		}
 		if len(decisions) > 0 {
 			prompt += "\nSaved planning decisions (not executed or approved): " + strings.Join(decisions, "; ") + "."

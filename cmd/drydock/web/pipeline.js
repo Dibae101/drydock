@@ -11,7 +11,7 @@
    ['prometheus','Prometheus'],['grafana','Grafana'],['otel','OpenTelemetry'],['existing','Use existing monitoring']]}
  ];
  const storagePrefix='drydock.pipeline.v1:';
- let activeCard=null;
+ let activeCard=null,targetReview=null;
  function planKey(){return serverDraftKey?storagePrefix+serverDraftKey:null;}
  function planChoices(storage){
   try{
@@ -25,8 +25,24 @@
    return typeof note==='string'&&note.length<=500&&!maybeCredential.test(note)?note:'';
   }catch(_){return '';}
  }
- function savePlan(key,choices,note=planNote(key)){
-  localStorage.setItem(key,JSON.stringify({...choices,...(note?{note}:{})}));
+ function pendingPlanReview(key,choices){
+  try{
+   const pending=key?JSON.parse(localStorage.getItem(key)||'{}')?.pendingReview:null;
+   return textByStep.some(step=>step.id===pending&&choices[pending])?pending:null;
+  }catch(_){return null;}
+ }
+ function savePlan(key,choices,note=planNote(key),pending=pendingPlanReview(key,choices)){
+  localStorage.setItem(key,JSON.stringify({...choices,...(note?{note}:{}),...(pending?{pendingReview:pending}:{})}));
+ }
+ function targetNeedsReview(){return !!(targetReview&&targetReview===project.probe&&project.probe?.reachable&&!project.pending);}
+ function nextLabel(at){
+  const key=planKey(),choices=planChoices(key);
+  if(targetNeedsReview())return 'Review connection';
+  if(pendingPlanReview(key,choices)===at){
+   const step=textByStep.find(s=>s.id===at);
+   return 'Set up '+(step?.choices.find(([id])=>id===choices[at])?.[1]||step?.title);
+  }
+  return stepLabels[at];
  }
  const memorySummary=document.getElementById('project-memory-summary');
  const memoryForm=document.getElementById('project-memory-form');
@@ -49,7 +65,7 @@
   row('Recorded',Object.keys(choices).length?
    textByStep.filter(step=>choices[step.id]).map(step=>step.title+': '+step.choices.find(([id])=>id===choices[step.id])[1]).join(' · '):
    'No planning decisions yet.');
-  row('Current',stepLabels[at]);
+  row('Current',nextLabel(at));
   const next=releaseSteps[rank(at)+1];
   row('Next',next?.title||'Review verification evidence');
   add('p','These are planning decisions, not proof that anything was installed or deployed.',memorySummary,'muted');
@@ -93,11 +109,12 @@
  };
  function current(){
   if(!project.probe?.reachable||!project.target||project.pending||(pendingCloud&&pendingCloud!==project.target))return 'target';
+  if(targetNeedsReview())return 'target';
   if(!project.repoFresh||!project.repo)return 'repository';
   const key=planKey();
   if(!key)return 'infrastructure';
   const choices=planChoices(key);
-  return textByStep.find(step=>!Object.hasOwn(choices,step.id))?.id||'prepare';
+  return pendingPlanReview(key,choices)||textByStep.find(step=>!Object.hasOwn(choices,step.id))?.id||'prepare';
  }
  function rank(id){return releaseSteps.findIndex(stage=>stage.id===id);}
  const requiredStage={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository',deployment:'prepare'};
@@ -134,13 +151,11 @@
   const key=planKey();if(!key)return false;
   const choices=planChoices(key);
   const delivery=method==='docker'?'docker':'native';
-  if(choices.delivery===delivery)return true;
+  if(choices.delivery===delivery&&!pendingPlanReview(key,choices))return true;
   if(at!=='delivery'){showGate('deployment','delivery');return false;}
-  try{savePlan(key,{...choices,delivery});}
-  catch(_){return false;}
-  project.method=method;project.draft=false;renderTools();render();
-  selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
-  writeGuide();return false;
+  const step=textByStep.find(s=>s.id==='delivery');
+  recordChoice(key,step,delivery,step.choices.find(([id])=>id===delivery)[1]);
+  return false;
  }
  const sourceCard=document.getElementById('active-source-card');
  let sourceStartupReady=false;
@@ -159,14 +174,14 @@
   sourceCard.hidden=!selected;
   document.getElementById('chat-starters').hidden=selected;
   if(!selected)return;
-  const nextLabel=at==='repository'?'Preview saved repository':stepLabels[at];
+  const label=at==='repository'?'Preview saved repository':nextLabel(at);
   document.getElementById('active-source-kind').textContent=zip?'ACTIVE PROJECT · LOCAL ZIP':'ACTIVE PROJECT · GITHUB';
   document.getElementById('active-source-title').textContent=projectSourceLabel();
   const count=zip?project.facts?.Entries?.filter(entry=>!entry.Directory).length:null;
   const status=zip?(count==null?'Source saved locally.':count+' '+(count===1?'file':'files')+' saved locally.'):
    project.repoFresh?'Repository preview ready.':'Saved GitHub repository. Refresh its preview before planning.';
-  document.getElementById('active-source-next').textContent=status+' Next: '+nextLabel+'.';
-  sourceContinue.textContent=nextLabel;
+  document.getElementById('active-source-next').textContent=status+' Next: '+label+'.';
+  sourceContinue.textContent=label;
   sourceFiles.hidden=!zip;
   sourceReplace.textContent=zip?'Replace with GitHub':'Use another GitHub repo';
  }
@@ -176,7 +191,7 @@
  document.getElementById('active-source-saved').addEventListener('click',()=>document.getElementById('starter-saved-projects').click());
  function render(){
   const at=current(), atIndex=rank(at), choices=planChoices(planKey());
-  nextButton.textContent=stepLabels[at];
+  nextButton.textContent=nextLabel(at);
   document.getElementById('starter-pipeline').textContent=!project.target?'Guide me through setup':stepLabels[at];
   renderSource(at);
   renderPanelGuidance(at);
@@ -234,6 +249,7 @@
    return;
   }
   if(current()==='target'){
+   if(targetNeedsReview()){showTargetReview();return;}
    if(pendingCloud){offerCloudConnection(pendingCloud,{echo:false});return;}
    const card=showMessage(thread,'assistant','Tell me in your own words. For example, you might have a Linux server already, want to run here, or be planning for a managed service. I’ll guide you from there.');
    const question=add('h2','Where would you like to deploy?',card,'repo-prompt-heading');
@@ -249,9 +265,10 @@
    return;
   }
   const choices=planChoices(key);
+  const review=pendingPlanReview(key,choices);
+  if(review){showToolReview(key,textByStep.find(step=>step.id===review),choices[review]);return;}
   const next=textByStep.find(step=>!Object.hasOwn(choices,step.id));
   const lines=textByStep.filter(step=>Object.hasOwn(choices,step.id));
-  const line=(step)=>step.choices.find(([value])=>value===choices[step.id])?.[1]||'';
   const card=showMessage(thread,'assistant',next?
    next.question:
    'Deployment plan ready for review · No deployment has run.');
@@ -259,29 +276,17 @@
   const heading=add('h2',chatContext().label,card,'repo-prompt-heading');
   card.querySelector('.message-text').before(heading);
   add('small',targetNames[project.target]+' · '+projectSourceLabel(),card,'muted');
-  if(project.target==='aws'&&(next?.id==='infrastructure'||!next))
-   action(card,'Review AWS security setup',showAWSSecurity);
-
-  if(lines.length){
-   const list=add('ul','',card,'repo-signals');
-   for(const step of lines)add('li',step.title+': '+line(step),list);
-  }
   if(next){
    add('p','Reply in your own words, or ask me a question before deciding.',card,'muted');
    const buttons=optionalChatSuggestions(card);
    for(const [value,label] of next.choices)action(buttons,label,()=>recordChoice(key,next,value,label));
+   void deploymentGuidance(card,'choose','Guide me through the current decision one step at a time.');
   }else{
-   action(card,'Open deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
+   const hasDrafts=visibleServerDrafts().size>0;
+   if(!hasDrafts)add('p','No files have been generated. Open the draft workspace to create or review deployment recipes for this project.',card,'muted');
+   action(card,hasDrafts?'Open deployment drafts':'Open draft workspace',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
    action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
-   add('p','Next: review the exact infrastructure and delivery files, rehearse the changes, and approve the release. A deployment URL is only ready after a real service check.',card);
-   const tools=add('div','',card,'suggested-targets');
-   for(const step of lines){
-    const id=choices[step.id];
-    if(id==='kubernetes')action(tools,'Review Kubernetes approach',()=>guideKubernetes());
-    else if(!['existing','manual','native'].includes(id))
-     action(tools,'Review '+line(step),()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
-   }
-   action(card,'Open workflow map',()=>document.getElementById('about-toggle').click());
+   void deploymentGuidance(card,'drafts','Help me prepare the first required deployment artifact.');
   }
   if(lines.length)action(card,'Edit choices from the start',()=>{
    if(planKey()!==key)return;
@@ -293,14 +298,50 @@
   const help=action(card,'Troubleshoot deployment plan',()=>{});help.dataset.helpFeature='deployment';
   card.scrollIntoView({block:'nearest'});
  }
- function guideKubernetes(saved=false){
-  const card=showMessage(thread,'assistant',(saved?'Kubernetes is recorded as your delivery choice. ':'We can plan for Kubernetes without choosing Compose. ')+
-   'Do you already have a local cluster, a managed cluster, or a self-hosted one? Tell me which. An SSH connection alone doesn’t verify a Kubernetes cluster. Drydock can guide the setup and review, but this preview can’t connect to or deploy into a cluster.');
+ function showTargetReview(){
+  const report=targetReview;
+  const card=showMessage(thread,'assistant',targetNames[project.target]+' is connected. The read-only check identified '+
+   report.os+' / '+report.architecture+'. '+(report.ready?'The initial capacity check passed.':'Capacity needs review in Server Status.'));
+  activeCard=card;
+  add('h2','Review the connection',card,'repo-prompt-heading');
+  add('p','Verify this is the machine you intend to use. Nothing was installed or deployed.',card,'muted');
+  action(card,'Open Server Status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'})));
+  const setup=add('p','',card,'message-text');
+  // Keep the connection evidence above the model's separate next-step guidance.
+  const modelCard=add('div','',card,'deployment-model-guidance');modelCard.append(setup);
+  void deploymentGuidance(modelCard,'connected','The target is connected. Guide me through the next decision.');
+  action(card,project.repoFresh?'Continue to infrastructure':'Continue to project source',()=>{
+   if(targetReview!==report||!targetNeedsReview())return;
+   targetReview=null;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+  });
+  card.scrollIntoView({block:'nearest'});
+ }
+ function showToolReview(key,step,value){
+  const label=step.choices.find(([id])=>id===value)[1];
+  const card=showMessage(thread,'assistant','Drydock is thinking…');
+  activeCard=card;
+  const title=add('h2','Set up '+label,card,'repo-prompt-heading');card.querySelector('.message-text').before(title);
+  void deploymentGuidance(card,'tool','Walk me through the selected tool for the current phase.');
+  const next=textByStep[rank(step.id)-1];
+  action(card,next?'Continue to '+(next.id==='build'?'CI and build':next.title.toLowerCase()):'Continue to deployment drafts',()=>{
+   const choices=planChoices(key);
+   if(planKey()!==key||current()!==step.id||pendingPlanReview(key,choices)!==step.id||choices[step.id]!==value)return;
+   try{savePlan(key,choices,planNote(key),null);}catch(_){return;}
+   if(step.id==='delivery')project.method=value==='docker'?'docker':value==='native'?'native':'';
+   render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+  });
+  const options=optionalChatSuggestions(card);
+  for(const [id,name] of step.choices)if(id!==value)action(options,name,()=>recordChoice(key,step,id,name));
+  card.scrollIntoView({block:'nearest'});
+ }
+ function guideKubernetes(){
+  const card=showMessage(thread,'assistant','Drydock is thinking…');
+  void deploymentGuidance(card,'cluster','I prefer Kubernetes over Docker Compose. Guide me one step at a time.');
   card.scrollIntoView({block:'nearest'});
  }
  function recordChoice(key,step,value,userText){
   if(!key||planKey()!==key||!project.probe?.reachable||current()!==step.id)return false;
-  try{savePlan(key,{...planChoices(key),[step.id]:value});}
+  try{savePlan(key,{...planChoices(key),[step.id]:value},planNote(key),step.id);}
   catch(_){showMessage(thread,'assistant','I couldn’t save that choice. Nothing changed.');return true;}
   if(step.id==='delivery'){
    project.method=value==='docker'?'docker':value==='native'?'native':'';project.draft=false;
@@ -308,23 +349,19 @@
   renderTools();render();
   selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
   showMessage(thread,'user',userText);
-  if(value==='kubernetes'){
-   activeCard?.remove();activeCard=null;guideKubernetes(true);
-   return true;
-  }
   writeGuide();return true;
  }
  function acceptTypedChoice(message){
   if(message.includes('?'))return false;
-  const normalized=message.toLowerCase().trim().replace(/[.!]$/,'')
-   .replace(/^(?:i want to use |i prefer |let['’]s use |i choose |please use |deploy (?:with|to|on) |use |choose )/,'');
+  const raw=message.toLowerCase().trim().replace(/[.!]$/,'');
+  const normalized=raw.replace(/^(?:i want to use |i prefer |let['’]s use |i choose |please use |deploy (?:with|to|on) |use |choose )/,'');
   const k8s=/^(?:kubernetes|k8s)(?: (?:instead(?: of docker(?: compose)?)?|for delivery|for deployment))?$/.test(normalized);
   const step=textByStep.find(s=>s.id===current());
   if(k8s&&step?.id!=='delivery'){
    showMessage(thread,'user',message);guideKubernetes();return true;
   }
   if(!step)return false;
-  const choice=k8s?step.choices.find(([id])=>id==='kubernetes'):step.choices.find(([id,label])=>[id,label.toLowerCase()].includes(normalized));
+  const choice=k8s?step.choices.find(([id])=>id==='kubernetes'):step.choices.find(([id,label])=>[id,label.toLowerCase()].includes(normalized)||label.toLowerCase()===raw);
   return !!choice&&recordChoice(planKey(),step,choice[0],message);
  }
  function showAWSSecurity(){
@@ -349,6 +386,10 @@
  document.dispatchEvent(new Event('drydock:workflow-changed'));
  document.addEventListener('drydock:aws-security',showAWSSecurity);
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
+ document.addEventListener('drydock:review-connected-target',()=>{
+  if(!project.probe?.reachable||project.pending)return;
+  targetReview=project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+ });
  document.addEventListener('drydock:choose-repository',promptForRepo);
  document.addEventListener('drydock:repo',()=>{activeCard?.remove();activeCard=null;});
  document.addEventListener('drydock:source-cleared',()=>{activeCard?.remove();activeCard=null;render();});

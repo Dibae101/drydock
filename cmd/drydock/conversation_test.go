@@ -208,3 +208,36 @@ func TestConversationUsesImportedSourceWithoutSharingFiles(t *testing.T) {
 		t.Fatalf("model called %d times; want one", calls)
 	}
 }
+
+func TestDeploymentGuidanceStaysOnCurrentTool(t *testing.T) {
+	mux := http.NewServeMux()
+	calls := 0
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		calls++
+		prompt := turns[0].Content
+		for _, want := range []string{"Focus only on the chosen tool", "Infrastructure: Pulumi", "Do not jump to another phase", "not executed or approved"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("missing guidance boundary %q", want)
+			}
+		}
+		return "Which Pulumi stack is intended?", nil
+	}, nil)
+	for _, tc := range []struct {
+		mode, phase, guide, memory string
+		want                       int
+	}{
+		{"deployment", "infrastructure", "tool", `,"memory":{"decisions":{"infrastructure":"pulumi"}}`, 200},
+		{"deployment", "infrastructure", "arbitrary", "", 400},
+		{"side", "", "tool", "", 400},
+	} {
+		body := `{"mode":"` + tc.mode + `","phase":"` + tc.phase + `","guide":"` + tc.guide + `"` + tc.memory + `,"messages":[{"role":"user","content":"What now?"}]}`
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != tc.want {
+			t.Fatalf("status=%d, want %d: %s", w.Code, tc.want, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("model calls=%d, want 1", calls)
+	}
+}

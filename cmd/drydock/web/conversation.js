@@ -102,6 +102,34 @@ async function localPost(endpoint,body){
  if(!r.ok)throw Error((await r.text()).trim());
  return r.json();
 }
+async function deploymentGuidance(card,kind,request){
+ const node=card.querySelector('.message-text');
+ const retry=add('button','Retry guidance',card,'rail-action');
+ retry.type='button';retry.hidden=true;
+ const scope=JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]);
+ async function run(){
+  retry.hidden=true;
+  node.textContent='Drydock is thinking…';
+  try{
+   const workflow=window.drydockWorkflow?.chatContext();
+   const result=await localPost('/api/conversation',{
+    mode:'deployment',guide:kind,target:project.probe?.reachable?project.target:'',
+    ...(project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),
+    ...(workflow?.phase?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),
+    messages:[{role:'user',content:request}]
+   });
+   if(!card.isConnected||scope!==JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]))return;
+   node.textContent=result.reply;
+   lane.deployment.guidance={scope,request,reply:result.reply.slice(0,900)};
+  }catch(_){
+   if(!card.isConnected)return;
+   node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
+   retry.hidden=false;
+  }
+ }
+ retry.addEventListener('click',run);
+ await run();
+}
 async function talk(mode,message,where){
  const desc=lane[mode];
  if(desc.busy)return;
@@ -117,8 +145,11 @@ async function talk(mode,message,where){
  showMessage(where,'user',message);
  const wait=showMessage(where,'assistant','Drydock is thinking…');
  try{
-  const messages=[...desc.history,{role:'user',content:message}].slice(-7);
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
+  const guide=mode==='deployment'?desc.guidance:null;
+  const carry=guide&&guide.scope===JSON.stringify([project.repo,project.target,workflow])&&desc.history.length===0?
+   [{role:'user',content:guide.request},{role:'assistant',content:guide.reply}]:[];
+  const messages=[...carry,...desc.history,{role:'user',content:message}].slice(-7);
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const result=await localPost('/api/conversation',{
@@ -326,8 +357,10 @@ async function chooseTarget(id,{echo=true}={}){
  await continueAfterTarget();
 }
 async function continueAfterTarget(){
- if(project.probe?.reachable&&!project.pending)clearPendingCloud();
- document.dispatchEvent(new Event('drydock:continue-deployment'));
+ if(project.probe?.reachable&&!project.pending){
+  clearPendingCloud();
+  document.dispatchEvent(new Event('drydock:review-connected-target'));
+ }else document.dispatchEvent(new Event('drydock:continue-deployment'));
 }
 async function scanRepo(url,{cloud=''}={}){
  if(hasUnsavedDrafts()){showMessage(thread,'assistant','Save your open deployment drafts before switching project source.');return;}
