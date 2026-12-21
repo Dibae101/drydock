@@ -51,3 +51,22 @@ test('explicit workspace navigation does not interpret execution requests as act
  for(const msg of ['Run a shell command','Open terminal and run ssh','Should I open tools?'])
   assert.equal(view(msg),'',msg);
 });
+
+test('SSH draft follows ordinary chat wording and short server confirmations',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const provider=drydockIntent('sshChatProvider');
+ const fields=(s)=>JSON.parse(JSON.stringify(parse(s)));
+ assert.deepEqual(fields('192.0.2.42 user is ubuntu'),{host:'192.0.2.42',user:'ubuntu'});
+ assert.deepEqual(fields('192.0.2.42 is the ip address'),{host:'192.0.2.42'});
+ assert.equal(parse('192.0.2.42 or 192.0.2.99 user is ubuntu'),null);
+ assert.equal(provider('yes ec2 instance'),'aws');
+ assert.equal(provider('yeah, it is an Azure VM'),'azure');
+ assert.equal(provider('is an EC2 instance good?'),'');
+});
+test('model SSH hints cannot invent or execute anything',()=>{
+ const hint=drydockIntent('groundedSSHHint');
+ const plain=(v)=>JSON.parse(JSON.stringify(v));
+ assert.deepEqual(plain(hint({user:'ubuntu',host:'other.example',port:2222,target:'aws'},'I log in as ubuntu on my EC2 box')), {details:{user:'ubuntu'},target:'aws'});
+ assert.equal(hint({host:'192.0.2.42',user:'ubuntu'},'Should I use ubuntu?'),null);
+ assert.equal(hint({host:'example.org',user:'admin'},'I log in as ubuntu'),null);
+});

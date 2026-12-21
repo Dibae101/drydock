@@ -256,3 +256,14 @@ func TestWorkspaceSuggestionOnlyRecognizesExactFinalNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitSSHChatHint(t *testing.T) {
+	body, hint := splitSSHChatHint("I can use that username.\nSSH draft: {\"user\":\"ubuntu\"}")
+	if body != "I can use that username." || hint == nil || hint.User != "ubuntu" {
+		t.Fatalf("did not parse SSH suggestion: %q, %#v", body, hint)
+	}
+	_, hint = splitSSHChatHint("OK.\nSSH draft: {\"user\":\"ubuntu\",\"action\":\"connect\"}")
+	if hint != nil {
+		t.Fatal("unexpected fields must not be accepted")
+	}
+}

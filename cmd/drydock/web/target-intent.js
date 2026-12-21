@@ -46,7 +46,10 @@ function sshChatDetails(text){
  const users=[...msg.matchAll(/\b(?:ssh\s+)?(?:username|user|login)\s*(?::|=|\bis\b)\s*([a-z_][\w.-]{0,63})/gi)];
  const ports=[...msg.matchAll(/\bport\s*(?::|=|\bis\b)\s*(\d{1,5})\b/gi)];
  if([hosts,users,ports].some(values=>values.length>1))return null;
- const host=(endpoint?.[2]||hosts[0]?.[1]||(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(msg)?msg:'')).replace(/^\[|\]$|\.$/g,'');
+ const ips=[...new Set([...msg.matchAll(/(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)/g)].map(x=>x[0]))];
+ if(ips.length>1||ips.some(ip=>ip.split('.').some(part=>Number(part)>255)))return null;
+ const ip=ips.length===1&&(users.length||/^(?:\d{1,3}\.){3}\d{1,3}\.?$/.test(msg)||/\bip(?: address)?\b/i.test(msg))?ips[0]:'';
+ const host=(endpoint?.[2]||hosts[0]?.[1]||ip).replace(/^\[|\]$|\.$/g,'');
  const user=(endpoint?.[1]||users[0]?.[1]||'').replace(/\.$/,'');
  const port=ports.length?Number(ports[0][1]):0;
  if((host&&!sshDraftHost(host))||(user&&!/^[a-z_][\w.-]{0,63}$/i.test(user))||(ports.length&&(port<1||port>65535)))return null;
@@ -60,4 +63,27 @@ function chatWorkspaceIntent(text){
  if(!match)return '';
  const key=match[1].toLowerCase();
  return ({project:'project',projects:'project',tool:'tools',tools:'tools',integration:'tools',integrations:'tools',cloud:'cloud','cloud platform':'cloud','cloud platforms':'cloud',status:'status','server status':'status',terminal:'terminal',files:'project-files','project files':'project-files','deployment files':'deployment-files',settings:'settings'})[key];
+}
+
+function sshChatProvider(text){
+ const msg=text.trim().toLowerCase().replace(/[.!]+$/,'');
+ const prefix=/^(?:(?:yes|yep|yeah|sure|correct)[, ]+)?(?:(?:it is|it's|this is) )?(?:an? )?/;
+ const value=msg.replace(prefix,'');
+ return /^(?:aws(?: ec2)?|ec2)(?: (?:instance|server|vm))?$/.test(value)?'aws':
+  /^azure(?: (?:vm|server|virtual machine))?$/.test(value)?'azure':'';
+}
+// Model suggestions are hints. Accept only explicit values grounded in the latest
+// user message and leave all verification to the existing local SSH workflow.
+function groundedSSHHint(hint,text){
+ if(!hint||typeof hint!=='object'||text.length>420||/[;`<>|&$\\]/.test(text)||
+   /\b(?:not|don't|instead of|or|example|compare|versus|vs)\b/i.test(text)||/\?\s*$/.test(text))return null;
+ const tokens=text.match(/[\w.:[\]-]+/g)||[];
+ const contains=v=>tokens.some(token=>token.replace(/\.$/,'').replace(/^\[|\]$/g,'')===v);
+ const result={};
+ if(typeof hint.host==='string'&&sshDraftHost(hint.host)&&contains(hint.host))result.host=hint.host;
+ if(typeof hint.user==='string'&&/^[a-z_][\w.-]{0,63}$/i.test(hint.user)&&contains(hint.user))result.user=hint.user;
+ if(Number.isInteger(hint.port)&&hint.port>=1&&hint.port<=65535&&new RegExp('\\\\bport\\\\s*(?::|=|is)?\\\\s*'+hint.port+'\\\\b','i').test(text))result.port=hint.port;
+ const target=hint.target==='aws'&&/\b(?:aws|ec2|amazon)\b/i.test(text)?'aws':
+  hint.target==='azure'&&/\bazure\b/i.test(text)?'azure':'';
+ return Object.keys(result).length||target?{details:result,target}:null;
 }

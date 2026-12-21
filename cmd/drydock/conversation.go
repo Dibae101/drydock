@@ -24,14 +24,50 @@ type chatTurn struct {
 	Content string `json:"content"`
 }
 type chatRequest struct {
-	Mode     string
-	Target   string
-	Phase    string
-	Source   string
-	Guide    string
-	Memory   *planChatMemory
-	Messages []chatTurn
+	Mode       string
+	Target     string
+	Phase      string
+	Source     string
+	Guide      string
+	Memory     *planChatMemory
+	SSHContext *sshChatContext
+	Messages   []chatTurn
 }
+type sshChatContext struct {
+	Host   bool
+	User   bool
+	Target string
+}
+type sshChatHint struct {
+	Host   string `json:"host,omitempty"`
+	User   string `json:"user,omitempty"`
+	Port   int    `json:"port,omitempty"`
+	Target string `json:"target,omitempty"`
+}
+
+func splitSSHChatHint(reply string) (string, *sshChatHint) {
+	index := strings.LastIndex(strings.TrimSpace(reply), "\n")
+	if index < 0 {
+		return reply, nil
+	}
+	reply = strings.TrimSpace(reply)
+	body, final := strings.TrimSpace(reply[:index]), strings.TrimSpace(reply[index+1:])
+	data, ok := strings.CutPrefix(final, "SSH draft: ")
+	if !ok || body == "" {
+		return reply, nil
+	}
+	if len(data) > 420 {
+		return body, nil
+	}
+	var hint sshChatHint
+	dec := json.NewDecoder(strings.NewReader(data))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&hint) != nil || dec.Decode(new(any)) != io.EOF || secretPattern.MatchString(data) {
+		return body, nil
+	}
+	return body, &hint
+}
+
 type planChatMemory struct {
 	Decisions map[string]string
 	Note      string
@@ -172,6 +208,11 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Invalid project source", 400)
 			return
 		}
+		if c := in.SSHContext; c != nil && (in.Mode != "deployment" || in.Guide != "" ||
+			(c.Target != "" && c.Target != "aws" && c.Target != "azure")) {
+			http.Error(w, "Invalid SSH draft context", http.StatusBadRequest)
+			return
+		}
 		guide, knownGuide := map[string]string{
 			"choose":    "Help the user choose a tool for this phase. Give one plain-language recommendation, explain its tradeoff briefly, then ask one question. Named suggestions are optional.",
 			"tool":      "Focus only on the chosen tool for the current phase, using the saved decisions. Give one concrete, read-only next step or ask one question if a prerequisite is unknown. Do not jump to another phase or offer a checklist of all tools.",
@@ -208,6 +249,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		if in.Mode == "deployment" && !knownGuide {
 			prompt += "\nChat is the primary workspace. Answer the current question and ask only for a missing prerequisite. When a view or SSH setup would help with the user's actual request, optionally append exactly one final line: Workspace action: ID. Valid IDs are project, tools, cloud, status, terminal, project-files, deployment-files, settings, ssh. The app may offer a button; do not claim it was opened or ran anything. For SSH, ask for the server address and username only if not already provided; never request the PEM or a password. Do not make up a connection result or skip host fingerprint verification."
 		}
+		if c := in.SSHContext; c != nil {
+			prompt += fmt.Sprintf("\nThe current SSH draft already has address: %t; username: %t; provider: %q. Never ask for a field marked present. If the latest user message provides new SSH fields or confirms a provider, add one final line: SSH draft: {\"host\":\"…\",\"user\":\"…\",\"port\":22,\"target\":\"aws\"}. Include only fields explicitly given in that latest message, copy host and user verbatim, and use target aws or azure only if clear. Omit the line for questions or ambiguous details. Do not add a Workspace action line when adding an SSH draft line.", c.Host, c.User, c.Target)
+		}
 		if in.Source == "zip" {
 			prompt += "\nThe active source is an already imported local ZIP project. Do not ask for a GitHub URL unless the user wants to replace the source. You cannot see its files."
 		} else if in.Source == "github" {
@@ -242,7 +286,15 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Muse did not return a reply.", 502)
 			return
 		}
-		result := map[string]string{"reply": reply}
+		result := map[string]any{"reply": reply}
+		if in.SSHContext != nil {
+			var hint *sshChatHint
+			reply, hint = splitSSHChatHint(reply)
+			if hint != nil {
+				result["ssh"] = hint
+			}
+			result["reply"] = reply
+		}
 		if in.Mode == "deployment" && !knownGuide {
 			body, action := workspaceSuggestion(reply)
 			result["reply"] = body

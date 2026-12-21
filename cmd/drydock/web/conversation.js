@@ -24,11 +24,11 @@ const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 
 let pendingCloud='', pendingTargetActions=null;
 let sshChatDraft=null;
-function sshConversation(message,details=null){
+function sshConversation(message,details=null,{echo=true,provider=''}={}){
  const intent=deploymentTargetIntent(message,pendingCloud);
  if(intent?.action==='cloud')return false;
  const hint=targetHint(message);
- const target=(Object.hasOwn(serverNames,hint)?hint:'')||pendingCloud||
+ const target=provider||(Object.hasOwn(serverNames,hint)?hint:'')||pendingCloud||
    (sshChatDraft?.repo===project.repo?sshChatDraft.target:'');
  if(!details){
   if(!sshChatDraft||sshChatDraft.repo!==project.repo||!target||sshChatDraft.target!==target||
@@ -39,14 +39,14 @@ function sshConversation(message,details=null){
  // Never combine a changed host with a username or port from a different host.
  const old=details?.host&&base.host&&details.host!==base.host?{}:base;
  sshChatDraft={...old,...details,repo:project.repo,target};
- showMessage(thread,'user',message);
+ if(echo)showMessage(thread,'user',message);
  presentSSHChat();
  return true;
 }
 function presentSSHChat(){
  const d=sshChatDraft;
  if(!d.target){
-  const card=showMessage(thread,'assistant','I have your SSH details. Is this an AWS EC2 instance or an Azure VM?');
+  const card=showMessage(thread,'assistant','I’ve noted '+(d.host&&d.user?'the server address and username':d.host?'the server address':d.user?'the username':'the SSH port')+'. Is this an AWS EC2 instance or an Azure VM?');
   const options=optionalChatSuggestions(card);
   for(const [id,label] of Object.entries(serverNames))setupChoice(options,label,'Use the details you shared',()=>{
    if(sshChatDraft===d){d.target=id;presentSSHChat();}
@@ -211,11 +211,18 @@ async function talk(mode,message,where){
   const messages=[...carry,...desc.history,{role:'user',content:message}].slice(-7);
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
+  const draft=mode==='deployment'&&sshChatDraft?.repo===project.repo?sshChatDraft:null;
+  const sshContext=mode==='deployment'&&(draft||chosenCloud)?{
+   host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud
+  }:null;
   const result=await localPost('/api/conversation',{
-   mode,...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
+   mode,...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
   });
   wait.remove();
   if(mode==='deployment'&&conversationScope()!==workflowScope)return;
+  const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
+  if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
+    sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target}))return;
   const card=showMessage(where,'assistant',result.reply);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'){
@@ -489,6 +496,8 @@ targetForm.addEventListener('submit',async e=>{
  const view=chatWorkspaceIntent(msg);
  if(view){showWorkspaceFromChat(view,msg);return;}
  const sshDetails=sshChatDetails(msg);
+ const confirming=sshChatDraft?.repo===project.repo?sshChatProvider(msg):'';
+ if(confirming&&sshConversation(msg,sshDetails||{},{provider:confirming}))return;
  if((sshDetails||sshChatDraft)&&sshConversation(msg,sshDetails))return;
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
