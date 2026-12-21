@@ -1,4 +1,19 @@
 'use strict';
+function showSSHKeyLoadingGuide(parent){
+ const choices=add('div','',parent,'ssh-key-paths');
+ const drag=add('details','',choices);
+ drag.open=true;
+ add('summary','Drag the key from Finder',drag);
+ const instruction=add('p','In Mac Terminal, type ',drag);
+ add('code','ssh-add',instruction);
+ instruction.append(' followed by a space. Drag your existing PEM file from Finder into Terminal, then press Return.');
+ const folder=add('details','',choices);
+ add('summary','Terminal is already in the key’s folder',folder);
+ add('p','If you aren’t there yet, type cd and a space, drag the folder into Terminal, and press Return.',folder);
+ add('p','Then use your actual PEM filename. For example, if it’s named my-server.pem:',folder);
+ add('code','ssh-add "./my-server.pem"',add('pre','',folder));
+ add('p','The quotes also work if the filename contains spaces.',folder,'muted');
+}
 {
  const box=document.getElementById('ssh-setup');
  const form=document.getElementById('ssh-setup-form');
@@ -71,14 +86,15 @@
   }
   const agent=auth.value==='agent';
   if(agent){
-   step('Load the private key for this server','In Mac Terminal, type ssh-add followed by a space, drag the existing .pem or SSH private key file from Finder into Terminal, and press Return. If this key is already loaded, skip to the next step. If you don’t have it, choose No SSH credential yet.','ssh-add "$HOME/.ssh/YOUR_PRIVATE_KEY"');
+   const keyStep=step('Load your existing key on this Mac','Use the key for this server from wherever you saved it. Nothing is uploaded. If the key is already loaded, skip to the next step.');
+   showSSHKeyLoadingGuide(keyStep);
    const load=step('Confirm that the key loaded','Run this in the same Terminal. A fingerprint means a key is loaded. “The agent has no identities” means the list is empty: go back to step 1. The matching public key must be authorized for this server’s SSH username.','ssh-add -l');
    const help=add('button','The agent has no identities',load,'rail-action');
    help.type='button';help.dataset.helpFeature='ssh';help.dataset.helpQuestion='The agent has no identities.';
   }
-  else step('Locate your key on this computer','Replace the example key path below with your existing key path in each command, including the shell quotes. Never paste the file contents into a form or chat.');
+  else step('Locate your key on this computer','Find your existing PEM in Finder. Replace the example path in both commands with the full path to that file, keeping the quotes if the path contains spaces. Use the path only in Mac Terminal, never the file contents.');
   const trust='"$HOME/.ssh/drydock_known_hosts"';
-  const exampleKey='"$HOME/.ssh/YOUR_PRIVATE_KEY"';
+  const exampleKey='"/full/path/to/my-server.pem"';
   const command='ssh -F /dev/null -o StrictHostKeyChecking=ask -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile='+trust+
    ' -o ForwardAgent=no -o ForwardX11=no -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no'+
    (agent?' -o IdentityFile=none':' -o IdentitiesOnly=yes -o IdentityAgent=none -i '+exampleKey)+

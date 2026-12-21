@@ -140,7 +140,8 @@
    const list=add('ol','',guide);
    for(const item of items)add('li',item,list);
    if(key==='ssh'){
-    appendCodeBlock(guide,'ssh-add -l','List keys in the local SSH agent');
+    showSSHKeyLoadingGuide(guide);
+    appendCodeBlock(guide,'ssh-add -l','Confirm SSH agent has a key');
    }
    return;
   }

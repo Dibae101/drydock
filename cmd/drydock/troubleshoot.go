@@ -37,18 +37,20 @@ func helpTopic(id string) (featureHelp, bool) {
 func sshHelp(question string) (string, []setupStep) {
 	q := strings.ToLower(question)
 	list := setupStep{"Check loaded keys", "ssh-add -l"}
-	load := setupStep{"Load the private key for this server (replace the example path)", "ssh-add \"$HOME/.ssh/YOUR_PRIVATE_KEY\""}
+	load := setupStep{"Example if your Terminal is already in the PEM’s folder (use your actual filename)", `ssh-add "./my-server.pem"`}
+	loadInstructions := "In Mac Terminal, type ssh-add and a space, drag your existing PEM from Finder into Terminal, then press Return. If Terminal is already in the PEM’s folder, use ssh-add with your actual filename instead. Nothing is uploaded."
+
 	switch {
 	case strings.Contains(q, "host key") || strings.Contains(q, "fingerprint changed"):
 		return "Stop if the host key changed or does not match. Verify the fingerprint independently with your admin or provider console before accepting anything. This is separate from your SSH agent key.", nil
 	case strings.Contains(q, "no identities"):
-		return "Your agent is running but no keys are loaded. In Mac Terminal, type ssh-add followed by a space, drag the private key file for this server from Finder into Terminal, then press Return. Run ssh-add -l again. The matching public key still must be authorized for the server’s SSH user. If you don’t have an authorized key, choose No SSH credential yet.", []setupStep{load, list}
+		return "Your agent is running but no keys are loaded. " + loadInstructions + " Then run ssh-add -l. The matching public key must already be authorized for this server’s SSH user.", []setupStep{load, list}
 	case strings.Contains(q, "could not open a connection") || strings.Contains(q, "unable to connect to agent"):
 		return "This Terminal session can't reach an SSH agent. Open a new Mac Terminal window and retry there. If you started an agent manually, use the same session which has its SSH_AUTH_SOCK. Drydock may use a different agent than your shell; a working Terminal check is not proof that Drydock can use it.", []setupStep{list}
 	case strings.Contains(q, "permission denied"):
 		return "Check that you’re using the new server’s OS username and that the matching public key is authorized for that user. If Terminal works but Drydock fails, verify that the background Drydock process can reach the same agent. Never paste your private key or passphrase here.", []setupStep{list}
 	case strings.Contains(q, "where") && strings.Contains(q, "ssh-add") || q == "how do i load my ssh key?":
-		return "Open Terminal on the Mac running Drydock, for example with Spotlight. Run ssh-add -l there; it only lists loaded keys. If it says there are no identities, load the existing private key for that server first. Don’t paste key contents into Terminal or chat.", []setupStep{list, load}
+		return loadInstructions + " Afterward, run ssh-add -l to confirm the key loaded. It only lists keys.", []setupStep{load, list}
 	}
 	return "", nil
 }

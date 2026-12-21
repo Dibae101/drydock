@@ -29,7 +29,7 @@ func TestTroubleshootingLanes(t *testing.T) {
 	}
 	origin := "http://localhost:8765"
 	status, body := call("ssh", "The agent has no identities.", origin)
-	if status != 200 || !strings.Contains(body, "drag") || !strings.Contains(body, "YOUR_PRIVATE_KEY") {
+	if status != 200 || !strings.Contains(body, "drag") || !strings.Contains(body, "./my-server.pem") || strings.Contains(body, "YOUR_PRIVATE_KEY") {
 		t.Fatalf("SSH answer %d %s", status, body)
 	}
 	if modelCalls != 0 {
