@@ -40,7 +40,32 @@
 <div class="help-doc-actions setup-guide-actions"><button id="setup-chat-mode" type="button" class="rail-action">Ask in side chat</button><span id="setup-safety" class="muted">Run commands in Terminal. Never share credentials.</span></div>
 </section>
 </main><aside id="workspace-sidebar" class="workspace-rail" aria-label="Workspace sidebar" hidden><div class="explorer-label sidebar-help-header"><span id="sidebar-title">EXPLORER</span><button type="button" class="rail-action" id="feature-help-active" aria-label="Open this panel’s help guide">? Help</button></div>
-<section id="panel-files" class="workbench-panel" aria-label="Files"><div class="server-file-heading"><h2>Files</h2></div><p class="muted files-description">Browse a local project ZIP and manage separate deployment drafts. This is not the server’s filesystem.</p><section id="archive-import" aria-labelledby="archive-import-title"><h3 id="archive-import-title">Project source</h3><div id="archive-drop"><strong>Drop a project ZIP here</strong><p>Up to 16 MiB. Opens locally without a server connection.</p><button id="archive-browse" class="rail-action" type="button">Choose ZIP</button><input id="archive-input" type="file" accept=".zip,application/zip" hidden></div><button id="archive-repo" class="rail-action" type="button">Use a GitHub link instead</button><p id="archive-status" role="status" hidden></p><nav id="archive-tree" aria-label="Imported project files" hidden></nav></section><section id="deployment-files" aria-labelledby="deploy-files-title"><div class="server-file-heading"><h3 id="deploy-files-title">Deployment files</h3><button id="workspace-create" class="rail-action" type="button" hidden>New file</button></div><p class="muted deploy-files-copy">Compose YAML, Dockerfiles, Ansible playbooks, and other drafts for this deployment.</p><div id="workspace-file-lock" class="files-locked"><strong id="files-gate-title">Draft workspace</strong><p id="files-gate-description"></p><div class="gate-actions"><button id="workspace-file-guide" class="rail-action" type="button">Show next step in chat</button></div></div><p id="workspace-tree-status" role="status" class="muted" hidden></p><nav id="workspace-tree" aria-label="Deployment file tree"></nav></section></section>
+<section id="panel-files" class="workbench-panel" aria-label="Files">
+<header class="files-panel-intro"><h2>Files</h2><p>Open your app source and prepare the files you’ll deploy with.</p></header>
+<section id="archive-import" class="files-card" aria-labelledby="archive-import-title">
+ <header class="files-card-head">
+  <span class="files-card-icon files-source-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M3 10h18"/></svg></span>
+  <div><h3 id="archive-import-title">Project source</h3><p>Browse the app before connecting a target.</p></div>
+ </header>
+ <div id="archive-drop">
+  <svg class="archive-drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+  <strong>Drop a project ZIP here</strong><p>Local preview · up to 16 MiB</p>
+  <button id="archive-browse" class="rail-action" type="button">Choose ZIP</button><input id="archive-input" type="file" accept=".zip,application/zip" hidden>
+ </div>
+ <button id="archive-repo" class="rail-action" type="button">Use a GitHub link instead <span aria-hidden="true">↗</span></button>
+ <p id="archive-status" role="status" hidden></p><nav id="archive-tree" aria-label="Imported project files" hidden></nav>
+</section>
+<section id="deployment-files" class="files-card" aria-labelledby="deploy-files-title">
+ <header class="files-card-head">
+  <span class="files-card-icon files-deploy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8m-8 4h6"/></svg></span>
+  <div><h3 id="deploy-files-title">Deployment files</h3><p>Local drafts, not files already on the server.</p></div>
+ </header>
+ <ul class="deploy-file-types" aria-label="Examples of deployment files"><li>Compose YAML</li><li>Dockerfile</li><li>Ansible</li></ul>
+ <button id="workspace-create" class="rail-action" type="button" hidden>New file</button>
+ <div id="workspace-file-lock" class="files-locked"><strong id="files-gate-title">Draft workspace</strong><p id="files-gate-description"></p><div class="gate-actions"><button id="workspace-file-guide" class="rail-action" type="button">Show next step in chat</button></div></div>
+ <p id="workspace-tree-status" role="status" class="muted" hidden></p><nav id="workspace-tree" aria-label="Deployment file tree"></nav>
+</section>
+</section>
 <section id="panel-project" class="workbench-panel project-panel" aria-label="Project" hidden>
 <div class="project-panel-header"><h2>Projects</h2><button id="new-project" class="rail-action" type="button">New workspace</button></div>
 <p id="project-switch-note" class="muted" role="status" hidden></p>

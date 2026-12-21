@@ -35,6 +35,7 @@
    for(const entry of node.files.sort((a,b)=>a.Path.localeCompare(b.Path))){
     const label=entry.Path.split('/').at(-1);
     const button=add('button',label,add('li','',ul),'tree-file');button.type='button';
+    button.dataset.fileKind=({js:'JS',ts:'TS',json:'JSON',yaml:'YAML',yml:'YAML',py:'PY',go:'Go',md:'MD',toml:'TOML',sh:'SH',html:'HTML',css:'CSS'})[label.split('.').at(-1).toLowerCase()]||'FILE';
     button.addEventListener('click',()=>{openWorkspaceTab('archive:'+entry.Path,label);fileCode.focus();});
    }
   }
