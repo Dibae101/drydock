@@ -10,6 +10,7 @@
  const locationBox=document.getElementById('archive-location');
  const localFolder=document.getElementById('archive-location-path');
  const resume=document.getElementById('archive-resume');
+ const deploy=document.getElementById('archive-deploy');
  const remove=document.getElementById('archive-remove');
  const dialog=document.getElementById('archive-remove-dialog');
  let entries=new Map(), active='', busy=false, importID='', chatResume=null, removalSource='';
@@ -28,7 +29,17 @@
   actions.hidden=true;chatResume?.remove();chatResume=null;
   closeSourceTabs();
  }
- function continueImport(){
+ function openProjectFolder(){
+  if(!current())return;
+  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
+  const root=archiveTree.querySelector(':scope > details');
+  if(!root)return;
+  root.open=true;
+  const summary=root.querySelector(':scope > summary');
+  summary?.scrollIntoView({block:'nearest'});
+  summary?.focus({preventScroll:true});
+ }
+ function continueDeployment(){
   if(!current())return;
   document.dispatchEvent(new Event('drydock:close-sidebar'));
   document.dispatchEvent(new Event('drydock:continue-deployment'));
@@ -37,7 +48,8 @@
  async function removeCopy(id){
   if(id)await localPost('/api/archive-remove',{ID:id});
  }
- resume.addEventListener('click',continueImport);
+ resume.addEventListener('click',openProjectFolder);
+ deploy.addEventListener('click',continueDeployment);
  remove.addEventListener('click',()=>{
   if(!current()||busy||dialog.open)return;
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
@@ -117,11 +129,12 @@
    makeTree(report.ArchiveName);
    const count=report.Entries.filter(entry=>!entry.Directory).length;
    tell(count+' file'+(count===1?'':'s')+' unpacked into a local folder. Nothing was sent to a server.');
-   const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' into a local project folder. Browse the source in Files or continue setup to choose where it should run.');
+   const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' into a local project folder. Your project folder is ready to browse in Files.');
    if(report.Signals.length)add('p',report.Signals.join(' · '),card,'muted');
-   chatResume=add('button','Continue deployment setup',card,'rail-action');chatResume.type='button';
-   chatResume.addEventListener('click',continueImport);
+   chatResume=add('button','Open project folder',card,'rail-action');chatResume.type='button';
+   chatResume.addEventListener('click',openProjectFolder);
    actions.hidden=false;
+   openProjectFolder();
   }catch(error){tell(error.message||'Drydock could not inspect this ZIP.');}
   finally{busy=false;browse.disabled=false;input.value='';}
  }
