@@ -24,6 +24,29 @@
    panels.get(button.dataset.panelToggle).hidden=!active;
   }
  }
+ const fileTabs=[...document.querySelectorAll('#files-view-picker [role=tab]')];
+ function showFilesView(view,{focus=false}={}){
+  if(!fileTabs.some(tab=>tab.dataset.filesView===view))return;
+  if(selected!=='files')show('files');
+  for(const tab of fileTabs){
+   const active=tab.dataset.filesView===view;
+   tab.tabIndex=active?0:-1;
+   tab.setAttribute('aria-selected',String(active));
+   document.getElementById(tab.getAttribute('aria-controls')).hidden=!active;
+   if(active&&focus)tab.focus({preventScroll:true});
+  }
+ }
+ for(const [index,tab] of fileTabs.entries()){
+  tab.addEventListener('click',()=>showFilesView(tab.dataset.filesView));
+  tab.addEventListener('keydown',event=>{
+   const next={ArrowLeft:(index+fileTabs.length-1)%fileTabs.length,ArrowRight:(index+1)%fileTabs.length,Home:0,End:fileTabs.length-1};
+   if(!Object.hasOwn(next,event.key))return;
+   event.preventDefault();showFilesView(fileTabs[next[event.key]].dataset.filesView,{focus:true});
+  });
+ }
+ document.addEventListener('drydock:files-view',event=>showFilesView(event.detail,{focus:true}));
+ for(const button of document.querySelectorAll('[data-open-files-view]'))
+  button.addEventListener('click',()=>showFilesView(button.dataset.openFilesView,{focus:true}));
  for(const button of buttons)button.addEventListener('click',()=>show(selected===button.dataset.panelToggle?null:button.dataset.panelToggle));
  document.addEventListener('drydock:close-sidebar',()=>show(null));
  document.addEventListener('drydock:panel',event=>{

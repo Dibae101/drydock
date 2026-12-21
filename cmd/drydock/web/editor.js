@@ -246,7 +246,7 @@ function openFileGuide(){
  guideAction('Deployment drafts',!serverDraftKey&&draftTargetVerified?
   'The target responded, but no configured draft workspace is available. In Cloud Platforms, check the target configuration, then reload Drydock and verify the connection again.':
   'Choose This computer, AWS, or Azure and verify the connection. Then open Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
-  target:true,actionLabel:'Open Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}))
+  target:true,actionLabel:'Open Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'}))
  });
 }
 editorGuide.addEventListener('click',openFileGuide);

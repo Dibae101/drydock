@@ -245,7 +245,7 @@
    });
    add('p','This records a choice only. We’ll check and review any needed tool before installing it.',card,'muted');
   }else{
-   action(card,'Open deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'})));
+   action(card,'Open deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
    action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
    add('p','Next: review the exact infrastructure and delivery files, rehearse the changes, and approve the release. A deployment URL is only ready after a real service check.',card);
    const tools=add('div','',card,'suggested-targets');

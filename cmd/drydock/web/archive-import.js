@@ -11,7 +11,6 @@
  const localFolder=document.getElementById('archive-location-path');
  const intake=document.getElementById('archive-intake');
  const filesCopy=document.getElementById('files-intro-copy');
- const deployFiles=document.getElementById('deployment-files');
  const savedProjectKey='drydock.saved-archive.v1';
  const deploy=document.getElementById('archive-deploy');
  const remove=document.getElementById('archive-remove');
@@ -36,7 +35,7 @@
  }
  function openProjectFolder(){
   if(!current())return;
-  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
+  document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'source'}));
   const root=archiveTree.querySelector(':scope > details');
   if(!root)return;
   root.open=true;
@@ -90,7 +89,7 @@
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
   makeTree(report.ArchiveName);
   intake.hidden=true;filesCopy.hidden=true;widget.dataset.projectOpen='true';
-  actions.hidden=false;deployFiles.open=false;
+  actions.hidden=false;
   const count=report.Entries.filter(entry=>!entry.Directory).length;
   tell(count+' file'+(count===1?'':'s')+' saved on this computer.');
   openProjectFolder();
@@ -166,7 +165,7 @@
  document.getElementById('archive-repo').addEventListener('click',()=>document.dispatchEvent(new Event('drydock:choose-repository')));
  document.addEventListener('drydock:open-archive',()=>{
   if(current()){openProjectFolder();return;}
-  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
+  document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'source'}));
   browse.focus();
  });
  async function restoreProject(){

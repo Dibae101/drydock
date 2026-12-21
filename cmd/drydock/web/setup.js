@@ -156,10 +156,10 @@
   ])add('li',text,steps);
   const scope=section('Where your drafts go');
   add('p','Saved drafts stay in this browser, scoped to the repository and target. Switching targets hides their files from each other. Deleting a draft in Files removes only that local draft, not anything on a server or GitHub.',scope);
-  const next=add('button',canWriteServerDrafts()?'Return to Files':'Show my next step in main chat',guide,'rail-action');next.type='button';
+  const next=add('button',canWriteServerDrafts()?'Return to Deployment files':'Show my next step in main chat',guide,'rail-action');next.type='button';
   next.addEventListener('click',()=>{
    show('closed',{focus:false});
-   if(canWriteServerDrafts()) document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
+   if(canWriteServerDrafts()) document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'}));
    else document.dispatchEvent(new Event('drydock:continue-deployment'));
   });
  }

@@ -367,7 +367,28 @@
 #panel-files #archive-import[data-project-open] #archive-tree{margin:0}
 #panel-files #archive-import[data-project-open] #archive-status{margin:0 0 5px}
 #panel-files #deploy-files-title{display:block;font-size:14px;font-weight:730;line-height:1.3}
-#panel-files #deployment-files{padding:0 10px 0}
-#panel-files #deployment-files[open]{padding-bottom:10px}
-#panel-files #deployment-files>.files-card-head{margin:0;padding-block:8px}
 #panel-files [hidden]{display:none!important}
+
+#workspace-sidebar .rail-hero{
+ padding:12px;border:1px solid var(--border);border-radius:11px;margin:0 0 10px;
+ background:linear-gradient(140deg,var(--panel),color-mix(in srgb,var(--accent-soft) 52%,var(--surface)))
+}
+#workspace-sidebar .rail-hero h2{font-size:21px;line-height:1.2;letter-spacing:-.025em;margin:1px 0 0}
+#workspace-sidebar .rail-hero p{font-size:12px;line-height:1.45;color:var(--secondary);margin:4px 0 0}
+.rail-hero-kicker{color:var(--accent);font-size:10px;font-weight:750;letter-spacing:.115em}
+#panel-project .project-panel-header{flex-wrap:wrap;gap:8px}
+#panel-project .project-file-shortcuts{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0 9px}
+#panel-project .project-empty,#panel-project .project-tracker{background:var(--panel);border-radius:11px}
+#panel-files .files-view-picker{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;
+ padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--surface);margin:0 0 10px
+}
+#panel-files .files-view-picker button{
+ border:1px solid transparent;border-radius:6px;background:transparent;color:var(--secondary);
+ padding:6px 4px;min-height:34px;min-width:0;font-family:inherit;
+ font-size:12px;font-weight:650;line-height:1.2;cursor:pointer;overflow-wrap:anywhere
+}
+#panel-files .files-view-picker button:hover{background:var(--hover);color:var(--ink)}
+#panel-files .files-view-picker button[aria-selected="true"]{background:var(--panel);border-color:var(--border);color:var(--accent);box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 10%,transparent)}
+#panel-files #archive-import[data-project-open]{background:var(--panel);border:1px solid var(--border);padding:7px}
+#panel-files #archive-tree>details>summary{padding-inline-start:8px;border-radius:6px}

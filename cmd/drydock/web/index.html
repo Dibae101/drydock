@@ -41,8 +41,12 @@
 </section>
 </main><aside id="workspace-sidebar" class="workspace-rail" aria-label="Workspace sidebar" hidden><div class="explorer-label sidebar-help-header"><span id="sidebar-title">EXPLORER</span><button type="button" class="rail-action" id="feature-help-active" aria-label="Open this panel’s help guide">? Help</button></div>
 <section id="panel-files" class="workbench-panel" aria-label="Files">
-<header class="files-panel-intro"><h2>Files</h2><p id="files-intro-copy">Open your app source and prepare the files you’ll deploy with.</p></header>
-<section id="archive-import" class="files-card" aria-label="Project source">
+<header class="rail-hero files-panel-intro"><span class="rail-hero-kicker">WORKSPACE EXPLORER</span><h2>Files</h2><p id="files-intro-copy">Browse your source and deployment drafts.</p></header>
+<div id="files-view-picker" class="files-view-picker" role="tablist" aria-label="Explorer file views">
+ <button id="project-files-tab" type="button" role="tab" aria-selected="true" aria-controls="archive-import" data-files-view="source">Project files</button>
+ <button id="deployment-files-tab" type="button" role="tab" aria-selected="false" aria-controls="deployment-files" data-files-view="deploy" tabindex="-1">Deployment files</button>
+</div>
+<section id="archive-import" class="files-card" role="tabpanel" aria-labelledby="project-files-tab">
  <div id="archive-intake"><header class="files-card-head">
   <span class="files-card-icon files-source-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M3 10h18"/></svg></span>
   <div><h3 id="archive-import-title">Project source</h3><p>Browse the app before connecting a target.</p></div>
@@ -63,23 +67,23 @@
   <form method="dialog"><button value="cancel" autofocus class="rail-action">Cancel</button><button value="remove" class="danger-button">Remove project</button></form>
  </dialog>
 </section>
-<details id="deployment-files" class="files-card" aria-labelledby="deploy-files-title" open>
- <summary class="files-card-head">
+<section id="deployment-files" class="files-card" role="tabpanel" aria-labelledby="deployment-files-tab" hidden>
+ <header class="files-card-head">
   <span class="files-card-icon files-deploy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8m-8 4h6"/></svg></span>
-  <div><span id="deploy-files-title">Deployment files</span><p>Local drafts, not files already on the server.</p></div>
- </summary>
+  <div><h3 id="deploy-files-title">Deployment drafts</h3><p>Review the recipes before applying them to a server.</p></div>
+ </header>
  <ul class="deploy-file-types" aria-label="Examples of deployment files"><li>Compose YAML</li><li>Dockerfile</li><li>Ansible</li></ul>
  <button id="workspace-create" class="rail-action" type="button" hidden>New file</button>
  <div id="workspace-file-lock" class="files-locked"><strong id="files-gate-title">Draft workspace</strong><p id="files-gate-description"></p><div class="gate-actions"><button id="workspace-file-guide" class="rail-action" type="button">Show next step in chat</button></div></div>
  <p id="workspace-tree-status" role="status" class="muted" hidden></p><nav id="workspace-tree" aria-label="Deployment file tree"></nav>
-</details>
+</section>
 </section>
 <section id="panel-project" class="workbench-panel project-panel" aria-label="Project" hidden>
-<div class="project-panel-header"><h2>Projects</h2><button id="new-project" class="rail-action" type="button">New workspace</button></div>
+<header class="rail-hero project-panel-header"><div><span class="rail-hero-kicker">DEPLOYMENT WORKSPACE</span><h2>Projects</h2><p>Pick up work or start a new project.</p></div><button id="new-project" class="rail-action" type="button">New workspace</button></header>
 <p id="project-switch-note" class="muted" role="status" hidden></p>
 <div id="project-empty" class="project-empty"><h3>No project selected</h3><p>Open a saved project below or start a new one in Chat.</p><button id="project-start-chat" class="rail-action" type="button">Start in chat</button></div>
 <section id="project-active" class="project-tracker" aria-labelledby="project-title" hidden><p class="chat-kicker">ACTIVE PROJECT</p>
-<h3 id="project-title">Deployment plan</h3><button id="project-next-step" class="rail-action" type="button">Start workflow</button>
+<h3 id="project-title">Deployment plan</h3><div class="project-file-shortcuts"><button id="project-next-step" class="rail-action" type="button">Start workflow</button><button type="button" class="rail-action" data-open-files-view="source">Project files ↗</button><button type="button" class="rail-action" data-open-files-view="deploy">Deployment files ↗</button></div>
 <details id="project-memory" class="project-memory" open><summary class="project-disclosure"><span>Plan memory</span></summary>
 <div id="project-memory-summary"></div>
 <form id="project-memory-form" hidden><label for="project-memory-note">Handoff note</label>
