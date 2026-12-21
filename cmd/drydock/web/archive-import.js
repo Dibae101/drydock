@@ -7,10 +7,12 @@
  const status=document.getElementById('archive-status');
  const archiveTree=document.getElementById('archive-tree');
  const actions=document.getElementById('archive-actions');
+ const locationBox=document.getElementById('archive-location');
+ const localFolder=document.getElementById('archive-location-path');
  const resume=document.getElementById('archive-resume');
  const remove=document.getElementById('archive-remove');
  const dialog=document.getElementById('archive-remove-dialog');
- let entries=new Map(), active='', busy=false, chatResume=null, removalSource='';
+ let entries=new Map(), active='', busy=false, importID='', chatResume=null, removalSource='';
  const current=()=>active&&project.repo===active;
  window.drydockArchive={entry:path=>current()?entries.get(path):undefined};
  function tell(message){status.hidden=false;status.textContent=message;}
@@ -21,24 +23,39 @@
   }
  }
  function hideImport(){
-  active='';entries.clear();archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
+  active='';importID='';entries.clear();
+  locationBox.hidden=true;locationBox.open=false;localFolder.textContent='';archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
   actions.hidden=true;chatResume?.remove();chatResume=null;
   closeSourceTabs();
  }
- resume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+ function continueImport(){
+  if(!current())return;
+  document.dispatchEvent(new Event('drydock:close-sidebar'));
+  document.dispatchEvent(new Event('drydock:continue-deployment'));
+  promptInput.focus({preventScroll:true});
+ }
+ async function removeCopy(id){
+  if(id)await localPost('/api/archive-remove',{ID:id});
+ }
+ resume.addEventListener('click',continueImport);
  remove.addEventListener('click',()=>{
   if(!current()||busy||dialog.open)return;
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
   removalSource=active;dialog.returnValue='cancel';dialog.showModal();
  });
- dialog.addEventListener('close',()=>{
+ dialog.addEventListener('close',async()=>{
   if(dialog.returnValue!=='remove'||active!==removalSource||!current()||busy)return;
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
   const id=active;
-  hideImport();
-  document.dispatchEvent(new CustomEvent('drydock:archive-removed',{detail:id}));
-  tell('Import removed. Your original ZIP and deployment drafts are unchanged.');
-  browse.focus({preventScroll:true});
+  busy=true;remove.disabled=true;browse.disabled=true;
+  try{
+   await removeCopy(importID);
+   if(active!==id||!current())return;
+   hideImport();
+   document.dispatchEvent(new CustomEvent('drydock:archive-removed',{detail:id}));
+   tell('Import removed. Your original ZIP and deployment drafts are unchanged.');
+  }catch(error){tell(error.message||'Could not remove the unpacked folder.');}
+  finally{busy=false;remove.disabled=false;browse.disabled=false;browse.focus({preventScroll:true});}
  });
  function makeTree(name){
   const root={dirs:new Map(),files:[]};
@@ -55,12 +72,13 @@
    if(entry.Directory)directory(parts);
    else directory(parts.slice(0,-1)).files.push(entry);
   }
-  function draw(node,parent){
+  function draw(node,parent,depth){
    const ul=add('ul','',parent,'tree-list');
    for(const [label,child] of [...node.dirs].sort(([a],[b])=>a.localeCompare(b))){
     const folder=add('details','',add('li','',ul));
     add('summary',label,folder);
-    draw(child,folder);
+    folder.open=depth===0&&node.dirs.size===1;
+    draw(child,folder,depth+1);
    }
    for(const entry of node.files.sort((a,b)=>a.Path.localeCompare(b.Path))){
     const label=entry.Path.split('/').at(-1);
@@ -73,7 +91,7 @@
   const folder=add('details','',archiveTree);
   folder.open=true;
   add('summary',name,folder);
-  draw(root,folder);
+  draw(root,folder,0);
   archiveTree.hidden=false;
  }
  async function inspect(file){
@@ -81,26 +99,28 @@
   if(!/\.zip$/i.test(file.name)||file.size>16*1024*1024){tell('Choose a .zip file up to 16 MiB.');return;}
   if(hasUnsavedDrafts()){tell('Save your open draft edits before importing a new project.');return;}
   const source=project.repo;
-  busy=true;browse.disabled=true;tell('Inspecting ZIP files locally…');
+  busy=true;browse.disabled=true;tell('Unpacking the ZIP into a local project folder…');
   try{
    const response=await fetch('/api/archive-preview',{method:'POST',headers:{'Content-Type':'application/zip','X-Drydock-Conversation':'1'},body:file});
    if(!response.ok)throw Error((await response.text()).trim());
    const report=await response.json();
-   if(project.repo!==source||hasUnsavedDrafts()){tell('Workspace changed during import. Select the ZIP again to open it here.');return;}
-   if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries))throw Error('Drydock could not read this ZIP.');
+   if(project.repo!==source||hasUnsavedDrafts()){await removeCopy(report.ImportID);tell('Workspace changed during import. Select the ZIP again to open it here.');return;}
+   if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries)||!report.ImportID||!report.LocalFolder)throw Error('Drydock could not read this ZIP.');
+   // Keep previous unpacked copies when changing source; only explicit removal deletes one.
    closeSourceTabs();
    chatResume?.remove();
    entries=new Map(report.Entries.map(entry=>[entry.Path,entry]));
-   active=report.Repo;
+   active=report.Repo;importID=report.ImportID;
+   localFolder.textContent=report.LocalFolder;locationBox.hidden=false;
    report.ArchiveName=file.name.slice(0,120);
    document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
    makeTree(report.ArchiveName);
    const count=report.Entries.filter(entry=>!entry.Directory).length;
-   tell(count+' file'+(count===1?'':'s')+' opened locally for this session. Nothing was sent to a server.');
-   const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' as a local project. Browse its folders in Files and continue when you’re ready.');
+   tell(count+' file'+(count===1?'':'s')+' unpacked into a local folder. Nothing was sent to a server.');
+   const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' into a local project folder. Browse the source in Files or continue setup to choose where it should run.');
    if(report.Signals.length)add('p',report.Signals.join(' · '),card,'muted');
    chatResume=add('button','Continue deployment setup',card,'rail-action');chatResume.type='button';
-   chatResume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+   chatResume.addEventListener('click',continueImport);
    actions.hidden=false;
   }catch(error){tell(error.message||'Drydock could not inspect this ZIP.');}
   finally{busy=false;browse.disabled=false;input.value='';}

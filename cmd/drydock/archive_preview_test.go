@@ -3,8 +3,11 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -62,6 +65,32 @@ func TestArchivePreviewOnlyAcceptsLocalRequests(t *testing.T) {
 		mux.ServeHTTP(w, req)
 		if w.Code != tt.want {
 			t.Fatalf("got %d want %d: %s", w.Code, tt.want, w.Body.String())
+		}
+		if w.Code == 200 {
+			var out archivePreview
+			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(out.LocalFolder) })
+			data, err := os.ReadFile(filepath.Join(out.LocalFolder, "Dockerfile"))
+			if err != nil || string(data) != "FROM scratch" {
+				t.Fatal("archive entry was not unpacked")
+			}
+			file, err := os.Stat(filepath.Join(out.LocalFolder, "Dockerfile"))
+			if err != nil || file.Mode().Perm()&0111 != 0 {
+				t.Fatal("unpacked file was executable")
+			}
+			rm := localConversationRequest("/api/archive-remove", `{"id":"`+out.ImportID+`"}`)
+			rm.Host = "localhost:8765"
+			rm.Header.Set("Origin", "http://localhost:8765")
+			removed := httptest.NewRecorder()
+			mux.ServeHTTP(removed, rm)
+			if removed.Code != 200 {
+				t.Fatal(removed.Body.String())
+			}
+			if _, err := os.Stat(out.LocalFolder); !os.IsNotExist(err) {
+				t.Fatal("unpacked folder was not removed")
+			}
 		}
 	}
 }

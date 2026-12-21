@@ -25,6 +25,7 @@
   }
  }
  for(const button of buttons)button.addEventListener('click',()=>show(selected===button.dataset.panelToggle?null:button.dataset.panelToggle));
+ document.addEventListener('drydock:close-sidebar',()=>show(null));
  document.addEventListener('drydock:panel',event=>{
   if(!panels.has(event.detail))return;
   show(event.detail);

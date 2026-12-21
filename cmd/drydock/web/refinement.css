@@ -356,3 +356,7 @@
 #archive-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 #workspace-sidebar #archive-remove{background:transparent;color:var(--bad)}
 #archive-remove-dialog form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+
+#archive-location{margin-top:8px}
+#archive-location summary{font-size:12px;color:var(--accent)}
+#archive-location-path{display:block;font-size:11px;overflow-wrap:anywhere;user-select:all}
