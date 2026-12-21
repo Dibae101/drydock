@@ -1,0 +1,142 @@
+'use strict';
+
+const sidePanel=document.getElementById('btw-panel');
+const sideToggle=document.getElementById('btw-toggle');
+const sideClose=document.getElementById('btw-close');
+const sideThread=document.getElementById('btw-thread');
+const sideForm=document.getElementById('btw-form');
+const sideInput=document.getElementById('btw-input');
+const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
+let pendingRepo='', hasRepo=false;
+const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
+
+function showSide(open){
+ sidePanel.hidden=!open;
+ sideToggle.setAttribute('aria-expanded',String(open));
+ if(open)sideInput.focus();
+ else if(!panes.chat.hidden)promptInput.focus();
+}
+sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
+sideClose.addEventListener('click',()=>showSide(false));
+sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
+
+function showMessage(where,role,content){
+ const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
+ if(role==='assistant')add('small',where===sideThread?'Muse · Side chat':'Drydock',item,'message-label');
+ add('p',content,item,'message-text');
+ item.scrollIntoView({block:'nearest'});
+ return item;
+}
+async function localPost(endpoint,body){
+ const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
+ if(!r.ok)throw Error((await r.text()).trim());
+ return r.json();
+}
+async function talk(mode,message,where){
+ const desc=lane[mode];
+ if(desc.busy)return;
+ desc.busy=true;
+ const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
+ button.disabled=true;
+ showMessage(where,'user',message);
+ const wait=showMessage(where,'assistant','Muse is thinking…');
+ try{
+  const messages=[...desc.history,{role:'user',content:message}].slice(-7);
+  const result=await localPost('/api/conversation',{mode,target:mode==='deployment'?checkedTarget:'',messages});
+  wait.remove();
+  const card=showMessage(where,'assistant',result.reply);
+  desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
+  if(mode==='deployment'){
+   if(/\/btw\b/i.test(result.reply)){
+    const b=add('button','Open /btw',card,'rail-action');b.type='button';b.addEventListener('click',()=>showSide(true));
+   }else if(!checkedTarget){
+    const likely=targetHint(message);
+    if(likely||/\b(?:run|deploy|host|target|server|cloud|where)\b/i.test(message+' '+result.reply))suggestTargets(card,likely);
+   }
+  }
+ }catch(error){
+  wait.remove();
+  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':'Muse didn’t reply. Try again in a moment.');
+  if(mode==='deployment'&&!checkedTarget)suggestTargets(card,targetHint(message));
+ }finally{desc.busy=false;button.disabled=false;}
+}
+
+function targetHint(message){
+ const targets=[
+  ['local',/\b(?:locally|local|mac|my (?:computer|machine|laptop)|this computer|on premises)\b/i],
+  ['aws',/\b(?:aws|ec2|amazon(?: web services)?)\b/i],
+  ['azure',/\b(?:azure|microsoft cloud)\b/i]
+ ].filter(([,match])=>match.test(message));
+ return targets.length===1?targets[0][0]:'';
+}
+function suggestTargets(card,likely){
+ const actions=add('div','',card,'suggested-targets');
+ for(const id of likely?[likely]:['local','aws','azure']){
+  const b=add('button',likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
+  b.type='button';
+  b.addEventListener('click',async()=>{
+   if(checkingTarget||lane.deployment.busy)return;
+   actions.remove();await chooseTarget(id);
+  });
+ }
+}
+async function chooseTarget(id){
+ showMessage(thread,'user','Check '+targetNames[id]);
+ await checkTarget(id);
+ if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
+ else if(!hasRepo)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository without running its code.');
+}
+async function scanRepo(url){
+ const button=targetForm.querySelector('[type=submit]');
+ button.disabled=true;lane.deployment.busy=true;
+ const card=showMessage(thread,'assistant','Checking the public GitHub file listing…');
+ try{
+  const r=await localPost('/api/repo-preview',{url});
+  hasRepo=true;
+  card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
+  const signals=add('ul','',card,'repo-signals');
+  for(const match of r.Signals)add('li',match,signals);
+  if(!r.Signals.length)add('li','No common stack markers found at the repository root.',signals);
+  add('small',r.Partial?'GitHub capped the root listing; results may be incomplete.':'Root filenames only. No file contents were fetched and no code ran.',card,'muted');
+ }catch(error){card.querySelector('.message-text').textContent=error.message;}
+ finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
+}
+targetForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const msg=promptInput.value.trim();
+ if(!msg||checkingTarget||lane.deployment.busy)return;
+ promptInput.value='';
+ if(maybeCredential.test(msg)){showMessage(thread,'assistant','Please don’t paste keys, tokens or passwords into chat.');return;}
+ const side=msg.match(/^\/btw(?:\s+([\s\S]+))?$/i);
+ if(side){
+  showSide(true);
+  if(side[1]&&!lane.side.busy)await talk('side',side[1],sideThread);
+  else if(side[1])sideInput.value=side[1];
+  return;
+ }
+ if(/^\s*review docker(?: change)?\s*$/i.test(msg)){showDockerReview();return;}
+ const repos=[...msg.matchAll(/https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?(?=$|[\s),;])/gi)];
+ if(repos.length>1){showMessage(thread,'assistant','Which repository should we preview first? Send one GitHub URL.');return;}
+ if(repos.length===1){
+  const repo=repos[0][0];
+  showMessage(thread,'user',msg);
+  if(checkedTarget)await scanRepo(repo);
+  else{
+   pendingRepo=repo;
+   suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg));
+  }
+  return;
+ }
+ const explicit=msg.match(/^(?:check |use )?(aws|azure|local|this computer)$/i);
+ if(explicit){const id=explicit[1].toLowerCase();await chooseTarget(id==='this computer'?'local':id);return;}
+ await talk('deployment',msg,thread);
+});
+sideForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const msg=sideInput.value.trim();
+ if(!msg||lane.side.busy)return;
+ sideInput.value='';
+ if(maybeCredential.test(msg)){showMessage(sideThread,'assistant','Please remove keys, tokens or passwords first.');return;}
+ await talk('side',msg,sideThread);
+ if(!sidePanel.hidden)sideInput.focus();
+});

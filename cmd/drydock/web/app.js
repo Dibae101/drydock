@@ -89,24 +89,8 @@ const promptInput = document.getElementById('target-prompt');
 const mic = document.getElementById('voice-input');
 const voiceStatus = document.getElementById('voice-status');
 const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
-const pickTarget = text => {
- const matches = [];
- if (/\b(?:local|this computer|mac)\b/i.test(text)) matches.push('local');
- if (/\b(?:aws|ec2)\b/i.test(text)) matches.push('aws');
- if (/\bazure\b/i.test(text)) matches.push('azure');
- return matches.length === 1 ? matches[0] : '';
-};
-targetForm.addEventListener('submit', async e => {
- e.preventDefault();
- const message = promptInput.value;
- const selected = pickTarget(message);
- promptInput.value='';
- if (/^\s*review docker(?: change)?\s*$/i.test(message)) {showDockerReview();return;}
- if (!selected) {
-  add('p','I can check one target at a time. Type local, AWS, or Azure. Don’t paste SSH keys or tokens into chat.',add('div','',thread,'bubble'));
-  return;
- }
- add('p',targetNames[selected],add('div','',thread,'bubble person'));
+async function checkTarget(selected) {
+ if (checkingTarget) return;
  const card=add('div','',thread,'bubble');
  add('strong','Drydock · '+targetNames[selected],card);
  const state=add('p','Checking the selected machine…',card);
@@ -127,8 +111,8 @@ targetForm.addEventListener('submit', async e => {
   for(const gap of s.gaps) add('p',gap,card);
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
  }catch(_){showWaterfall(selected,null);state.textContent='Could not verify readiness. No server changes were made.';}
- finally{btn.disabled=false;promptInput.focus();card.scrollIntoView({block:'nearest'});}
-});
+ finally{btn.disabled=false;card.scrollIntoView({block:'nearest'});}
+}
 let activeRecognition;
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 mic.addEventListener('click',async()=>{
