@@ -11,6 +11,7 @@
  let selected='files', remembered='files';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
+  document.dispatchEvent(new Event('drydock:view-selected'));
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
   if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
@@ -89,6 +90,9 @@ function setDrydockTerminal(open){
  drydockTerminalPanel.hidden=!open;
  drydockTerminalToggle.setAttribute('aria-expanded',String(open));
 }
+// Navigation hides the dock without clearing output or interrupting a running check.
+document.addEventListener('drydock:view-selected',()=>setDrydockTerminal(false));
+document.getElementById('about-toggle').addEventListener('click',()=>setDrydockTerminal(false));
 drydockTerminalToggle.addEventListener('click',()=>setDrydockTerminal(drydockTerminalPanel.hidden));
 document.getElementById('status-terminal').addEventListener('click',()=>setDrydockTerminal(drydockTerminalPanel.hidden));
 document.getElementById('terminal-close').addEventListener('click',()=>{setDrydockTerminal(false);drydockTerminalToggle.focus();});

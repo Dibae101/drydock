@@ -128,6 +128,7 @@ const openTabs=new Map();
 const deploymentFiles=new Map();
 let activeTab='chat', checkedTarget='', checkingTarget=false;
 function selectWorkspaceTab(key){
+ document.dispatchEvent(new Event('drydock:view-selected'));
  activeTab=key;
  const pane=key==='chat'?'chat':key==='parcel'?'parcel':'file';
  for(const [name,element] of Object.entries(panes)) element.hidden=name!==pane;
