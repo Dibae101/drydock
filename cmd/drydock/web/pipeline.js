@@ -291,6 +291,7 @@
   void (async()=>{
    const laneState=lane.deployment;laneState.busy=true;
    const button=targetForm.querySelector('[type=submit]');button.disabled=true;
+   let follow=false;
    try{
     const result=await localPost('/api/conversation',{mode:'deployment',draftKind,...currentRepoReview(),...projectSourceContext(),
      target:project.target,phase:'prepare',memory:chatContext().memory,
@@ -299,6 +300,7 @@
       'Preview the requested local deployment planning file. Confirmed task: '+JSON.stringify({title:taskFile.title,detail:taskFile.detail,note:taskFile.note}):
       'Preview the next requested local deployment file: '+path}]});
     if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(result.content))throw Error('Invalid draft');
+    follow=chatAtEnd(thread);
     status.textContent='Draft for review only. Nothing saved or applied.';
     appendCodeBlock(card,result.content,path,false);
    openDraftPreview={path,card,signature:scope,taskFile};
@@ -314,13 +316,14 @@
      }catch(_){status.textContent='The draft could not be saved. Nothing was applied.';}
     });
    }catch(error){
+    follow=chatAtEnd(thread);
     const reason=/timeout|timed out|did not finish/i.test(error.message)?'The model timed out while preparing the draft.':
      /busy/i.test(error.message)?'The model is busy.':
      'The model didn’t return a usable draft.';
     status.textContent=reason+' No files or server settings changed.';
     if(stillCurrent())action(card,'Retry draft preview',()=>{if(stillCurrent()&&!lane.deployment.busy){card.remove();prepareNextDraft('',taskFile);}});
    }
-   finally{laneState.busy=false;button.disabled=false;}
+   finally{laneState.busy=false;button.disabled=false;if(card.isConnected)followChatEnd(thread,follow);}
   })();
   return true;
  }

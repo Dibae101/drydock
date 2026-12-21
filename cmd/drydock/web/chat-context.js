@@ -41,7 +41,15 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+// Measure before replacing a loading bubble, then follow the final layout only
+// if the reader was already at the end of this scrollport.
+function chatAtEnd(pane,gap=28){
+ return pane.scrollHeight-pane.scrollTop-pane.clientHeight<=gap;
+}
+function followChatEnd(pane,follow=true){
+ if(follow)pane.scrollTop=pane.scrollHeight;
+}
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){

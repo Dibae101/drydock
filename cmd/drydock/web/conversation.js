@@ -234,7 +234,7 @@ function appendCodeBlock(parent,source,label='Code',collapse=true){
  add('code',source,pre);
  return box;
 }
-function showMessage(where,role,content){
+function showMessage(where,role,content,{follow=true}={}){
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
  if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
  const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
@@ -250,7 +250,7 @@ function showMessage(where,role,content){
   }
   if(content.slice(offset).trim())add('p',content.slice(offset).trim(),item,'message-text');
  }
- item.scrollIntoView({block:'nearest'});
+ followChatEnd(where,follow);
  return item;
 }
 async function localPost(endpoint,body,signal){
@@ -294,6 +294,7 @@ async function deploymentGuidance(card,kind,request){
   const controller=new AbortController();
   pendingDeploymentGuidance=controller;
   node.textContent='Drydock is thinking…';
+  let follow=false;
   try{
    const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
@@ -304,6 +305,7 @@ async function deploymentGuidance(card,kind,request){
     messages:projectConversation.messages(request)
    },controller.signal);
    if(!card.isConnected)return;
+   follow=chatAtEnd(thread);
    if(controller.signal.aborted||scope!==snapshot()){
     node.textContent=controller.signal.aborted?'':'That planning question is out of date. Continue from the current plan.';
     return;
@@ -320,9 +322,10 @@ async function deploymentGuidance(card,kind,request){
   }catch(_){
    if(!card.isConnected)return;
    if(controller.signal.aborted){node.textContent='';return;}
+   follow=chatAtEnd(thread);
    node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
    retry.hidden=false;
-  }finally{if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;}
+  }finally{if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;followChatEnd(thread,follow);}
  }
  retry.addEventListener('click',run);
  await run();
@@ -340,6 +343,7 @@ async function talk(mode,message,where,{view=''}={}){
  button.disabled=true;
  showMessage(where,'user',message);
  const wait=showMessage(where,'assistant','Drydock is thinking…');
+ let follow=false;
  try{
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
   const messages=mode==='deployment'?projectConversation.messages(message):
@@ -355,12 +359,13 @@ async function talk(mode,message,where,{view=''}={}){
    ...(mode==='deployment'&&!view&&workflow?.showDraftAction?{canPreviewDraft:true}:{}),
    ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...workflowConversationFields(workflow,phase),messages
   });
+  follow=chatAtEnd(where);
   wait.remove();
   if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
   const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
     sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
-  const card=showMessage(where,'assistant',mode==='deployment'&&!result.reply.includes('\`\`\`')?'':result.reply);labelModelReply(card);
+  const card=showMessage(where,'assistant',mode==='deployment'&&!result.reply.includes('\`\`\`')?'':result.reply,{follow:false});labelModelReply(card);
   if(mode==='deployment'){
    let delivered=result.reply;
    if(!result.reply.includes('\`\`\`')){
@@ -411,15 +416,17 @@ async function talk(mode,message,where,{view=''}={}){
 
   }
  }catch(error){
+  follow=chatAtEnd(where);
   wait.remove();
   if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
-  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.');
+  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.',{follow:false});
   if(view){showWorkspaceFromChat(view,'',{receipt:false});return;}
   if(mode==='deployment'&&!project.probe?.reachable){
    if(pendingCloud)cloudConnectionActions(card,pendingCloud);
    else suggestTargets(card,targetHint(message));
   }
- }finally{desc.busy=false;button.disabled=false;}
+ }finally{if(currentProject())followChatEnd(where,follow);
+  desc.busy=false;button.disabled=false;}
 }
 
 function targetHint(message){

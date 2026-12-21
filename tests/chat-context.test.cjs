@@ -92,3 +92,17 @@ test('an unanswered question cannot bleed into a second project or decision',()=
  chat.select('owner/two');chat.ask(a,'jenkins-host','Late reply?');
  assert.equal(chat.question('jenkins-host'),'');
 });
+
+test('expanding a pending reply follows the bottom but does not move an older reader',()=>{
+ const {chatAtEnd,followChatEnd}=require('../cmd/drydock/web/chat-context.js');
+ const pane={scrollTop:620,clientHeight:380,scrollHeight:1000};
+ const follow=chatAtEnd(pane);
+ pane.scrollHeight=1160;
+ followChatEnd(pane,follow);
+ assert.equal(pane.scrollTop,1160);
+ pane.scrollTop=270;
+ const reading=chatAtEnd(pane);
+ pane.scrollHeight=1300;
+ followChatEnd(pane,reading);
+ assert.equal(pane.scrollTop,270);
+});

@@ -11,7 +11,7 @@ function preview(replies=[]){
  const project={repo:'example/app',target:'local',repoFresh:true,probe:{reachable:true},facts:{Revision:'1'.repeat(40)}};
  let reviewed=true,choice='docker',key='profile/project',pending='',rendered=0;
  const context=vm.createContext({
-  project,lane:{deployment:{busy:false}},thread:{},pendingDeploymentGuidance:null,Event,CustomEvent,
+  project,chatAtEnd:()=>true,followChatEnd(){},lane:{deployment:{busy:false}},thread:{},pendingDeploymentGuidance:null,Event,CustomEvent,
   targetForm:{querySelector:()=>form},
   planKey:()=>key,planChoices:()=>({infrastructure:'existing',build:'jenkins',delivery:choice}),
   planFacts:()=>({database:'sqlite'}),planNote:()=>'',recordedSequenceNotes:()=>({}),

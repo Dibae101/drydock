@@ -79,3 +79,22 @@
 /* Display dependencies even when the project is shown on a narrow screen. */
 .plan-dependency-list{padding-inline-start:1.6rem;list-style:decimal}
 .plan-dependency-list>li{border-inline-start:2px solid var(--border);padding-inline-start:.65rem;margin-block:.38rem}
+
+/* The welcome panel shares a bounded scrollport with the transcript. Compact
+   it based on the space above the composer, not on the outer window height. */
+#overview #setup-thread{
+ container:drydock-transcript / size;
+ contain:paint;
+ overscroll-behavior-y:contain;
+ scroll-padding-block-end:12px;
+}
+@container drydock-transcript (max-height:440px){
+ #overview #chat-starters{padding-block:4px 8px;margin-block:auto}
+ #overview #chat-starters .welcome-mark{width:34px;height:34px;margin-block-end:3px}
+ #overview #chat-starters h1{font-size:clamp(24px,3.8vw,34px);margin-block:2px 6px}
+ #overview #chat-starters [data-deployment-start]>p{font-size:13px;line-height:1.42}
+ #overview #chat-starters .workflow-starters{gap:6px;margin-block-end:6px}
+ #overview #chat-starters .workflow-starters>button{padding:7px 10px}
+ #overview #chat-starters .workflow-starters small{margin-block-start:2px}
+ #overview #chat-starters .workflow-welcome{margin-block-start:6px}
+}
