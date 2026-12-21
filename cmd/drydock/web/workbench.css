@@ -129,3 +129,12 @@
 #terminal-output{font-size:13px}
 @media(max-width:760px){#project-workspace,#project-workspace.sidebar-closed{--activity-width:57px}.workbench-actions button{flex-basis:55px}.activity-label{font-size:10px}.workbench-brand{font-size:12px}.workbench-bar{grid-template-columns:minmax(72px,1fr) minmax(100px,2fr) 28px}}
 @media(max-width:380px){#overview .composer button{font-size:12px;padding-inline:5px}}
+#terminal-panel{flex-basis:min(305px,43%)}
+#terminal-run-menu{margin-left:auto;background:var(--accent-soft);color:var(--accent);border:1px solid var(--border);border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer;white-space:nowrap}
+#terminal-close{margin-inline-start:0}
+#terminal-controls{padding:6px 12px;border-top:1px solid var(--border);background:var(--surface);max-height:56%;overflow:auto}
+.terminal-run-row{display:flex;align-items:center;gap:7px;margin:0 0 5px;flex-wrap:wrap;font-size:13px}
+.terminal-run-row label{min-width:67px}
+.terminal-run-row select{font:inherit;border:1px solid var(--border);border-radius:5px;padding:4px 7px;background:var(--panel);color:var(--ink);max-width:100%}
+.terminal-run-row button:disabled{opacity:.5;cursor:not-allowed}
+#terminal-command-hint{margin:0;font-size:12px;overflow-wrap:anywhere}

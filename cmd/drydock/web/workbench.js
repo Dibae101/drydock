@@ -98,3 +98,83 @@ function writeDrydockTerminal(id,text,at,command=false){
  drydockTerminalOutput.append(line);
  if(follow)drydockTerminalOutput.scrollTop=drydockTerminalOutput.scrollHeight;
 }
+
+{
+ const menu=document.getElementById('terminal-run-menu');
+ const controls=document.getElementById('terminal-controls');
+ const server=document.getElementById('terminal-server');
+ const connect=document.getElementById('terminal-connect');
+ const form=document.getElementById('terminal-command-form');
+ const command=document.getElementById('terminal-command');
+ const execute=document.getElementById('terminal-run');
+ const hint=document.getElementById('terminal-command-hint');
+ const available=new Map();
+ let busy=false, loading=false;
+ const verified=()=>server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ function sync(){
+  const connected=verified();
+  form.hidden=!connected;
+  connect.disabled=!server.value||project.pending||busy;
+  execute.disabled=!connected||busy||!available.has(command.value);
+  const choice=available.get(command.value);
+  hint.textContent=!server.value?'Choose This computer, AWS, or Azure.':
+   project.pending?'Checking the connection…':
+   connected?(choice?choice.Command+' · read-only':loading?'Loading commands…':'No commands loaded.'):
+   'Check the selected target before running a command.';
+ }
+ async function loadCommands(){
+  if(available.size||loading)return;
+  loading=true;sync();
+  try{
+   const r=await fetch('/api/terminal/commands',{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
+   if(!r.ok)throw Error();
+   for(const item of await r.json()){
+    if(typeof item.ID!=='string'||typeof item.Label!=='string')continue;
+    available.set(item.ID,item);
+    const option=document.createElement('option');option.value=item.ID;option.textContent=item.Label;command.append(option);
+   }
+  }catch(_){available.clear();command.replaceChildren();}
+  finally{loading=false;sync();}
+ }
+ menu.addEventListener('click',()=>{
+  controls.hidden=!controls.hidden;
+  menu.setAttribute('aria-expanded',String(!controls.hidden));
+  if(controls.hidden)return;
+  server.value=project.target;sync();loadCommands();
+  (verified()?command:server).focus();
+ });
+ server.addEventListener('change',sync);
+ command.addEventListener('change',sync);
+ connect.addEventListener('click',async()=>{
+  if(!server.value||busy||project.pending)return;
+  const target=server.value;
+  const id=beginDrydockTerminal(targetNames[target],'Checking connection · read-only');
+  busy=true;sync();
+  try{
+   await checkTarget(target);
+   const report=project.target===target?project.probe:null;
+   writeDrydockTerminal(id,report?.reachable?
+    'Connected · '+report.os+' / '+report.architecture+' · '+report.cpu+' CPUs':
+    'Connection was not verified. Open Server Status for details.');
+  }finally{busy=false;sync();if(verified())command.focus();}
+ });
+ document.addEventListener('drydock:target',event=>{
+  if(controls.hidden||!busy)server.value=event.detail.target;
+  sync();
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const item=available.get(command.value);
+  if(!item||!verified()||busy)return;
+  const target=server.value;
+  const id=beginDrydockTerminal(targetNames[target],item.Command);
+  busy=true;sync();
+  writeDrydockTerminal(id,'Running read-only command…');
+  try{
+   const result=await localPost('/api/terminal/run',{target,id:item.ID});
+   if(result.Output)writeDrydockTerminal(id,result.Output);
+   writeDrydockTerminal(id,result.Status==='completed'?'Completed · no changes made.':'Command returned a nonzero status.');
+  }catch(error){writeDrydockTerminal(id,error.message||'The command could not be completed.');}
+  finally{busy=false;sync();}
+ });
+}
