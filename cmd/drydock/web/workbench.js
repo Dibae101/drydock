@@ -37,15 +37,15 @@
   button?.focus();
  });
  sidebarToggle.addEventListener('click',()=>show(selected===null?remembered:null));
- document.getElementById('status-target').addEventListener('click',()=>show('status'));
+ document.getElementById('status-target').addEventListener('click',()=>show(project.target?'status':'cloud'));
  const statusTarget=document.getElementById('status-target');
  const statusText=document.getElementById('status-target-text');
  const connectionText=document.getElementById('status-connection-text');
  function setConnection(){
-  statusText.textContent=targetNames[project.target]||'No target selected';
+  statusText.textContent=project.target?'Target: '+targetNames[project.target]:'No deployment target';
   const connection=project.pending?'checking':project.probe?.reachable?'verified':project.target?'unverified':'no-target';
   statusTarget.dataset.connection=connection;
-  connectionText.textContent={checking:'Checking…',verified:'Connected',unverified:'Verify connection','no-target':'Choose a target'}[connection];
+  connectionText.textContent={checking:project.target==='local'?'Checking readiness…':'Checking SSH…',verified:project.target==='local'?'Local target selected':'Connected',unverified:project.target==='local'?'Readiness check unavailable':'Verify SSH','no-target':'Choose where to deploy'}[connection];
  }
  document.addEventListener('drydock:target',setConnection);
  function recheckLockedPanel(){

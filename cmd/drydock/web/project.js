@@ -324,7 +324,8 @@ document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')choos
 loadProject();
 // Prune only target-only list entries; keep the active target and all draft/run keys.
 if(localStorageReadable(recentKey))writeRecentProjects(readRecentProjects());
-if(project.target)showWaterfall(project.target,null);
+if(project.target==='local')queueMicrotask(()=>{if(project.target==='local'&&!project.probe?.reachable&&!project.pending)checkTarget('local',{quiet:true});});
+else if(project.target)showWaterfall(project.target,null);
 renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);loadDraftProfiles();
 async function showVerifiedRehearsal(){
  const slot=document.getElementById('verified-rehearsal');

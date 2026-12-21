@@ -185,3 +185,34 @@
 #overview:has(#terminal-panel:not([hidden])) #starter-pipeline{min-height:29px}
 #overview #terminal-panel{flex-basis:min(255px,30%)}
 @media(max-height:650px){#overview:has(#terminal-panel:not([hidden])) .chat-welcome>p{display:none}}
+
+#project-workspace{--status-height:40px}
+#project-workspace .workbench-status{gap:9px}
+#project-workspace #help-launcher{display:inline-flex;align-items:center;gap:7px;flex:none;min-height:29px;padding:4px 10px;background:var(--nav);color:var(--nav-ink);border:1px solid var(--nav-hover);border-radius:8px;font-size:12px;font-weight:720;letter-spacing:.005em}
+#project-workspace #help-launcher:hover,#project-workspace #help-launcher[aria-expanded=true]{background:var(--nav-hover)}
+#help-launcher:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#help-launcher svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#overview:not(:has(#terminal-panel:not([hidden]))) #btw-panel{bottom:calc(var(--status-height) + 9px);right:10px;height:min(485px,calc(100dvh - 78px))}
+#btw-thread{min-height:0}
+.general-help-intro{padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.general-help-intro p{font-weight:760;font-size:15px;margin:0 0 4px}
+.general-help-intro small{font-size:12px;color:var(--secondary);line-height:1.45}
+.general-help-prompts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+@media(max-width:600px){
+ #project-workspace .workbench-host,#project-workspace #status-terminal{display:none}
+ #project-workspace #status-target{min-width:0}
+ #project-workspace #status-connection-text{display:none}
+}
+/* The Help launcher opens its own workspace area, not an overlay over deployment chat. */
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))){
+ display:grid;grid-template-columns:minmax(0,1fr) min(40%,402px);grid-template-rows:auto minmax(0,1fr);overflow:hidden
+}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #workspace-tabs{grid-area:1/1/2/-1}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) :is(#chat-pane,#file-pane,#parcel-pane){grid-area:2/1/3/2;min-width:0;min-height:0}
+#overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #btw-panel{
+ grid-area:2/2/3/3;position:relative;inset:auto;width:auto;height:auto;min-width:0;min-height:0;border:0;border-inline-start:1px solid var(--border);border-radius:0;box-shadow:none;z-index:auto
+}
+@media(max-width:900px){
+ #overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(138px,43%)}
+ #overview:has(#btw-panel:not([hidden])):not(:has(#terminal-panel:not([hidden]))) #btw-panel{grid-area:3/1/4/2;border-inline-start:0;border-top:1px solid var(--border)}
+}

@@ -14,6 +14,8 @@ document.addEventListener('pointerdown',event=>{
 });
 const sidePanel=document.getElementById('btw-panel');
 const sideToggle=document.getElementById('btw-toggle');
+const helpLauncher=document.getElementById('help-launcher');
+let helpReturn=null;
 const sideClose=document.getElementById('btw-close');
 const sideThread=document.getElementById('btw-thread');
 const sideForm=document.getElementById('btw-form');
@@ -23,12 +25,31 @@ let pendingRepo='', hasRepo=false;
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
 function showSide(open){
+ if(open&&sidePanel.hidden)helpReturn=document.activeElement;
  sidePanel.hidden=!open;
  sideToggle.setAttribute('aria-expanded',String(open));
+ helpLauncher.setAttribute('aria-expanded',String(open));
+ helpLauncher.setAttribute('aria-label',open?'Close Help side chat':'Open Help side chat');
  if(open){sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
- else if(!panes.chat.hidden)promptInput.focus();
+ else{
+  if(helpReturn instanceof HTMLElement&&!helpReturn.closest('[hidden],#side-chat-menu'))helpReturn.focus();
+  else helpLauncher.focus();
+  helpReturn=null;
+ }
 }
 sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
+helpLauncher.addEventListener('click',()=>showSide(sidePanel.hidden));
+sideThread.addEventListener('click',event=>{
+ const id=event.target.closest('[data-general-help]')?.dataset.generalHelp;
+ if(!id)return;
+ const isTarget=id==='target';
+ showMessage(sideThread,'user',isTarget?'How do I choose a target?':'Where do I start?');
+ const reply=showMessage(sideThread,'assistant',isTarget?
+  'Choose This computer if the app should run on the machine hosting Drydock. It’ll run a read-only capacity check automatically. If you’re deploying to AWS or Azure, choose that server and verify SSH first. Running Drydock here doesn’t select a deployment target by itself.':
+  'Use Start workflow in the main chat. Choose where the app will run, then paste the GitHub URL. Drydock will prompt for one decision at a time. This Help side chat doesn’t change those decisions.');
+ const go=add('button','Open deployment workflow',reply,'rail-action');
+ go.type='button';go.addEventListener('click',()=>{showSide(false);document.dispatchEvent(new Event('drydock:continue-deployment'));});
+});
 sideClose.addEventListener('click',()=>showSide(false));
 sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
 
@@ -115,7 +136,7 @@ function targetHint(message){
 function suggestTargets(card,likely,onSelect=chooseTarget){
  const actions=add('div','',card,'suggested-targets');
  for(const id of likely?[likely]:['local','aws','azure']){
-  const b=add('button',likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
+  const b=add('button',id==='local'?'Use this computer':likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
   b.type='button';
   b.addEventListener('click',async()=>{
    if(checkingTarget||lane.deployment.busy)return;
@@ -164,8 +185,8 @@ function openSSHSetup(target){
  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:target}));
 }
 async function chooseTarget(id){
- showMessage(thread,'user','Check '+targetNames[id]);
- await checkTarget(id);
+ showMessage(thread,'user',id==='local'?'Use this computer as the deployment target':'Check '+targetNames[id]);
+ if(id!=='local'||project.target!==id||!project.probe?.reachable||project.pending)await checkTarget(id);
  if(!project.probe?.reachable){
   const guide=showMessage(thread,'assistant','That target isn’t verified yet. For a Linux VM, enter its address, SSH username and port in SSH connection setup, verify the fingerprint, then test the connection. No install ran.');
   if(id!=='local'){
