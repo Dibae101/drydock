@@ -146,8 +146,8 @@
  let sourceStartupReady=false;
  document.addEventListener('drydock:source-startup-ready',()=>{
   sourceStartupReady=true;
-  document.getElementById('source-restoring').hidden=true;
   renderSource(current());
+  thread.removeAttribute('aria-busy');
  },{once:true});
  const sourceContinue=document.getElementById('active-source-continue');
  const sourceFiles=document.getElementById('active-source-files');

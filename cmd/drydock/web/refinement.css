@@ -495,9 +495,3 @@ details[open]>summary .explorer-folder-open{display:inline}
  transform:translateY(-75%) rotate(45deg)
 }
 #panel-files .deploy-file-types li{display:inline-flex;gap:5px;align-items:center}
-#source-restoring{
- display:grid;min-height:104px;place-content:center;margin:auto;width:min(100%,630px);
- color:var(--secondary);text-align:center;font-size:14px
-}
-
-#overview #source-restoring[hidden]{display:none}
