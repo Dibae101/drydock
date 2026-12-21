@@ -168,3 +168,14 @@ test('macOS and Linux SSH guides both support verification on either Unix host, 
  }
  for(const host of ['', 'darwin','linux','windows'])assert.equal(allowed('windows',host),false);
 });
+
+test('username first during target intake merges with the next bare IP',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const merge=drydockIntent('mergeSSHDraft');
+ const first=merge(null,parse('ubuntu',false,true),'project','server');
+ assert.equal(first.user,'ubuntu');
+ assert.equal(first.host,undefined);
+ const next=merge(first,parse('192.0.2.111',true),'project','server');
+ assert.equal(next.user,'ubuntu');
+ assert.equal(next.host,'192.0.2.111');
+});

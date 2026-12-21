@@ -54,14 +54,14 @@ type sshChatHint struct {
 }
 
 func splitSSHChatHint(reply string) (string, *sshChatHint) {
-	index := strings.LastIndex(strings.TrimSpace(reply), "\n")
-	if index < 0 {
+	reply = strings.TrimSpace(reply)
+	const marker = "SSH draft: "
+	index := strings.LastIndex(reply, marker)
+	if index < 1 {
 		return reply, nil
 	}
-	reply = strings.TrimSpace(reply)
-	body, final := strings.TrimSpace(reply[:index]), strings.TrimSpace(reply[index+1:])
-	data, ok := strings.CutPrefix(final, "SSH draft: ")
-	if !ok || body == "" {
+	body, data := strings.TrimSpace(reply[:index]), strings.TrimSpace(reply[index+len(marker):])
+	if body == "" || !strings.HasPrefix(data, "{") {
 		return reply, nil
 	}
 	if len(data) > 420 {
@@ -338,10 +338,10 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		result := map[string]any{"reply": reply}
-		if in.SSHContext != nil {
+		if in.Mode == "deployment" {
 			var hint *sshChatHint
 			reply, hint = splitSSHChatHint(reply)
-			if hint != nil {
+			if hint != nil && in.SSHContext != nil {
 				result["ssh"] = hint
 			}
 			result["reply"] = reply

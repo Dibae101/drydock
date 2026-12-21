@@ -276,8 +276,8 @@ async function talk(mode,message,where,{view=''}={}){
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
-  const sshContext=mode==='deployment'&&(draft||chosenCloud)?{
-   host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud
+  const sshContext=mode==='deployment'&&!view&&(draft||chosenCloud||workflow?.phase==='target')?{
+   host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud||''
   }:null;
   const result=await localPost('/api/conversation',{
    mode,...(mode==='deployment'?currentRepoReview():{}),
@@ -627,7 +627,10 @@ targetForm.addEventListener('submit',async e=>{
  }
  const view=chatWorkspaceIntent(msg);
  if(view){await talk('deployment',msg,thread,{view});return;}
- const sshDetails=sshChatDetails(msg,!!(pendingCloud||sshChatDraft),!!(sshChatDraft?.host&&!sshChatDraft.user&&sshChatDraft.scope===sshDraftScope()));
+ const currentDraft=sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
+ const targetIntake=window.drydockWorkflow?.chatContext()?.phase==='target'&&!project.probe?.reachable;
+ const waitingForLogin=!currentDraft?.user&&(!!currentDraft||targetIntake);
+ const sshDetails=sshChatDetails(msg,!!(pendingCloud||currentDraft),waitingForLogin);
  const confirmation=sshChatDraft?.scope===sshDraftScope()?sshChatProvider(msg):'';
  const confirming=confirmation&&sshChatDraft.target==='server'&&!sshDetails?'server':confirmation;
  if(confirming&&sshConversation(msg,sshDetails||{},{provider:confirming}))return;

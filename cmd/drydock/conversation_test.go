@@ -300,3 +300,24 @@ func TestConversationUsesActiveProjectOnlyInDeploymentChat(t *testing.T) {
 		t.Fatalf("model called %d times", calls)
 	}
 }
+
+func TestConversationHidesInlineSSHMetadataUnlessSolicited(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		return "What is the server IP address? SSH draft: {\"user\":\"ubuntu\"}", nil
+	}, nil)
+	for _, tc := range []struct {
+		context  string
+		wantHint bool
+	}{
+		{"", false},
+		{",\"sshContext\":{\"host\":false,\"user\":false,\"target\":\"\"}", true},
+	} {
+		body := "{\"mode\":\"deployment\",\"phase\":\"target\",\"messages\":[{\"role\":\"user\",\"content\":\"ubuntu\"}]" + tc.context + "}"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != 200 || strings.Contains(w.Body.String(), "SSH draft:") || strings.Contains(w.Body.String(), "\"ssh\":") != tc.wantHint {
+			t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
+		}
+	}
+}
