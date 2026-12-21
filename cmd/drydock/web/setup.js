@@ -42,7 +42,6 @@
    sideChatMenu.open=false;
    if(!sidePanel.hidden)showSide(false);
    empty();refresh();input.focus();
-   if (thread.scrollTop===0) thread.scrollTop=thread.scrollHeight;
   }else if(compact){
    resumeProvider.textContent=provider.selectedOptions[0]?.textContent||'';
    if(focus)resume.focus();
@@ -118,7 +117,7 @@
     }catch(_){}
    }
    lane.history=[...messages,{role:'assistant',content:reply.slice(0,1200)}].slice(-6);
-   if(current===id)thread.scrollTop=thread.scrollHeight;
+   if(current===id&&!panel.hidden)thread.scrollTop+=card.getBoundingClientRect().top-thread.getBoundingClientRect().top-6;
   }catch(error){
    pending.remove();
    showMessage(where(id),'assistant',error.message.includes('credentials')?'Remove credentials before asking.':'The cloud setup guide couldn’t load. Try again.');

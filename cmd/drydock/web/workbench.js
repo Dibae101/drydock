@@ -37,10 +37,17 @@
  });
  sidebarToggle.addEventListener('click',()=>show(selected===null?remembered:null));
  document.getElementById('status-target').addEventListener('click',()=>show('status'));
- const server=document.getElementById('selected-server');
+ const statusTarget=document.getElementById('status-target');
  const statusText=document.getElementById('status-target-text');
- new MutationObserver(()=>{statusText.textContent=server.textContent;}).observe(server,{childList:true,subtree:true,characterData:true});
- statusText.textContent=server.textContent;
+ const connectionText=document.getElementById('status-connection-text');
+ function setConnection(){
+  statusText.textContent=targetNames[project.target]||'No target selected';
+  const connection=project.pending?'checking':project.probe?.reachable?'verified':project.target?'unverified':'no-target';
+  statusTarget.dataset.connection=connection;
+  connectionText.textContent={checking:'Checking…',verified:'Connected',unverified:'Verify connection','no-target':'Choose a target'}[connection];
+ }
+ document.addEventListener('drydock:target',setConnection);
+ setConnection();
  const picker=document.getElementById('view-picker');
  const query=document.getElementById('view-query');
  const results=document.getElementById('view-results');
@@ -58,10 +65,18 @@
    item.append(button);results.append(item);
   }
  }
- document.getElementById('quick-open').addEventListener('click',()=>{query.value='';populate();picker.showModal();query.focus();});
+ function openPicker(){
+  if(picker.open||document.querySelector('dialog[open]'))return;
+  query.value='';populate();picker.showModal();query.focus();
+ }
+ document.getElementById('quick-open').addEventListener('click',openPicker);
+ document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.isComposing||!(event.metaKey||event.ctrlKey)||event.key.toLowerCase()!=='k'||document.querySelector('dialog[open]'))return;
+  event.preventDefault();openPicker();
+ });
  query.addEventListener('input',populate);
  query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
- show('files');
+ show(window.matchMedia('(max-width: 760px)').matches?null:'files');
 }
 
 const drydockTerminalPanel=document.getElementById('terminal-panel');

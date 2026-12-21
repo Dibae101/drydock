@@ -10,6 +10,7 @@ let currentDraftTarget='', currentDraftRepo='';
 const editorSave=document.getElementById('workspace-save');
 const editorDelete=document.getElementById('workspace-delete');
 const editorGuide=document.getElementById('workspace-file-guide');
+const editorLock=document.getElementById('workspace-file-lock');
 const editorCreate=document.getElementById('workspace-create');
 const editorNotice=document.getElementById('workspace-editor-status');
 const editorCaret=document.getElementById('workspace-caret');
@@ -78,6 +79,7 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  }
  editorCreate.hidden=!canWriteServerDrafts();
  editorGuide.hidden=canWriteServerDrafts();
+ editorLock.hidden=canWriteServerDrafts();
  if (!canWriteServerDrafts()) {
   if (editorDialog.open) editorDialog.close();
   for (const [key,entry] of openTabs) {
