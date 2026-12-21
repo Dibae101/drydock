@@ -92,6 +92,11 @@ function groundedSSHHint(hint,text){
  return Object.keys(result).length||target?{details:result,target}:null;
 }
 
+function savedSSHMatchesDraft(saved,draft){
+ return !!(saved?.Saved&&typeof saved.Host==='string'&&typeof draft?.host==='string'&&
+  saved.Host.toLowerCase()===draft.host.toLowerCase()&&saved.User===draft.user&&saved.Port===(draft.port||22));
+}
+
 function mergeSSHDraft(previous,fields,scope,target){
  const same=previous?.scope===scope&&(!previous.target||!target||previous.target===target);
  const replacing=fields?.host&&previous?.host&&fields.host!==previous.host;

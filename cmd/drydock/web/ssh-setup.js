@@ -87,7 +87,10 @@ function showSSHKeyLoadingGuide(parent){
   }
  }
  async function runConnection(target,saved,status=null,save=null,trigger=null,inline=false){
-  if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save))return;
+  if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save)){
+   if(status)status.textContent=testing||checkingTarget||project.pending?'A connection check is already running. Try again when it finishes.':'No saved profile is available for this connection.';
+   return;
+  }
   const tell=message=>{
    profileStatus.set(target,message);
    if(status){
@@ -193,15 +196,16 @@ function showSSHKeyLoadingGuide(parent){
   }
   renderSteps(result,{destination,login,number,target,agent:auth.value==='agent'});
  });
- function renderSteps(result,{destination,login,number,target,agent,inline=false,current=()=>true}){
+ function renderSteps(result,{destination,login,number,target,agent,inline=false,client='',current=()=>true}){
   const osOptions=[['darwin','macOS'],['linux','Linux'],['windows','Windows']];
-  let clientOS=/windows/i.test(navigator.userAgent)?'windows':/macintosh/i.test(navigator.userAgent)?'darwin':'linux';
+  let clientOS=client||(/windows/i.test(navigator.userAgent)?'windows':/macintosh/i.test(navigator.userAgent)?'darwin':'linux');
   let workspaceOS='';
   const platforms=add('div','',result,'suggested-targets ssh-client-platforms');
   platforms.setAttribute('role','group');platforms.setAttribute('aria-label','Computer running the SSH client');
-  add('strong','Where will you run SSH?',platforms);
+  if(!client)add('strong','Where will you run SSH?',platforms);
+  platforms.hidden=!!client;
   const panels=add('div','',result);
-  const buttons=osOptions.map(([id,name])=>{
+  const buttons=(client?[]:osOptions).map(([id,name])=>{
    const button=add('button',name,platforms,'rail-action');
    button.type='button';
    button.addEventListener('click',()=>{if(!testing){clientOS=id;renderClientGuide();}});
@@ -257,11 +261,11 @@ function showSSHKeyLoadingGuide(parent){
     }
     const saved=savedProfiles.get(target);
     const hasSaved=!!saved?.Saved;
-    if(hasSaved){
+    if(hasSaved&&!inline){
      add('p','Saved profile: '+saved.User+' at '+saved.Host+' (port '+saved.Port+'). Check it directly if it is the server you want.',last,'muted');
     }
     const status=add('p','',last,'muted');status.setAttribute('role','status');
-    if(hasSaved){
+    if(hasSaved&&!inline){
      const check=action(last,'Check saved connection',()=>{if(current())runConnection(target,saved,status,null,check,inline);else status.textContent='This setup is no longer active. Ask in Chat for a fresh connection guide.';});
     }
     const options=hasSaved?add('details','',last,'ssh-replace-details'):last;
@@ -305,27 +309,46 @@ function showSSHKeyLoadingGuide(parent){
    add('h3','Connect to your server',title);
    add('code',draft.user+'@'+draft.host+' · port '+(draft.port||22),title,'ssh-inline-destination');
    add('span','Not verified',header,'ssh-inline-state');
-   add('p','Choose how you sign in. Then check the host fingerprint from Terminal on this computer. Your private key stays here.',surface,'ssh-inline-intro');
-   const choices=add('div','',surface,'ssh-inline-auth');
-   choices.setAttribute('role','group');
-   choices.setAttribute('aria-label','SSH sign-in method');
+   const savedArea=add('div','',surface,'ssh-inline-saved');
+   const status=add('p','',surface,'ssh-inline-check-status');status.setAttribute('role','status');
+   function renderSavedShortcut(){
+    if(!surface.isConnected)return;
+    savedArea.replaceChildren();
+    const saved=savedProfiles.get(target);
+    if(savedSSHMatchesDraft(saved,draft)){
+     const check=action(savedArea,'Check saved connection',()=>{
+      if(!current()||!savedSSHMatchesDraft(savedProfiles.get(target),draft)||savedProfiles.get(target)?.Scope!==saved.Scope){
+       status.textContent='This connection draft or saved profile changed. Open the current SSH setup and try again.';return;
+      }
+      void runConnection(target,saved,status,null,check,true);
+     });
+    }else if(saved?.Saved){
+     add('p','The saved profile is for a different address or login. It will not be checked or replaced automatically.',savedArea);
+    }
+   }
    const details=add('details','',surface,'ssh-inline-steps');
-   add('summary','Show connection steps',details);
+   add('summary','Use SSH',details);
+   const controls=add('div','',details,'ssh-inline-selectors');
+   const platformLabel=add('label','Terminal platform',controls);
+   const client=add('select','',platformLabel);
+   add('option','Choose a platform',client).value='';
+   for(const [id,name] of [['darwin','macOS'],['linux','Linux'],['windows','Windows']])add('option',name,client).value=id;
+   const authLabel=add('label','Sign-in method',controls);authLabel.hidden=true;
+   const method=add('select','',authLabel);
+   for(const [id,name] of [['agent','SSH agent'],['key','Local key file']])add('option',name,method).value=id;
    const steps=add('div','',details,'ssh-inline-content');
-   const buttons=[];
-   function show(mode){
+   function show(){
     if(testing)return;
-    auth.value=mode;inputsChanged();
-    for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===mode));
+    const selected=client.value;
+    authLabel.hidden=!selected;
     steps.replaceChildren();
-    renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:mode==='agent',inline:true,current});
+    if(!selected)return;
+    auth.value=method.value;inputsChanged();
+    renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:method.value==='agent',client:selected,inline:true,current});
    }
-   for(const [id,label] of [['agent','Use SSH agent'],['key','Use a local key file']]){
-    buttons.push([id,action(choices,label,()=>{show(id);details.open=true;})]);
-   }
-   show('agent');
-   // Refresh saved-profile evidence before exposing replacement controls.
-   refreshSavedProfile(target).then(()=>{if(surface.isConnected&&savedProfiles.has(target))show(auth.value==='key'?'key':'agent');});
+   client.addEventListener('change',show);method.addEventListener('change',show);
+   renderSavedShortcut();
+   refreshSavedProfile(target).then(()=>{renderSavedShortcut();if(client.value)show();});
   },
   clear(){chatGuide?.remove();chatGuide=null;}
  };

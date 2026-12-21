@@ -131,3 +131,23 @@ test('the reported SSH shorthand retains both fields only in a connection conver
  assert.equal(drydockIntent('sshReplyRepeatsSetup')('What’s your SSH username?'),true);
  assert.equal(drydockIntent('sshReplyRepeatsSetup')('Check the server fingerprint using the inline guide.'),false);
 });
+
+test('only offers a saved SSH check for the exact pending address, login, and port',()=>{
+ const matches=drydockIntent('savedSSHMatchesDraft');
+ const saved={Saved:true,Host:'Foo.example',User:'ubuntu',Port:22};
+ assert.equal(matches(saved,{host:'foo.example',user:'ubuntu'}),true);
+ assert.equal(matches(saved,{host:'bar.example',user:'ubuntu'}),false);
+ assert.equal(matches(saved,{host:'foo.example',user:'deploy'}),false);
+ assert.equal(matches(saved,{host:'foo.example',user:'ubuntu',port:2222}),false);
+ assert.equal(matches({...saved,Saved:false},{host:'foo.example',user:'ubuntu'}),false);
+});
+
+test('a newer bare address supersedes the saved draft instead of copying the previous login',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const merge=drydockIntent('mergeSSHDraft');
+ const old={host:'192.0.2.1',user:'ubuntu',port:2222,scope:'project',target:'server'};
+ const next=merge(old,parse('198.51.100.2',true),'project','server');
+ assert.equal(next.host,'198.51.100.2');
+ assert.equal(next.user,undefined);
+ assert.equal(next.port,undefined);
+});

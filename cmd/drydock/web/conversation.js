@@ -124,9 +124,10 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
   body.textContent=(reply?'':'Model reply unavailable. ')+fallback;
  }
  if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
- else if(draftProfiles?.[d.target]){
+ else if(d.host){add('small','SSH draft · '+d.host+' · username needed',card,'muted');}
+ else if(draftProfiles?.[d.target]&&!d.user&&!d.port){
   const saved=add('button','Check saved '+serverNames[d.target]+' connection',card,'rail-action');saved.type='button';
-  saved.addEventListener('click',()=>{if(current()&&!checkingTarget&&!lane.deployment.busy)chooseTarget(d.target);});
+  saved.addEventListener('click',()=>{if(current()&&!d.host&&!d.user&&!d.port&&!checkingTarget&&!lane.deployment.busy)chooseTarget(d.target);});
  }
  card.scrollIntoView({block:'nearest'});
 }
@@ -366,9 +367,11 @@ function cloudConnectionActions(card,id){
   else sshChatDraft={scope:sshDraftScope(),target:id};
   presentSSHChat();
  });
- if(draftProfiles?.[id]){
+ const configuring=()=>!!(sshChatDraft?.scope===sshDraftScope()&&
+  (sshChatDraft.host||sshChatDraft.user||sshChatDraft.port));
+ if(draftProfiles?.[id]&&!configuring()){
   const saved=add('button','Check saved '+serverNames[id]+' connection',actions,'rail-action');saved.type='button';
-  saved.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)chooseTarget(id);});
+  saved.addEventListener('click',()=>{if(!configuring()&&!checkingTarget&&!lane.deployment.busy)chooseTarget(id);});
  }
  const other=add('button','Choose another target',actions,'rail-action');other.type='button';
  other.addEventListener('click',()=>{
