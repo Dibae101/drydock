@@ -5,12 +5,18 @@
  --nav:#17263b;--nav-ink:#f5f7fc;--nav-hover:#223751;--spark:#ffbf62;--focus:#165bc8;
  --chat-user:#eaf2ff;--dock:#f3f6fa;--support:#eef4fc;--ui-shadow:0 15px 46px #192b4b16;
 }
+/* Use the same neutral surface hierarchy across Chat and the workbench. */
 :root[data-theme=dark]{
- --canvas:#111b2b;--rail:#151f30;--surface:#19273b;--panel:#162237;--ink:#edf3ff;--secondary:#b5c2d8;--border:#32435c;
- --hover:#223550;--accent:#85b6ff;--accent-ink:#0b1b32;--accent-soft:#253e60;--code:#101a2b;
- --nav:#0b1422;--nav-ink:#edf3ff;--nav-hover:#1a2a41;--spark:#ffbf62;--focus:#a6ccff;
- --chat-user:#233c5c;--dock:#121d2f;--support:#1c304c;--ui-shadow:0 15px 46px #0005;
+ --canvas:#101010;--rail:#151515;--surface:#1e1e1e;--panel:#191919;--ink:#f2f2f3;--secondary:#b8b8bf;--border:#38383c;
+ --hover:#2a2a2d;--accent:#93bdff;--accent-ink:#101720;--accent-soft:#202b3c;--code:#111111;
+ --nav:#101010;--nav-ink:var(--ink);--nav-hover:#232326;--spark:#ffbf62;--focus:#a6ccff;
+ --chat-user:#242428;--dock:#151515;--support:#202024;--activity:var(--rail);--selection:#292f3a;--ui-shadow:0 15px 46px #0008;
 }
+:root[data-theme=dark] :is(#quick-open,#quick-open kbd,#sidebar-toggle){
+ border-color:var(--border);color:var(--secondary)
+}
+:root[data-theme=dark] #quick-open svg{color:var(--secondary)}
+:root[data-theme=dark] #workspace-sidebar .rail-hero{background:var(--panel)}
 #project-workspace{--workbench-bar-height:48px;--status-height:30px}
 .workbench-bar{padding-inline:14px;grid-template-columns:minmax(94px,1fr) minmax(155px,380px) minmax(30px,1fr);gap:12px}
 .workbench-brand{gap:9px;font-size:15px;letter-spacing:-.02em}
@@ -394,7 +400,15 @@
 #panel-files #archive-tree>details>summary{padding-inline-start:8px;border-radius:6px}
 
 #panel-files .files-view-picker{margin-top:1px}
-#panel-project .project-panel-header{gap:8px;align-items:center;margin:0 0 10px}
+#panel-project .project-panel-header{gap:8px;align-items:center;margin:0 0 12px}
+#panel-project .project-tracker{padding:12px}
+#panel-project .project-tracker>.chat-kicker{font-size:10px;letter-spacing:.1em;margin:0 0 4px}
+#panel-project .project-tracker .project-file-shortcuts{gap:6px;margin:0 0 12px}
+#panel-project .project-memory{margin:0;padding:8px;background:var(--surface)}
+#panel-project .project-milestones{margin:8px 0 0;background:var(--surface)}
+#panel-files .files-card-head p{overflow-wrap:anywhere}
+#panel-files #workspace-file-lock{border:1px solid var(--border);padding:9px}
+#panel-files #workspace-file-lock .gate-actions{margin:6px 0 0}
 #panel-project .project-panel-header h2{font-size:19px;letter-spacing:-.02em}
 #panel-project .project-empty>strong{font-size:15px;line-height:1.35}
 #panel-project .project-empty .project-file-shortcuts{margin-bottom:0}

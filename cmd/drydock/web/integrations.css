@@ -42,3 +42,16 @@
 
 #integration-library{scroll-margin-top:42px}
 #panel-tools [hidden]{display:none}
+
+/* Keep category colors on their icons, not on the whole dark panel. */
+:root[data-theme=dark] .integration-hero{
+ background:var(--panel);color:var(--ink);border-color:var(--border)
+}
+:root[data-theme=dark] .integration-hero :is(p,.integration-eyebrow){color:var(--secondary)}
+:root[data-theme=dark] .integration-hero-actions button{
+ background:var(--surface);color:var(--ink);border-color:var(--border)
+}
+:root[data-theme=dark] .integration-hero-actions button:first-child{
+ background:var(--accent-soft);color:var(--accent)
+}
+:root[data-theme=dark] .integration-hero-actions button:hover{background:var(--hover)}
