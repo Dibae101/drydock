@@ -93,6 +93,7 @@ async function scanRepo(url){
  try{
   const r=await localPost('/api/repo-preview',{url});
   hasRepo=true;
+  document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
@@ -115,6 +116,9 @@ targetForm.addEventListener('submit',async e=>{
   return;
  }
  if(/^\s*review docker(?: change)?\s*$/i.test(msg)){showDockerReview();return;}
+ if(/^\s*(?:review|install)\s+(?:jenkins|java)\s*$/i.test(msg)){
+  document.dispatchEvent(new CustomEvent('drydock:tool',{detail:msg.trim().split(/\s+/).at(-1).toLowerCase()}));return;
+ }
  const repos=[...msg.matchAll(/https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?(?=$|[\s),;])/gi)];
  if(repos.length>1){showMessage(thread,'assistant','Which repository should we preview first? Send one GitHub URL.');return;}
  if(repos.length===1){

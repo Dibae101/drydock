@@ -220,9 +220,10 @@ function showDockerReview(){
   open.addEventListener('click',()=>{openWorkspaceTab(path,file.name);fileCode.focus();});
  }
  add('small','No install, approval, or server change was triggered.',card,'muted');
+ if(file)document.dispatchEvent(new CustomEvent('drydock:draft'));
  card.scrollIntoView({block:'nearest'});
 }
-document.getElementById('review-docker').addEventListener('click',showDockerReview);
+
 async function loadWorkspace(){
  try{
   const response=await fetch('/api/workspace',{headers:{'X-Drydock-Workspace':'tree'},cache:'no-store'});
@@ -276,6 +277,7 @@ function showWaterfall(target, report, pending = false) {
  selectedServer.textContent=title;
  connectionState.textContent=pending?'Checking…':report?.reachable?'Connected · read-only':'Not verified';
  connectionState.className=report?.reachable?'passed':'pending';
+ document.dispatchEvent(new CustomEvent('drydock:target',{detail:{target,report,pending}}));
  waterfallSummary.textContent='Server status · '+title;
  waterfallStages.replaceChildren();
  const stage=(name,state,detail,cls)=>{
