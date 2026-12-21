@@ -32,7 +32,12 @@ function projectSourceContext(){
 
 let pendingCloud='', pendingTargetActions=null;
 let reviewedPublicSource=null;
-function currentRepoReview(){return project.repoFresh&&reviewedPublicSource?.repo===project.repo?{repoReview:reviewedPublicSource.summary}:{};}
+function currentRepoReview(){return project.repoFresh&&reviewedPublicSource?.repo===project.repo&&reviewedPublicSource.summary?{repoReview:reviewedPublicSource.summary}:{};}
+function planningSourceRevision(){
+ if(!project.repoFresh)return '';
+ const revision=project.facts?.Revision||(reviewedPublicSource?.repo===project.repo?reviewedPublicSource.revision:'')||'';
+ return /^[0-9a-f]{12,64}$/i.test(revision)?revision:'';
+}
 let sshChatDraft=null, pendingSSHGuidance=null, sshPromptCard=null;
 // Connection fields belong only to this live chat. Discard legacy drafts
 // without reading them; saved profiles are a separate explicit action.
@@ -280,8 +285,11 @@ async function deploymentGuidance(card,kind,request){
  const scope=snapshot();
  async function run(){
   retry.hidden=true;
+  if(scope!==snapshot()){
+   node.textContent='That planning question is out of date. Continue from the current plan.';
+   return;
+  }
   card.querySelector('.deployment-next-question')?.remove();
-  if(scope!==snapshot())return;
   pendingDeploymentGuidance?.abort();
   const controller=new AbortController();
   pendingDeploymentGuidance=controller;
@@ -295,7 +303,11 @@ async function deploymentGuidance(card,kind,request){
     ...workflowConversationFields(workflow),
     messages:projectConversation.messages(request)
    },controller.signal);
-   if(!card.isConnected||scope!==snapshot())return;
+   if(!card.isConnected)return;
+   if(controller.signal.aborted||scope!==snapshot()){
+    node.textContent=controller.signal.aborted?'':'That planning question is out of date. Continue from the current plan.';
+    return;
+   }
    const reply=splitDeploymentReply(result.reply);
    if(['sequence','choose'].includes(kind)&&(!reply.question||reply.body.split(/\s+/).length>45||/[?]/.test(reply.body)||/^\s*[-*#]\s/m.test(reply.body)))throw Error('Invalid guided turn');
    renderDecisionReply(node,result.reply);
@@ -619,7 +631,9 @@ async function reviewGitHubSource(url,repoCard,r){
     groups[2]=['Recorded choice',['Django allowed host: '+(saved['django-host']==='server-ip'?'verified server IP':saved['django-host'].slice(7))]];
    status.remove();retry.remove();
    const snippet=groups.flatMap(([label,items])=>[label,...items]).join(' · ').slice(0,650);
-   if(!maybeCredential.test(snippet))reviewedPublicSource={repo:r.Repo,summary:snippet};
+   reviewedPublicSource={repo:r.Repo,summary:maybeCredential.test(snippet)?'':snippet,revision:report.Revision};
+   window.drydockWorkflow?.render();
+   document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    const reportCard=showMessage(thread,'assistant','');labelModelReply(reportCard);
    reportCard.querySelector('.message-text').remove();
    add('h2','Source review by Drydock',reportCard,'repo-prompt-heading');

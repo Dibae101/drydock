@@ -10,21 +10,21 @@ const deploymentRecipeTasks=vm.runInNewContext(intent+'\ndeploymentRecipeTasks;'
 const pipeline=fs.readFileSync(require.resolve('../cmd/drydock/web/pipeline.js'),'utf8');
 function plan(store=new Map(),key='verified-profile/komickart'){
  const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:['Django entry point (manage.py)']}};
- const writes=[];
+ const writes=new Map();
  const context=vm.createContext({
-  serverDraftKey:key,project,projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
+  serverDraftKey:key,project,planningSourceRevision:()=>project.facts.Revision||'',projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
   planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){},Event,document:{dispatchEvent(){}},
   lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
-  visibleServerDrafts:()=>new Map(writes),pendingDeploymentGuidance:null,
+  visibleServerDrafts:()=>writes,pendingDeploymentGuidance:null,
   currentRepoReview:()=>({}),projectSourceContext:()=>({}),chatContext:()=>({memory:{decisions:{}}}),
  });
  const src=pipeline.slice(pipeline.indexOf(' const textByStep='),pipeline.indexOf(' function composeDeployment('));
  const section=(start,end)=>pipeline.slice(pipeline.indexOf(start),pipeline.indexOf(end));
  vm.runInContext(src+section(' function draftArtifacts(', ' const draftsReady=')+
   section(' function modelMemoryBrief(', ' function chatContext('),context);
- const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief})',context);
- return {...flow,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
+ const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature})',context);
+ return {...flow,project,writes,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
 }
 test('the KomicKart replay records each answer and resumes the next decision after reload',()=>{
  const store=new Map(), p=plan(store), key=p.planKey();
@@ -102,4 +102,33 @@ test('the durable brief links a model question to the accepted answer and tracks
  const other=plan(store,'different-verified-profile/komickart');
  assert.doesNotMatch(other.modelMemoryBrief(other.planKey()),/Keep the existing SQLite database/);
  assert.equal(p.rememberPlanningQuestion(JSON.stringify([key,'jenkins-host']),'password: bad-sample?'),false);
+});
+
+test('saving a file changes the memory but does not invalidate the next draft action',()=>{
+ const p=plan(), key=p.planKey();
+ p.project.facts.Revision='1'.repeat(40);
+ p.savePlan(key,{infrastructure:'existing',build:'github-actions',delivery:'docker'});
+ p.writeSequence(key,['app','delivery-docker','build-github-actions','review']);
+ const before=p.draftPlanSignature();
+ const brief=()=>p.modelMemoryBrief(key,p.planChoices(key),p.focus());
+ assert.match(brief(),/Draft not saved: Docker image/);
+ p.writes.set('deploy/Dockerfile','test draft');
+ assert.match(brief(),/Saved local draft: Docker image/);
+ assert.equal(before,p.draftPlanSignature());
+ p.savePlan(key,{infrastructure:'existing',build:'jenkins',delivery:'docker'});
+ assert.notEqual(before,p.draftPlanSignature());
+});
+test('a changed source revision invalidates old reviews without forgetting confirmed answers',()=>{
+ const store=new Map(), p=plan(store), key=p.planKey();
+ p.project.facts.Revision='1'.repeat(40);
+ p.savePlan(key,{infrastructure:'existing',build:'jenkins',delivery:'docker'});
+ p.writeSequence(key,['app'],{}, {database:'sqlite','jenkins-host':'same-server'});
+ assert.equal(p.sequence().reviewed.length,1);
+ p.project.facts.Revision='';
+ assert.equal(p.sequence().reviewed.length,0,'a pinned review needs a verified revision to resume');
+ p.project.facts.Revision='2'.repeat(40);
+ assert.equal(p.sequence().reviewed.length,0);
+ assert.equal(p.planFacts(key).database,'sqlite');
+ assert.equal(p.planFacts(key)['jenkins-host'],'same-server');
+ assert.equal(p.focus(),'jenkins-checkout');
 });

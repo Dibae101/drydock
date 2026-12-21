@@ -39,7 +39,9 @@
   if(!key)return null;
   try{
    const entry=JSON.parse(localStorage.getItem(key+':sequence')||'null');
-   return entry&&Array.isArray(entry.reviewed)?entry:null;
+   if(!entry||!Array.isArray(entry.reviewed))return null;
+   const revision=planningSourceRevision();
+   return (revision||entry.reviewRevision)&&entry.reviewRevision!==revision?{...entry,reviewed:[]}:entry;
   }catch(_){return null;}
  }
  const factLabels={database:'Database','jenkins-host':'Jenkins location','jenkins-checkout':'Jenkins checkout','django-host':'Django allowed host','django-debug':'Django debug','django-secret':'Django secret source'};
@@ -70,7 +72,7 @@
   return typeof text==='string'&&!maybeCredential.test(text)?text.trim().replace(/\s+/g,' ').slice(0,limit):'';
  }
  function interviewScope(key,focus,choices=planChoices(key)){
-  return JSON.stringify([key,focus,project.facts?.Revision||'',choices,planFacts(key,choices)]);
+  return JSON.stringify([key,focus,planningSourceRevision(),choices,planFacts(key,choices)]);
  }
  function savedPlanningQuestion(key,focus,choices=planChoices(key)){
   const pending=sequence(key)?.pendingInterview;
@@ -88,7 +90,7 @@
  }
  function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{},facts=planFacts(key),answers=sequence(key)?.answers||{},questions=sequence(key)?.questions||{},guidance=sequence(key)?.guidance||{}){
   const pendingInterview=sequence(key)?.pendingInterview;
-  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes,facts,answers,questions,guidance,pendingInterview}));
+  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,reviewRevision:planningSourceRevision(),notes,facts,answers,questions,guidance,pendingInterview}));
   document.dispatchEvent(new Event('drydock:plan-memory-changed'));
  }
  function setupFocus(key,choices){
@@ -235,6 +237,13 @@
    ...(choices.build==='jenkins'?[['jenkins','Jenkins build and test','deploy/Jenkinsfile']]:choices.build==='github-actions'?[['github-actions','GitHub Actions build and test','deploy/github-actions.yaml']]:[])
   ];
  }
+ function draftPlanSignature(key=planKey()){
+  const choices=planChoices(key);
+  // A file save changes the map and its model brief, but is not a plan edit.
+  return JSON.stringify([key,project.target,planningSourceRevision(),project.repoFresh,
+   !!project.probe?.reachable&&!project.pending,choices,planFacts(key,choices),
+   planNote(key),recordedSequenceNotes(key),sequence(key)?.reviewed||[]]);
+ }
  const draftsReady=()=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
   !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&!sequenceTask()&&canWriteServerDrafts();
  function prepareNextDraft(message='',taskFile=null){
@@ -260,7 +269,7 @@
   const [draftKind,label,path]=next;
   const card=showMessage(thread,'assistant','Preparing '+label+' for review…');
   const status=card.querySelector('.message-text');
-  const signature=()=>JSON.stringify([planKey(),chatContext(),project.facts?.Revision||'']);
+  const signature=()=>draftPlanSignature();
   const scope=signature();
   const stillCurrent=()=>card.isConnected&&draftsReady()&&signature()===scope&&!visibleServerDrafts().has(path)&&(!taskFile||taskFile.current());
   void (async()=>{
@@ -287,7 +296,7 @@
      }catch(_){status.textContent='The draft could not be saved. Nothing was applied.';}
     });
    }catch(error){
-    const reason=/timeout/i.test(error.message)?'The model timed out while preparing the draft.':
+    const reason=/timeout|timed out|did not finish/i.test(error.message)?'The model timed out while preparing the draft.':
      /busy/i.test(error.message)?'The model is busy.':
      'The model didn’t return a usable draft.';
     status.textContent=reason+' No files or server settings changed.';
@@ -360,10 +369,12 @@
    }
   }
   if(task&&!focus&&files.length){
-   const signature=JSON.stringify([choices,planFacts(key,choices),tasks.map(item=>item.id)]);
+   const signature=draftPlanSignature(key);
    action(overview,'Confirm plan and preview first draft',()=>{
     if(planKey()!==key||decisionFocus(key,planChoices(key))||targetNeedsReview()||
-      signature!==JSON.stringify([planChoices(key),planFacts(key),deploymentRecipeTasks(planChoices(key),project.facts?.Signals||[]).map(item=>item.id)]))return;
+      signature!==draftPlanSignature(key)||!project.repoFresh||!project.probe?.reachable||project.pending){
+     add('p','The plan changed. Reopen it to review the current choices.',overview,'muted');return;
+    }
     try{writeSequence(key,tasks.map(item=>item.id));}catch(_){return;}
     render();card.remove();prepareNextDraft();
    }).classList.add('confirm-draft-review');
@@ -589,7 +600,7 @@
   const labels={...Object.fromEntries(textByStep.map(step=>[step.id,step.title])),...factLabels,iac:'Infrastructure tool'};
   lines.push('Project: '+memoryText(projectSourceLabel(),160));
   lines.push('Target: '+(targetNames[project.target]||'not selected')+' ('+(project.probe?.reachable&&!project.pending?'read-only connection verified':'not verified this session')+').');
-  const revision=memoryText(project.facts?.Revision,64);
+  const revision=memoryText(planningSourceRevision(),64);
   if(revision)lines.push('Source revision: '+revision);
   const ready=project.repoFresh&&project.probe?.reachable&&!project.pending;
   if(!project.repoFresh)lines.push('Refresh the saved source preview before giving source-specific advice.');
@@ -669,7 +680,7 @@
   return {key,modelMemory:modelMemoryBrief(key,choices,focus),project:project.repo?projectSourceLabel():'No project selected',repoFresh:project.repoFresh,
    target:project.target?targetNames[project.target]:'No target selected',isVerified,phase:current(),tools,memory,
    milestones,files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
-   note:planNote(key),revision:project.facts?.Revision||''};
+   note:planNote(key),revision:planningSourceRevision()};
  }
  window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
