@@ -482,3 +482,36 @@ func TestDevOpsPlaybookReceivesQuotedDurableProjectBrief(t *testing.T) {
 		t.Fatalf("unexpected completions: %d", calls)
 	}
 }
+
+func TestUngroundedPlanReplyDoesNotAdvancePlanning(t *testing.T) {
+	pending := chatRequest{Mode: "deployment", Phase: "prepare", Focus: "iac", Memory: &planChatMemory{Decisions: map[string]string{}}}
+	if !canSuggestPlanChoice(pending) || planChoiceField(pending.Focus) != "infrastructure" {
+		t.Fatal("the first unanswered tool decision must support a reviewable proposal")
+	}
+	pending.Memory.Decisions["infrastructure"] = "existing"
+	if canSuggestPlanChoice(pending) {
+		t.Fatal("a confirmed decision must not be replaced by a model proposal")
+	}
+	const line = "\nPlan choice: " + `{"field":"infrastructure","value":"existing","evidence":"reuse this"}`
+	if _, hint := splitPlanChoice("Confirm existing host."+line, "infrastructure", "Can I reuse this"); hint != nil {
+		t.Fatal("a question without punctuation must not become a choice")
+	}
+	if _, hint := splitPlanChoice("Nothing will be installed."+line, "infrastructure", "I'll reuse this as-is"); hint == nil {
+		t.Fatal("an explicitly grounded choice should be reviewable")
+	}
+}
+
+func TestClarificationKeepsAnswerButNeverReturnsAChoice(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		if !strings.Contains(m[0].Content, "This turn is a question, not a planning decision") {
+			t.Fatal("missing question-specific instructions")
+		}
+		return "Yes, the CLI can run without containers.\nPlan choice: " + `{"field":"delivery","value":"native","evidence":"avoid containers"}`, nil
+	}, nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, localConversationRequest("/api/conversation", `{"mode":"deployment","phase":"prepare","focus":"delivery","memory":{"decisions":{"build":"github-actions"}},"messages":[{"role":"user","content":"Can we avoid containers altogether?"}]}`))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "the CLI can run without containers") || strings.Contains(w.Body.String(), "planChoice") || strings.Contains(w.Body.String(), "Plan choice:") {
+		t.Fatalf("clarification should keep the explanation, without a choice: %s", w.Body.String())
+	}
+}

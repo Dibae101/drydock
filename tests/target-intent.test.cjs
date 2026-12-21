@@ -189,3 +189,22 @@ test('SSH guidance can continue with one missing field if the model is unavailab
  assert.equal(next({user:'ubuntu'})[1],'What is the server hostname or IP address?');
  assert.equal(next({host:'192.0.2.134',user:'ubuntu'})[1],'');
 });
+
+ test('rehearsal qualifiers do not hide an explicit local destination or an as-is plan decision',()=>{
+  const plan=drydockIntent('deploymentRecipeIntent');
+  assert.deepEqual({...route('This computer, just for a rehearsal. No public access.')},{action:'offer',target:'local'});
+  assert.equal(route('This computer for a rehearsal or the AWS server?'),null);
+  assert.equal(route('What about this computer for a rehearsal?'),null);
+  assert.equal(route('Do not use this computer for a rehearsal.'),null);
+  assert.equal(plan('Reuse it as-is for the rehearsal, without installing anything.').choices.infrastructure,'existing');
+  assert.equal(plan('Should we reuse it as-is?'),null);
+ });
+test('CI and test instructions that mention a machine do not reopen target checks',()=>{
+ for(const input of [
+  'Run the checks alongside my GitHub pull requests, off this Mac.',
+  'Run tests on this computer.',
+  'Run my Jenkins build on the existing Azure machine.',
+  'Use this computer for a CI build only.'
+ ])assert.equal(route(input),null,input);
+ equal('Run the app on this computer',undefined,'offer','local');
+});

@@ -145,14 +145,17 @@
  }
  function offerPlanningAnswer(card,hint,message){
   if(!hint||!card?.isConnected||!project.repoFresh||!project.probe?.reachable||project.pending||maybeCredential.test(message))return false;
-  const key=planKey(), field=decisionFocus(key,planChoices(key));
-  const value=hint.value, label=prettyFact(field,value);
+  const key=planKey(), choices=planChoices(key), focus=decisionFocus(key,choices);
+  const field=focus==='iac'?'infrastructure':focus;
+  const toolStep=textByStep.find(step=>step.id===field), value=hint.value;
+  const label=toolStep?.choices.find(([id])=>id===value)?.[1]||prettyFact(field,value);
   if(!field||field!==hint.field||!label||!sequence(key)||!message.includes(hint.evidence)||!hint.evidence||
    (field==='jenkins-checkout'&&value==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo))))return false;
   const context=JSON.stringify(chatContext());
-  const button=action(card,'Confirm '+factLabels[field]+': '+label,()=>{
-   if(context!==JSON.stringify(chatContext()))return;
-   if(acceptPlanningAnswer(message,{key,field,value}))button.disabled=true;
+  const button=action(card,'Confirm '+(factLabels[field]||toolStep?.title)+': '+label,()=>{
+   if(button.disabled||context!==JSON.stringify(chatContext()))return;
+   const saved=toolStep?composeDeployment(message,{choices:{[field]:value},edit:true,alreadyEchoed:true}):acceptPlanningAnswer(message,{key,field,value});
+   if(saved)button.disabled=true;
   });
   return true;
  }
@@ -172,6 +175,11 @@
   try{writeSequence(now.key,previous.reviewed,{...recordedSequenceNotes(now.key),[now.id]:note});}catch(_){return false;}
   if(echo)showMessage(thread,'user','Save to plan: '+note);
   showMessage(thread,'assistant','Saved to the current task. It will carry forward in this plan.');
+  // The note changes the review fingerprint. Repaint the review card so the
+  // user sees and approves the new note instead of clicking a stale control.
+  if(project.repoFresh&&project.probe?.reachable&&!project.pending&&!targetNeedsReview()){
+   render();writeGuide();
+  }
   return true;
  }
  function sequenceTask(){
@@ -223,7 +231,7 @@
    project.draft=false;
   }
   targetReview=null;
-  showMessage(thread,'user',input);
+  if(!intent.alreadyEchoed)showMessage(thread,'user',input);
   // Explicitly asking to plan with this connection acknowledges the read-only review.
   renderTools();render();
   document.dispatchEvent(new Event('drydock:workflow-changed'));
@@ -243,6 +251,12 @@
   return JSON.stringify([key,project.target,planningSourceRevision(),project.repoFresh,
    !!project.probe?.reachable&&!project.pending,choices,planFacts(key,choices),
    planNote(key),recordedSequenceNotes(key),sequence(key)?.reviewed||[]]);
+ }
+ let openDraftPreview=null;
+ function currentDraftPreview(path=''){
+  const draft=openDraftPreview;
+  return draft&&draft.card.isConnected&&draft.signature===draftPlanSignature()&&
+   (!path||path===draft.path)&&!visibleServerDrafts().has(draft.path)&&(!draft.taskFile||draft.taskFile.current())?draft:null;
  }
  const draftsReady=()=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
   !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&!sequenceTask()&&canWriteServerDrafts();
@@ -267,6 +281,8 @@
    action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));return true;
   }
   const [draftKind,label,path]=next;
+  const existing=currentDraftPreview(path);
+  if(existing){existing.card.scrollIntoView({block:'nearest'});return true;}
   const card=showMessage(thread,'assistant','Preparing '+label+' for review…');
   const status=card.querySelector('.message-text');
   const signature=()=>draftPlanSignature();
@@ -285,6 +301,8 @@
     if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(result.content))throw Error('Invalid draft');
     status.textContent='Draft for review only. Nothing saved or applied.';
     appendCodeBlock(card,result.content,path,false);
+   openDraftPreview={path,card,signature:scope,taskFile};
+   document.dispatchEvent(new Event('drydock:plan-memory-changed'));
     const save=action(card,'Save local draft',()=>{
      if(!stillCurrent()){status.textContent='The plan changed or this file already exists. Nothing was overwritten.';save.disabled=true;return;}
      try{
@@ -628,7 +646,7 @@
    }
   }
   const drafts=visibleServerDrafts();
-  for(const [,title,path] of draftArtifacts(choices))lines.push('- '+(drafts.has(path)?'Saved local draft':'Draft not saved')+': '+title+' ('+path+')');
+  for(const [,title,path] of draftArtifacts(choices))lines.push('- '+(drafts.has(path)?'Saved local draft':currentDraftPreview(path)?'Preview open in Chat; awaiting local save':'Draft not saved')+': '+title+' ('+path+')');
   lines.push('This record does not authorize or prove any installation, infrastructure mutation, or deployment.');
   const overview=lines.join('\n');
   const room=5000-overview.length-64;
@@ -648,7 +666,7 @@
   if(phase==='prepare'&&sequence(key)){
    const choices=planChoices(key), notes=Object.values(recordedSequenceNotes(key));
    const focus=decisionFocus(key,choices);
-   return {phase,showDraftAction:draftsReady()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500),brief:modelMemoryBrief(key,choices,focus)}};
+   return {phase,showDraftAction:draftsReady()&&!currentDraftPreview()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500),brief:modelMemoryBrief(key,choices,focus)}};
   }
   return {phase,scope:key?JSON.stringify([key,phase]):'',focus:key&&['infrastructure','build','delivery','monitoring'].includes(phase)?phase:'',label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
    ...(key?{memory:{decisions:planChoices(key),note:planNote(key),brief:modelMemoryBrief(key,planChoices(key),phase)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};

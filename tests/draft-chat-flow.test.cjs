@@ -23,7 +23,7 @@ function preview(replies=[]){
   draftArtifacts:()=>[['dockerfile','Dockerfile','deploy/Dockerfile'],['compose','Compose','deploy/compose.yml']],
   maybeCredential:/password\s*:/,validServerDraftPath:()=>true,
   document:{dispatchEvent(){}},
-  showMessage(_thread,role,text){const status={textContent:text};const card={role,status,buttons:new Map(),isConnected:true,querySelector:()=>status,remove(){this.isConnected=false;}};cards.push(card);return card;},
+  showMessage(_thread,role,text){const status={textContent:text};const card={role,status,buttons:new Map(),isConnected:true,querySelector:()=>status,scrollIntoView(){},remove(){this.isConnected=false;}};cards.push(card);return card;},
   action(card,label,run){const button={disabled:false,run};card.buttons.set(label,button);return button;},
   appendCodeBlock(card,content){card.preview=content;},
   async localPost(path,body){requests.push([path,body]);const i=replies.shift();if(i instanceof Error)throw i;if(typeof i==='function')return i(body);return i||{path:body.draftKind==='compose'?'deploy/compose.yml':'deploy/Dockerfile',content:'# review-only test fixture\n'};},
@@ -70,4 +70,12 @@ test('revision, target, decision, or a concurrently saved file blocks an already
   assert.equal(p.rendered(),0);
   assert.notEqual(p.files.get('deploy/Dockerfile'),'# review-only test fixture\n');
  }
+});
+
+test('asking for the same unsaved draft again returns to the existing preview',async()=>{
+ const p=preview();
+ p.run();await settle();p.run();await settle();
+ assert.equal(p.requests.length,1);
+ assert.equal(p.files.size,0);
+ assert.ok(p.button('Save local draft'));
 });

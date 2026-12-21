@@ -22,8 +22,16 @@ function deploymentTargetIntent(text, pending=''){
   return {action:'server'};
  if(/^(?:i|we) (?:already )?have (?:an? )?(?:existing )?(?:linux )?(?:server|vm)(?: to connect to)?$/.test(msg))
   return pending?{action:'offer',target:pending}:{action:'server'};
+ // A CI/validation instruction can mention a machine without selecting it
+ // as the deployment destination. Keep build, test and checkout in planning.
+ if(/^(?:(?:please|let's|i want to) )?(?:run|do|move|keep|put|use|host)\b/.test(msg)&&
+    /\b(?:checks?|tests?|builds?|ci|checkout|jenkins|github actions|pull requests?)\b/.test(msg)&&
+    !/^(?:(?:please|let's|i want to) )?(?:run|host|use) (?:the |my |this )?(?:app|application|service|deployment|project) (?:on|in)\b/.test(msg))return null;
  const ids=Object.entries(providers).filter(([,pattern])=>pattern.test(msg)).map(([id])=>id);
  if(ids.length>1||/\b(?:versus|vs\.?|difference|compare|instead of|do not|don't|not ready|not using|not have|can't|cannot)\b/.test(msg))return null;
+ // Accept a direct destination answer even when the user adds a bounded rehearsal qualifier.
+ if(!text.includes('?')&&/^(?:(?:use|choose) )?(?:this computer|this machine|my mac|my laptop|locally)(?:[,.; ]+)(?:just |only )?(?:for (?:a |the |my )?)?(?:local |private )?(?:rehearsal|dry run|test run|testing)(?:[,. ;]+(?:no public access|keep it private|nothing public|do not expose it))*$/.test(msg))
+  return {action:'offer',target:'local'};
  const exact=/^(?:(check|use) )?(aws|ec2|azure|local|locally|localhost|this computer)$/.exec(msg);
  if(exact)return {action:exact[1]==='check'?'check':'offer',target:ids[0]};
  const serverCheck=/^(?:(?:please|can you|could you|let's) )?(?:check|test|verify)\b(?=[^!?]*\b(?:connection|server|host|ssh|ec2|vm)\b)/.test(msg);
@@ -135,6 +143,8 @@ function deploymentRecipeIntent(input){
  let msg=input.toLowerCase().trim().replace(/[.!]+$/,'');
  if(!msg||msg.length>850||msg.includes('?')||/\b(?:versus|vs|compare|difference|whether|not sure|maybe)\b/.test(msg)||
   /^(?:what|which|why|how|should|would|could|can (?:i|we))\b/.test(msg))return null;
+ if(/^(?:please )?(?:reuse|use|keep) (?:it|this (?:machine|computer)|the existing (?:server|target|machine))(?: as[- ]is)(?: (?:for (?:a |the |my )?(?:local |private )?(?:rehearsal|dry run|test)|without installing anything))?(?:[,.; ]+(?:without installing anything|no installs?|no changes))*$/.test(msg))
+  return {choices:{infrastructure:'existing'}};
  if(/^(?:please )?(?:show(?: me)?|create|draft|make|generate|build|plan) (?:the |a |my )?(?:deployment (?:plan|pipeline|workflow)|pipeline|workflow|plan (?:for deployment|for this project))$/.test(msg))
   return {choices:{},request:true};
  const edit=/^(?:please )?(?:switch|change|replace|swap)\b/.test(msg);

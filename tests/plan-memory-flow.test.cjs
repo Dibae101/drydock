@@ -10,11 +10,11 @@ const deploymentRecipeTasks=vm.runInNewContext(intent+'\ndeploymentRecipeTasks;'
 const pipeline=fs.readFileSync(require.resolve('../cmd/drydock/web/pipeline.js'),'utf8');
 function plan(store=new Map(),key='verified-profile/komickart'){
  const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:['Django entry point (manage.py)']}};
- const writes=new Map();
+ const writes=new Map();let redraws=0;
  const context=vm.createContext({
   serverDraftKey:key,project,planningSourceRevision:()=>project.facts.Revision||'',projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
-  planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){},Event,document:{dispatchEvent(){}},
+  planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){redraws++;},Event,document:{dispatchEvent(){}},
   lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
   visibleServerDrafts:()=>writes,pendingDeploymentGuidance:null,
   currentRepoReview:()=>({}),projectSourceContext:()=>({}),chatContext:()=>({memory:{decisions:{}}}),
@@ -23,8 +23,8 @@ function plan(store=new Map(),key='verified-profile/komickart'){
  const section=(start,end)=>pipeline.slice(pipeline.indexOf(start),pipeline.indexOf(end));
  vm.runInContext(src+section(' function draftArtifacts(', ' const draftsReady=')+
   section(' function modelMemoryBrief(', ' function chatContext('),context);
- const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature})',context);
- return {...flow,project,writes,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
+ const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature,captureTaskAnswer,saveTaskAnswer})',context);
+ return {...flow,project,writes,redraws:()=>redraws,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
 }
 test('the KomicKart replay records each answer and resumes the next decision after reload',()=>{
  const store=new Map(), p=plan(store), key=p.planKey();
@@ -131,4 +131,15 @@ test('a changed source revision invalidates old reviews without forgetting confi
  assert.equal(p.planFacts(key).database,'sqlite');
  assert.equal(p.planFacts(key)['jenkins-host'],'same-server');
  assert.equal(p.focus(),'jenkins-checkout');
+});
+
+test('saving the active task note refreshes the approval card for the changed plan',()=>{
+ const p=plan(), key=p.planKey();
+ p.savePlan(key,{infrastructure:'existing',build:'github-actions',delivery:'native'});
+ p.writeSequence(key);
+ const before=p.draftPlanSignature();
+ assert.equal(p.saveTaskAnswer(p.captureTaskAnswer(),'Private rehearsal; test only.'),true);
+ assert.notEqual(p.draftPlanSignature(),before);
+ assert.equal(p.redraws(),1);
+ assert.equal(p.sequence().notes.app,'Private rehearsal; test only.');
 });

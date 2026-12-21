@@ -469,7 +469,7 @@ function offerOtherTargets(){
  clearPendingCloud();
  suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
 }
-async function handleTypedTarget(intent){
+async function handleTypedTarget(intent,original=''){
  if(intent.action==='choose'){offerOtherTargets();return;}
  if(intent.action==='server'){offerServerTypes();return;}
  if(intent.action==='cloud'){offerCloudAccounts(intent.target);return;}
@@ -482,7 +482,11 @@ async function handleTypedTarget(intent){
  }
  if(sshChatDraft?.target&&sshChatDraft.target!==id){resetSSHChat();}
  if(id==='local'||(intent.action==='check'&&draftProfiles?.[id])){
-  await chooseTarget(id,{echo:false});return;
+  const epoch=activeConversation();
+  await chooseTarget(id,{echo:false});
+  if(original&&epoch===activeConversation()&&project.target===id&&project.probe?.reachable&&!project.pending)
+   projectConversation.remember(epoch,original,'The selected destination passed a read-only check. No install or deployment ran; any requested constraints are planning context, not verified changes.');
+  return;
  }
  if(project.target===id&&project.probe?.reachable&&!project.pending&&intent.action!=='check'){
   const card=showMessage(thread,'assistant',targetNames[id]+' is already connected. Continue with this server, or set up SSH for a different one.');
@@ -789,7 +793,7 @@ targetForm.addEventListener('submit',async e=>{
   return;
  }
  const intent=deploymentTargetIntent(msg,pendingCloud);
- if(intent){showMessage(thread,'user',msg);await handleTypedTarget(intent);return;}
+ if(intent){showMessage(thread,'user',msg);await handleTypedTarget(intent,msg);return;}
  await talk('deployment',msg,thread);
 });
 sideForm.addEventListener('submit',async e=>{
