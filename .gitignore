@@ -1,3 +1,5 @@
 /bin/
 /.drydock/
 .DS_Store
+
+/DevOps-Agent-Build-Guide.md
