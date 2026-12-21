@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createProjectConversation,splitDeploymentReply}=require('../cmd/drydock/web/chat-context.js');
+const {createProjectConversation,splitDeploymentReply,projectSourceResume}=require('../cmd/drydock/web/chat-context.js');
 test('same project carries turns through target and planning changes',()=>{
  const c=createProjectConversation();
  const before=c.select('owner/Example');
@@ -63,4 +63,12 @@ test('closing decision question is separated without rendering model markup',()=
   assert.equal(splitDeploymentReply(input).body,body);
   assert.equal(splitDeploymentReply(input).question,question);
  }
+});
+
+test('after checking a target only an empty workspace needs a source URL',()=>{
+ assert.equal(projectSourceResume('',false),'choose');
+ assert.equal(projectSourceResume('Dibae101/KomicKart',false),'refresh');
+ assert.equal(projectSourceResume('Dibae101/KomicKart',true),'continue');
+ assert.equal(projectSourceResume('zip:'+'a'.repeat(64),true),'continue');
+ assert.equal(projectSourceResume('https://other-site.test/x',false),'choose');
 });

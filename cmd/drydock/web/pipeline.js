@@ -284,7 +284,7 @@
   sourceCard.hidden=!selected;
   document.getElementById('chat-starters').hidden=selected;
   if(!selected)return;
-  const label=at==='repository'?'Preview saved repository':nextLabel(at);
+  const label=at==='repository'&&projectSourceResume(project.repo,project.repoFresh)==='refresh'?'Refresh saved preview':nextLabel(at);
   document.getElementById('active-source-kind').textContent=zip?'ACTIVE PROJECT · LOCAL ZIP':'ACTIVE PROJECT · GITHUB';
   document.getElementById('active-source-title').textContent=projectSourceLabel();
   const count=zip?project.facts?.Entries?.filter(entry=>!entry.Directory).length:null;
@@ -295,7 +295,10 @@
   sourceFiles.hidden=!zip;
   sourceReplace.textContent=zip?'Replace with GitHub':'Use another GitHub repo';
  }
- sourceContinue.addEventListener('click',()=>writeGuide());
+ sourceContinue.addEventListener('click',()=>{
+  if(current()==='repository'&&projectSourceResume(project.repo,project.repoFresh)==='refresh')refreshSavedSource(project.repo);
+  else writeGuide();
+ });
  sourceFiles.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:open-archive')));
  sourceReplace.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)promptForRepo();});
  document.getElementById('active-source-saved').addEventListener('click',()=>document.getElementById('starter-saved-projects').click());
@@ -367,9 +370,18 @@
   card.querySelector('.message-text').before(title);
   if(!zip)action(card,'Import a project ZIP',()=>document.dispatchEvent(new Event('drydock:open-archive')));
   add('p','Using a private repo? Register its local checkout first. Don’t paste an access token.',card,'muted');
-  if(targetReady&&project.repo&&!project.repoFresh)
-   action(card,'Preview saved repo: '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
   card.scrollIntoView({block:'nearest'});focusComposer();
+ }
+ function refreshSavedSource(repo){
+  if(project.repo!==repo||projectSourceResume(repo,project.repoFresh)!=='refresh'||checkingTarget||lane.deployment.busy)return;
+  return scanRepo('https://github.com/'+repo);
+ }
+ function offerSavedSource(){
+  const repo=project.repo;
+  const card=showMessage(thread,'assistant',repo+' is already selected. Its file preview needs a refresh before we can plan from it.');
+  activeCard=card;
+  action(card,'Refresh '+repo.split('/').at(-1)+' preview',()=>refreshSavedSource(repo));
+  card.scrollIntoView({block:'nearest'});
  }
  function writeGuide(stage=current()){
   focusChat();activeCard?.remove();
@@ -389,7 +401,9 @@
    card.scrollIntoView({block:'nearest'});
    return;
   }
-  if(!project.repoFresh||!project.repo){promptForRepo();return;}
+  const source=projectSourceResume(project.repo,project.repoFresh);
+  if(source==='refresh'){offerSavedSource();return;}
+  if(source==='choose'){promptForRepo();return;}
   const key=planKey();
   if(!key){
    activeCard=showMessage(thread,'assistant','The target is connected, but its saved workspace is not ready. Reopen the deployment plan once the workspace loads.');
@@ -439,14 +453,25 @@
   add('h2','Review the connection',card,'repo-prompt-heading');
   add('p','Verify this is the machine you intend to use. Nothing was installed or deployed.',card,'muted');
   card.classList.add('chat-connection-review');
-  const setup=add('p','',card,'message-text');
-  // Keep the connection evidence above the model's separate next-step guidance.
-  const modelCard=add('div','',card,'deployment-model-guidance');modelCard.append(setup);
-  void deploymentGuidance(modelCard,'connected','The target is connected. Guide me through the next decision.');
+  const repo=project.repo;
+  const source=projectSourceResume(repo,project.repoFresh);
+  if(source==='choose'){
+   const setup=add('p','',card,'message-text');
+   const modelCard=add('div','',card,'deployment-model-guidance');modelCard.append(setup);
+   void deploymentGuidance(modelCard,'connected','The target is connected. Guide me through the next decision.');
+  }else{
+   add('p',projectSourceLabel()+' is already selected.'+
+    (source==='refresh'?' Refresh its file preview to use it for planning.':''),card,'message-text');
+  }
   const actions=add('div','',card,'chat-action-row');
-  action(actions,project.repoFresh?'Continue to infrastructure':'Continue to project source',()=>{
-   if(targetReview!==report||!targetNeedsReview())return;
-   targetReview=null;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+  const sourceName=source==='refresh'?repo.split('/').at(-1):projectSourceLabel();
+  const label=source==='refresh'?'Refresh '+sourceName+' preview':
+   source==='continue'?'Continue with '+sourceName:'Continue to project source';
+  action(actions,label,()=>{
+   if(targetReview!==report||!targetNeedsReview()||project.repo!==repo||checkingTarget||lane.deployment.busy)return;
+   targetReview=null;render();document.dispatchEvent(new Event('drydock:workflow-changed'));
+   if(source==='refresh'){card.remove();void refreshSavedSource(repo);}
+   else writeGuide();
   }).classList.add('chat-primary-action');
   action(actions,'Open Server Status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}))).classList.add('chat-secondary-action');
   card.scrollIntoView({block:'nearest'});
@@ -528,7 +553,7 @@
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
  document.addEventListener('drydock:review-connected-target',()=>{
   if(!project.probe?.reachable||project.pending)return;
-  targetReview=project.repoFresh&&project.repo?null:project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+  targetReview=project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
  });
  document.addEventListener('drydock:choose-repository',promptForRepo);
  document.addEventListener('drydock:repo',()=>{

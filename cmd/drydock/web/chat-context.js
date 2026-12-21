@@ -39,7 +39,7 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply};
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply,projectSourceResume};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -51,4 +51,11 @@ function splitDeploymentReply(input){
  if(!last)return {body:text,question:''};
  return {body:text.slice(0,last.index+last[0].length-last[1].length).trim(),
   question:last[1].replace(/^\*+|\*+$/g,'').trim()};
+}
+
+// A saved GitHub identity is still a selection even if its preview expired.
+function projectSourceResume(repo,fresh){
+ if(!repo)return 'choose';
+ if(fresh)return 'continue';
+ return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(repo)?'refresh':'choose';
 }
