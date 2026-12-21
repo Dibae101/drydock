@@ -33,10 +33,6 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
    add('p','Choose a deployment method to see only its required tools.',card,'muted');
   }
   for(const gap of s.gaps) add('p',gap,card);
-  if(selected==='aws'){
-   const security=add('button','Review AWS security setup',card,'rail-action');security.type='button';
-   security.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:aws-security')));
-  }
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
  }catch(_){showWaterfall(selected,null);if(state)state.textContent='Could not verify readiness. No server changes were made.';}
  finally{btn.disabled=false;card?.scrollIntoView({block:'nearest'});}

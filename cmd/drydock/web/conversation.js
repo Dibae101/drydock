@@ -151,14 +151,36 @@ function targetHint(message){
  ].filter(([,match])=>match.test(message));
  return targets.length===1?targets[0][0]:'';
 }
-function suggestTargets(card,likely,onSelect=chooseTarget){
+function offerCloudConnection(id){
+ showMessage(thread,'user','Connect an '+targetNames[id]+' server');
+ const card=showMessage(thread,'assistant','Let’s connect your '+targetNames[id]+' server. Set up SSH for a new server, or explicitly check a saved connection.');
  const actions=add('div','',card,'suggested-targets');
- for(const id of likely?[likely]:['local','aws','azure']){
-  const b=add('button',id==='local'?'Use this computer':likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
+ const setup=add('button','Set up '+targetNames[id]+' SSH',actions,'rail-action');setup.type='button';
+ setup.addEventListener('click',()=>openSSHSetup(id));
+ if(draftProfiles?.[id]){
+  const saved=add('button','Check saved '+targetNames[id]+' connection',actions,'rail-action');saved.type='button';
+  saved.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)chooseTarget(id);});
+ }
+ const other=add('button','Choose another target',actions,'rail-action');other.type='button';
+ other.addEventListener('click',()=>{
+  if(!checkingTarget&&!lane.deployment.busy)
+   suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
+ });
+ card.scrollIntoView({block:'nearest'});
+}
+function suggestTargets(card,likely='',onSelect=null){
+ const actions=add('div','',card,'suggested-targets');
+ const all=['local','aws','azure'];
+ const ordered=all.includes(likely)?[likely,...all.filter(id=>id!==likely)]:all;
+ for(const id of ordered){
+  const b=add('button',id==='local'?'Use this computer':targetNames[id],actions,'rail-action');
   b.type='button';
   b.addEventListener('click',async()=>{
    if(checkingTarget||lane.deployment.busy)return;
-   actions.remove();await onSelect(id);
+   actions.remove();
+   if(onSelect)await onSelect(id);
+   else if(id==='local')await chooseTarget(id);
+   else offerCloudConnection(id);
   });
  }
 }
@@ -179,6 +201,7 @@ function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
   const status=add('p','Choose where to work. A successful connection check unlocks this action; it does not run it.',card,'muted');
   function offer(){
    suggestTargets(card,'',async id=>{
+    if(id!=='local'){offerCloudConnection(id);return;}
     status.textContent='Checking '+targetNames[id]+'…';
     await checkTarget(id,{quiet:true});
     if(verified()&&project.target===id){
@@ -186,7 +209,6 @@ function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
      ready();
     }else{
      status.textContent=targetNames[id]+' is not verified. Configure the connection or try another target.';
-     if(id!=='local')button('Set up SSH for '+targetNames[id],()=>openSSHSetup(id));
      offer();
     }
     status.scrollIntoView({block:'nearest'});
@@ -206,7 +228,9 @@ async function chooseTarget(id){
  showMessage(thread,'user',id==='local'?'Use this computer as the deployment target':'Check '+targetNames[id]);
  if(id!=='local'||project.target!==id||!project.probe?.reachable||project.pending)await checkTarget(id);
  if(!project.probe?.reachable){
-  const guide=showMessage(thread,'assistant','That target isn’t verified yet. For a Linux VM, enter its address, SSH username and port in SSH connection setup, verify the fingerprint, then test the connection. No install ran.');
+  const guide=showMessage(thread,'assistant',id==='local'?
+   'I couldn’t verify this computer. You can retry or choose a server instead.':
+   'I couldn’t verify that saved connection. Update the SSH details for this server, or choose a different deployment target.');
   if(id!=='local'){
    const setup=add('button','Set up SSH for '+targetNames[id],guide,'rail-action');setup.type='button';
    setup.addEventListener('click',()=>openSSHSetup(id));
@@ -214,8 +238,12 @@ async function chooseTarget(id){
   suggestTargets(guide,'');
   return;
  }
- if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
- else document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
+ await continueAfterTarget();
+}
+async function continueAfterTarget(){
+ if(project.probe?.reachable&&!project.pending&&pendingRepo&&!lane.deployment.busy){
+  const repo=pendingRepo;pendingRepo='';await scanRepo(repo);
+ }else document.dispatchEvent(new Event('drydock:continue-deployment'));
 }
 async function scanRepo(url){
  if(!project.probe?.reachable||project.pending){pendingRepo=url;document.dispatchEvent(new Event('drydock:continue-deployment'));return;}
@@ -285,8 +313,13 @@ targetForm.addEventListener('submit',async e=>{
   }
   return;
  }
- const explicit=msg.match(/^(?:check |use )?(aws|azure|local|this computer)$/i);
- if(explicit){const id=explicit[1].toLowerCase();await chooseTarget(id==='this computer'?'local':id);return;}
+ const explicit=msg.match(/^(?:(check|use) )?(aws|azure|local|this computer)$/i);
+ if(explicit){
+  const id=explicit[2].toLowerCase();
+  if(id==='local'||id==='this computer'||explicit[1]?.toLowerCase()==='check')await chooseTarget(id==='this computer'?'local':id);
+  else offerCloudConnection(id);
+  return;
+ }
  await talk('deployment',msg,thread);
 });
 sideForm.addEventListener('submit',async e=>{

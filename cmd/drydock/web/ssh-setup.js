@@ -158,7 +158,7 @@ function showSSHKeyLoadingGuide(parent){
        'Profile saved after strict SSH verification. The separate capacity check did not complete.';
       if(report?.reachable){
        const next=add('button','Continue in chat',last,'rail-action');next.type='button';
-       next.addEventListener('click',()=>{guide.close();document.dispatchEvent(new Event('drydock:continue-deployment'));},{once:true});
+       next.addEventListener('click',()=>{guide.close();continueAfterTarget();},{once:true});
       }
      }catch(error){status.textContent=error.message||'Drydock couldn’t verify this connection.';}
      finally{testing=false;test.disabled=false;}

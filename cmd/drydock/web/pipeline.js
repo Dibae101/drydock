@@ -197,8 +197,8 @@
    return;
   }
   if(!project.target||!project.probe?.reachable||project.pending){
-   const card=showMessage(thread,'assistant','Where should this app run? Choose a deployment target so I can check it.');
-   activeCard=card;suggestTargets(card,project.target&&draftProfiles?.[project.target]?project.target:'');
+   const card=showMessage(thread,'assistant','Where would you like the app to run? You can use this computer or connect a Linux server on AWS or Azure.');
+   activeCard=card;suggestTargets(card);
    add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
    card.scrollIntoView({block:'nearest'});
    return;
@@ -295,8 +295,8 @@
  });
  document.getElementById('starter-cloud').addEventListener('click',()=>{
   focusChat();activeCard?.remove();
-  activeCard=showMessage(thread,'assistant','Where should this app run? Choose a server to open its SSH connection guide. No changes will run.');
-  for(const id of ['aws','azure'])action(activeCard,'Set up '+targetNames[id],()=>openSSHSetup(id));
+  activeCard=showMessage(thread,'assistant','Which platform is your server on? I’ll help you connect it before checking anything.');
+  suggestTargets(activeCard);
   activeCard.scrollIntoView({block:'nearest'});
  });
  document.getElementById('starter-repo').addEventListener('click',promptForRepo);

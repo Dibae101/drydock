@@ -31,7 +31,7 @@
  const topics={ssh:'SSH connection',files:'Server files',project:'Projects',integrations:'Integrations',cloud:'Cloud accounts',status:'Server status',terminal:'Terminal commands',settings:'Workspace settings',workflow:'DevOps workflow map',deployment:'Deployment plan',repository:'Repository preview'};
  const guides={
   ssh:['Enter the server address, SSH username and port in Cloud Platforms → Server connection.', 'On the computer running Drydock, use an authorized local key or load it into your SSH agent. ssh-add -l lists keys; it does not add one.', 'Confirm the host fingerprint with your admin or provider before trusting it. Then use Test connection. Never paste your private key into chat.'],
-  files:['Choose and verify the deployment target in main chat.', 'Preview your repository and finish the deployment choices.', 'Return to Files → New file to save a local draft under deploy/. Saving a draft does not write to the server.'],
+
   terminal:['Select a deployment target and verify it in main chat.', 'Open Terminal → Run command and choose a read-only check.', 'For installs or other changes, review the code and approve the exact plan instead.'],
   project:['Start in main chat by choosing a target and previewing your repository.', 'Use Project to see the next milestone, open a saved workspace, or review run evidence.'],
   integrations:['Browse the tool library or select a category.', 'Finish the deployment choices to check tools on your verified target.', 'For a missing tool, review the exact install plan and rehearsal before approval. Some tools are guide-only.'],
@@ -130,12 +130,46 @@
     }catch(_){}
    }
  }
+ function renderFilesGuide(){
+  const intro=add('section','',guide,'file-guide-intro');
+  add('span','LOCAL DRAFTS · PROJECT + TARGET',intro,'chat-kicker');
+  add('p','Server Files is where you prepare deployment files before anything runs. It does not browse or edit the remote server, clone a repository, or upload your drafts.',intro);
+  const status=canWriteServerDrafts()?'Ready to create a local draft':!project.probe?.reachable?'Choose and verify a deployment target first':!project.repoFresh?'Preview your GitHub repository first':'Finish the deployment choices in main chat';
+  add('strong',status,intro,'file-guide-status');
+  const section=(title)=>{const part=add('section','',guide,'file-guide-section');add('h4',title,part);return part;};
+  const examples=section('What belongs here');
+  const files=add('dl','',examples,'file-guide-examples');
+  for(const [path,description] of [
+   ['deploy/compose.yaml','Define the containers and settings you intend to deploy.'],
+   ['deploy/ansible/setup.yaml','Draft a repeatable server setup.'],
+   ['deploy/checks/health.sh','Write a check you can review before running it.']
+  ]){
+   add('code',path,add('dt','',files));
+   add('dd',description,files);
+  }
+  const how=section('How to use it');
+  const steps=add('ol','',how);
+  for(const text of [
+   'In main chat, choose This computer, AWS, or Azure and verify the connection. Preview the repo and finish the planning choices.',
+   'Open Files → New file. Use a path under deploy/. Open the draft in the editor and save when you’re done.',
+   'Review the draft before any separate test or approved execution. Saving does not run the file.'
+  ])add('li',text,steps);
+  const scope=section('Where your drafts go');
+  add('p','Saved drafts stay in this browser, scoped to the repository and target. Switching targets hides their files from each other. Deleting a draft in Files removes only that local draft, not anything on a server or GitHub.',scope);
+  const next=add('button',canWriteServerDrafts()?'Return to Server Files':'Show my next step in main chat',guide,'rail-action');next.type='button';
+  next.addEventListener('click',()=>{
+   show('closed',{focus:false});
+   if(canWriteServerDrafts()) document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
+   else document.dispatchEvent(new Event('drydock:continue-deployment'));
+  });
+ }
  async function renderGuide(){
   const version=++guideVersion,id=current;
   guide.replaceChildren();
   add('h3',featureMode()?lanes[id].label+' guide':'Sign in to '+(provider.selectedOptions[0]?.textContent||'your cloud provider'),guide);
   if(featureMode()){
    const key=id.slice(8);
+   if(key==='files'){renderFilesGuide();return;}
    const items=guides[key]||['Open the tool in Integrations and follow its official documentation link.','Check whether it’s installed on the selected target before preparing changes. Use the review and approval steps for any install.'];
    const list=add('ol','',guide);
    for(const item of items)add('li',item,list);
