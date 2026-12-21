@@ -1,3 +1,5 @@
+<img src="cmd/drydock/web/drydock.svg" width="64" height="64" alt="Drydock logo">
+
 # Drydock
 
 Drydock is a local-first DevOps workbench for rehearsing a change and exporting a patch with evidence.
