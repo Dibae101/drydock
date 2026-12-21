@@ -366,3 +366,14 @@
 #overview .side-chat-options button:hover{background:var(--hover)}
 .side-chat-options small{color:var(--accent)}
 @media(max-width:540px){.side-chat-menu-label{display:none}}
+.ssh-wizard>summary,.ssh-troubleshooting>summary{cursor:pointer;font-weight:700;color:var(--accent);padding:4px 0}
+.ssh-wizard form{margin:9px 0;display:grid;gap:4px}
+.ssh-wizard label{display:block;font-size:12px;font-weight:650;margin:3px 0}
+.ssh-wizard :is(input,select){width:100%;min-width:0;font:inherit;border:1px solid var(--border);border-radius:6px;background:var(--canvas);color:var(--ink);padding:6px}
+.ssh-form-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(58px,.55fr);gap:8px}
+.ssh-wizard p,.ssh-wizard li{font-size:12px;line-height:1.4}
+.ssh-steps,.ssh-troubleshooting ul,#ssh-provider-help ul{padding-left:18px}
+.ssh-steps>li{padding-block:5px;border-top:1px solid var(--border)}
+.ssh-steps>li::marker{font-weight:700;color:var(--accent)}
+.ssh-steps .chat-code pre{padding:6px;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ssh-wizard a{color:var(--accent)}

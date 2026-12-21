@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type workspaceFile struct {
@@ -59,13 +58,9 @@ func workspaceProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 	profiles := map[string]string{"local": "local"}
 	for _, target := range []string{"aws", "azure"} {
-		if _, ok, err := sshProfileArgs(target); !ok || err != nil {
-			continue
+		if profile, ok, err := loadSSHProfile(target); ok && err == nil {
+			profiles[target] = profile.scope(target)
 		}
-		prefix := "DRYDOCK_" + strings.ToUpper(target) + "_SSH_"
-		host := strings.ToLower(os.Getenv(prefix + "HOST"))
-		user := os.Getenv(prefix + "USER")
-		profiles[target] = digestString(target + "\x00" + host + "\x00" + user)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	jsonReply(w, profiles)

@@ -63,8 +63,15 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "ssh-profile" {
+		if err := configureSSHProfile(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 2 || os.Args[1] != "demo" && os.Args[1] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: drydock demo | serve | inspect DIRECTORY")
+		fmt.Fprintln(os.Stderr, "usage: drydock demo | serve | inspect DIRECTORY | ssh-profile -help")
 		os.Exit(2)
 	}
 	run := demo

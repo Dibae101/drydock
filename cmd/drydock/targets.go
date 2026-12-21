@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -158,31 +157,29 @@ func localCheck(ctx context.Context, s *targetCheck) error {
 	return nil
 }
 func sshProfileArgs(target string) ([]string, bool, error) {
-	name := strings.ToUpper(target)
-	host, user := os.Getenv("DRYDOCK_"+name+"_SSH_HOST"), os.Getenv("DRYDOCK_"+name+"_SSH_USER")
-	key, trust := os.Getenv("DRYDOCK_"+name+"_SSH_KEY"), os.Getenv("DRYDOCK_"+name+"_KNOWN_HOSTS")
-	if host == "" || user == "" || key == "" || trust == "" {
-		return nil, false, nil
+	profile, configured, err := loadSSHProfile(target)
+	if !configured || err != nil {
+		return nil, configured, err
 	}
-	if !validSSHHost(host, user) || !strings.HasPrefix(key, "/") || !strings.HasPrefix(trust, "/") {
-		return nil, true, fmt.Errorf("invalid SSH profile")
-	}
-	// Credentials and destinations are configured by the operator outside the web UI.
-	// User input never becomes an SSH destination, local option, or a shell command.
-	args := []string{"-F", "/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null", "-o", "UserKnownHostsFile=" + trust, "-o", "IdentitiesOnly=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-i", key, "-l", user, "--", host}
-	return args, true, nil
+	return profile.args(), true, nil
 }
-func sshCheck(ctx context.Context, s *targetCheck) (bool, error) {
-	args, configured, err := sshProfileArgs(s.Target)
+func sshCheck(ctx context.Context, s *targetCheck, scope, auth string) (bool, error) {
+	profile, configured, err := loadSSHProfile(s.Target)
 	if !configured || err != nil {
 		return configured, err
 	}
-	b, err := exec.CommandContext(ctx, "/usr/bin/ssh", append(args, linuxProbe)...).Output()
+	if scope != "" && (profile.scope(s.Target) != scope || profile.Agent != (auth == "agent")) {
+		return true, errDifferentSSHProfile
+	}
+	b, err := exec.CommandContext(ctx, "/usr/bin/ssh", append(profile.args(), linuxProbe)...).Output()
 	if err != nil {
 		return true, err
 	}
 	return true, parseLinux(s, string(b))
 }
+
+var errDifferentSSHProfile = fmt.Errorf("the requested SSH profile does not match the saved profile")
+var profileScopePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func registerTargets(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/readiness", func(w http.ResponseWriter, r *http.Request) {
@@ -204,12 +201,19 @@ func registerTargets(mux *http.ServeMux) {
 				s.Gaps = append(s.Gaps, "Could not read local capacity on this machine.")
 			}
 		} else {
-			configured, err := sshCheck(ctx, &s)
-			if !configured {
-				s.Gaps = append(s.Gaps, "SSH profile is not configured. Add the host, SSH username, key file path, and verified host record locally.")
+			scope, auth := r.URL.Query().Get("profile"), r.URL.Query().Get("auth")
+			if scope != "" && (!profileScopePattern.MatchString(scope) || auth != "agent" && auth != "key") {
+				http.Error(w, "invalid SSH profile check", http.StatusBadRequest)
+				return
 			}
-			if err != nil {
-				s.Gaps = append(s.Gaps, "Could not verify the SSH target. Check connectivity, the configured key, and the trusted host record.")
+			configured, err := sshCheck(ctx, &s, scope, auth)
+			if !configured {
+				s.Gaps = append(s.Gaps, "SSH profile is not configured. Open Cloud Platforms → SSH connection setup in Drydock.")
+			}
+			if err == errDifferentSSHProfile {
+				s.Gaps = append(s.Gaps, "This server or sign-in method does not match the saved profile. Save the intended profile in Terminal before testing.")
+			} else if err != nil {
+				s.Gaps = append(s.Gaps, "Could not verify the SSH target. Open the SSH setup guide to check network access, the local key or agent, and the verified host key.")
 			}
 		}
 		if s.Reachable {

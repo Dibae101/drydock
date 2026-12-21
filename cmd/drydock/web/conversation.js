@@ -146,7 +146,8 @@ function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
      status.textContent=targetNames[id]+' is connected. You can return to '+label+'.';
      ready();
     }else{
-     status.textContent=targetNames[id]+' is not verified. Open Cloud Platforms to configure or check the VM, or try another target.';
+     status.textContent=targetNames[id]+' is not verified. Configure the connection or try another target.';
+     if(id!=='local')button('Set up SSH for '+targetNames[id],()=>openSSHSetup(id));
      offer();
     }
     status.scrollIntoView({block:'nearest'});
@@ -159,11 +160,19 @@ function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
  card.scrollIntoView({block:'nearest'});
  return card;
 }
+function openSSHSetup(target){
+ document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:target}));
+}
 async function chooseTarget(id){
  showMessage(thread,'user','Check '+targetNames[id]);
  await checkTarget(id);
  if(!project.probe?.reachable){
-  suggestTargets(showMessage(thread,'assistant','That target isn’t verified yet. You can retry or choose another target; nothing was installed.'),'');
+  const guide=showMessage(thread,'assistant','That target isn’t verified yet. For a Linux VM, enter its address, SSH username and port in SSH connection setup, verify the fingerprint, then test the connection. No install ran.');
+  if(id!=='local'){
+   const setup=add('button','Set up SSH for '+targetNames[id],guide,'rail-action');setup.type='button';
+   setup.addEventListener('click',()=>openSSHSetup(id));
+  }
+  suggestTargets(guide,'');
   return;
  }
  if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}

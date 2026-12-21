@@ -51,3 +51,17 @@ test('a saved target name does not unlock file writes until the connection is ve
  e.eval("selectDraftScope('','',false);");
  assert.throws(()=>e.eval('writeServerDraft("deploy/compose.yaml","not here")'),/verify its connection/);
 });
+
+test('saved drafts stay hidden until their target verifies, without deleting them',()=>{
+ const saved='[["deploy/test.md","keep this file"]]';
+ const e=runtime(saved);
+ e.eval("selectDraftScope('local','',false);");
+ assert.equal(e.eval('visibleServerDrafts().size'),0);
+ assert.equal(e.data.get(scope),saved);
+ e.eval("selectDraftScope('local','',true);");
+ assert.equal(e.eval('visibleServerDrafts().get("deploy/test.md").content'),'keep this file');
+ e.eval("selectDraftScope('azure','',false);");
+ assert.equal(e.eval('visibleServerDrafts().size'),0);
+ e.eval("selectDraftScope('local','',true);");
+ assert.equal(e.eval('visibleServerDrafts().get("deploy/test.md").content'),'keep this file');
+});

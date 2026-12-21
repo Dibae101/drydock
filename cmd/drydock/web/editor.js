@@ -78,7 +78,14 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  }
  editorCreate.hidden=!canWriteServerDrafts();
  editorGuide.hidden=canWriteServerDrafts();
- if(!canWriteServerDrafts()&&editorDialog.open)editorDialog.close();
+ if (!canWriteServerDrafts()) {
+  if (editorDialog.open) editorDialog.close();
+  for (const [key,entry] of openTabs) {
+   if (!validServerDraftPath(key)) continue;
+   entry.slot.remove();openTabs.delete(key);
+   if (activeTab===key) selectWorkspaceTab('chat');
+  }
+ }
  if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat'&&activeTab!=='parcel')showDraftEditor(activeTab);
  renderDraftTree();
 }
@@ -97,6 +104,7 @@ function writeServerDraft(path,value){
  serverDrafts=next;
 }
 function visibleServerDrafts(){
+ if(!canWriteServerDrafts())return new Map();
  return new Map([...serverDrafts].map(([path,content])=>[path,{name:path.split('/').at(-1),path,content,status:'Local draft'}]));
 }
 function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0);}
@@ -159,7 +167,7 @@ function renderDraftTree(note=editorFetchNote){
  }
  tree.replaceChildren();
  if(files.size)draw(root,tree,'',0);
- else if(!note)add('p',!currentDraftTarget?'Select a server to see deployment files.':serverDraftKey?'No deployment files for this workspace.':draftProfiles?'No configured workspace for this server.':'Checking workspace configuration…',tree,'muted');
+ else if(!note)add('p',!currentDraftTarget?'Choose and verify a target to open Server Files.':serverDraftKey?!canWriteServerDrafts()?'Saved drafts stay hidden until you verify this target.':'No deployment files for this workspace.':draftProfiles?'No configured workspace for this server.':'Checking workspace configuration…',tree,'muted');
 }
 function updateEditorPosition(){
  const lineCount=fileCode.value.split('\n').length;

@@ -126,7 +126,13 @@
     await checkTarget(target,{quiet:true});
     if(project.target===target&&project.probe?.reachable)
      note.textContent=targetNames[target]+' connection verified by a read-only check.';
-    else note.textContent=targetNames[target]+' connection not verified. Check the target configuration.';
+    else {
+     note.textContent=targetNames[target]+' connection not verified.';
+     if(target!=='local'){
+      const guide=add('button','Open SSH connection setup',note,'rail-action');guide.type='button';
+      guide.addEventListener('click',()=>openSSHSetup(target));
+     }
+    }
    }catch(_){note.textContent='Connection check failed. No changes were made.';}
    finally{hostChecks.forEach(control=>control.disabled=false);}
   });

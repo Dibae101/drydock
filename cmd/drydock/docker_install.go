@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -55,17 +56,21 @@ type dockerInstallDeps struct {
 
 func digestString(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func boundDockerTarget(target string) ([]string, string, string, error) {
-	args, ok, err := sshProfileArgs(target)
+	profile, ok, err := loadSSHProfile(target)
 	if !ok || err != nil {
 		return nil, "", "", fmt.Errorf("SSH target is not configured")
 	}
-	profile := strings.ToUpper(target)
-	trusted, err := os.ReadFile(os.Getenv("DRYDOCK_" + profile + "_KNOWN_HOSTS"))
+	f, err := os.Open(profile.Trust)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("unable to bind the trusted host")
+	}
+	defer f.Close()
+	trusted, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
 	if err != nil || len(trusted) == 0 || len(trusted) > 1<<20 {
 		return nil, "", "", fmt.Errorf("unable to bind the trusted host")
 	}
-	host := os.Getenv("DRYDOCK_" + profile + "_SSH_HOST")
-	return args, host, digestString(strings.Join(args, "\x00") + "\x00" + string(trusted)), nil
+	args := profile.args()
+	return args, profile.label(), digestString(strings.Join(args, "\x00") + "\x00" + string(trusted)), nil
 }
 func dockerSSH(ctx context.Context, args []string, script string, params ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(append(append([]string{}, args...), "/bin/sh", "-s", "--"), params...)...)

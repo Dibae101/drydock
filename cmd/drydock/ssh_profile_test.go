@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSSHProfileKeepsFixedTrustAndLocalAuth(t *testing.T) {
+	agent := sshProfile{Host: "2001:db8::7", User: "deploy", Port: 2222, Agent: true, Trust: "/home/test/.ssh/local trusted hosts"}
+	if err := agent.validate(); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(agent.args(), " ")
+	for _, value := range []string{"-F /dev/null", "BatchMode=yes", "StrictHostKeyChecking=yes", "ForwardAgent=no", "PasswordAuthentication=no", "IdentityFile=none", "-p 2222 -l deploy -- 2001:db8::7"} {
+		if !strings.Contains(args, value) {
+			t.Fatalf("missing %q", value)
+		}
+	}
+	key := agent
+	key.Agent = false
+	key.Key = "/home/test/key"
+	args = strings.Join(key.args(), " ")
+	if !strings.Contains(args, "IdentityAgent=none") || !strings.Contains(args, "-i /home/test/key") {
+		t.Fatal(args)
+	}
+	if agent.scope("azure") == sshProfileAtDefaultPort(agent).scope("azure") {
+		t.Fatal("port changes must change scope")
+	}
+	for _, host := range []string{"-oBad", "host; echo bad", "other/user", "host%en0", "host\nfoo", "bad..host"} {
+		agent.Host = host
+		if agent.validate() == nil {
+			t.Fatalf("accepted %q", host)
+		}
+	}
+}
+func sshProfileAtDefaultPort(p sshProfile) sshProfile { p.Port = 22; return p }
+func TestSSHProfileSavesOnlyAfterVerification(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "ssh-profile.json")
+	p := sshProfile{Host: "host.example", User: "deploy", Port: 22, Agent: true, Trust: "/home/test/trust"}
+	if err := persistSSHProfile(file, p, false, func(sshProfile) error { return errors.New("failed verification") }); err == nil {
+		t.Fatal("saved despite failed probe")
+	}
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("profile exists after failed probe")
+	}
+	checked := false
+	check := func(got sshProfile) error {
+		checked = true
+		if got != p {
+			t.Fatal(got)
+		}
+		return nil
+	}
+	if err := persistSSHProfile(file, p, false, check); err != nil || !checked {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal(err)
+	}
+	checked = false
+	if err := persistSSHProfile(file, p, false, check); err == nil || checked {
+		t.Fatal("replaced without consent")
+	}
+}
+func TestReadinessRejectsMismatchedProfileWithoutContactingAnotherHost(t *testing.T) {
+	t.Setenv("DRYDOCK_AWS_SSH_HOST", "different.example")
+	t.Setenv("DRYDOCK_AWS_SSH_USER", "deploy")
+	t.Setenv("DRYDOCK_AWS_SSH_KEY", "/local/key")
+	t.Setenv("DRYDOCK_AWS_KNOWN_HOSTS", "/local/trust")
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/readiness?target=aws&auth=key&profile="+strings.Repeat("a", 64), nil)
+	req.Header.Set("X-Drydock-Check", "readiness")
+	webHandler(t.TempDir()).ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "does not match the saved profile") {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if _, err := sshCheck(context.Background(), &targetCheck{Target: "aws"}, strings.Repeat("b", 64), "agent"); err != errDifferentSSHProfile {
+		t.Fatal(err)
+	}
+}

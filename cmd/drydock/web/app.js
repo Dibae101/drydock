@@ -87,7 +87,7 @@ const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
 const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
-async function checkTarget(selected,{quiet=false}={}) {
+async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
  if (checkingTarget) return;
  const card=quiet?null:add('div','',thread,'bubble');
  if(card)add('strong','Drydock · '+targetNames[selected],card);
@@ -96,7 +96,9 @@ async function checkTarget(selected,{quiet=false}={}) {
  const btn=targetForm.querySelector('[type=submit]');
  btn.disabled=true;
  try {
-  const r=await fetch('/api/readiness?target='+encodeURIComponent(selected),{headers:{'X-Drydock-Check':'readiness'},cache:'no-store'});
+  const query=new URLSearchParams({target:selected});
+  if(profile&&auth){query.set('profile',profile);query.set('auth',auth);}
+  const r=await fetch('/api/readiness?'+query,{headers:{'X-Drydock-Check':'readiness'},cache:'no-store'});
   if(!r.ok) throw Error('check');
   const s=await r.json();
   showWaterfall(selected,s);
