@@ -37,15 +37,18 @@
   button?.focus();
  });
  sidebarToggle.addEventListener('click',()=>show(selected===null?remembered:null));
- document.getElementById('status-target').addEventListener('click',()=>show(project.target?'status':'cloud'));
+ document.getElementById('status-target').addEventListener('click',()=>show(project.probe?.reachable&&!project.pending?'status':'cloud'));
  const statusTarget=document.getElementById('status-target');
  const statusText=document.getElementById('status-target-text');
  const connectionText=document.getElementById('status-connection-text');
  function setConnection(){
-  statusText.textContent=project.target?'Target: '+targetNames[project.target]:'No deployment target';
-  const connection=project.pending?'checking':project.probe?.reachable?'verified':project.target?'unverified':'no-target';
+  const verified=!!(project.target&&project.probe?.reachable&&!project.pending);
+  const connection=verified?'verified':project.pending?'checking':'no-target';
   statusTarget.dataset.connection=connection;
-  connectionText.textContent={checking:project.target==='local'?'Checking readiness…':'Checking SSH…',verified:project.target==='local'?'Local target selected':'Connected',unverified:project.target==='local'?'Readiness check unavailable':'Verify SSH','no-target':'Choose where to deploy'}[connection];
+  statusTarget.title=verified?'Show server status':'Set up a deployment target';
+  statusText.textContent=verified?'Target: '+targetNames[project.target]:project.pending?'Checking connection…':'Choose a deployment target';
+  connectionText.textContent=verified?'Connected · read-only':'';
+  connectionText.hidden=!verified;
  }
  document.addEventListener('drydock:target',setConnection);
 

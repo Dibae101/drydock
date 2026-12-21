@@ -322,10 +322,8 @@ document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject(
 document.addEventListener('drydock:workspace-ready',renderProject);
 document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});
 loadProject();
-// Prune only target-only list entries; keep the active target and all draft/run keys.
+// A saved workspace remembers a preferred target, not a live connection.
 if(localStorageReadable(recentKey))writeRecentProjects(readRecentProjects());
-if(project.target==='local')queueMicrotask(()=>{if(project.target==='local'&&!project.probe?.reachable&&!project.pending)checkTarget('local',{quiet:true});});
-else if(project.target)showWaterfall(project.target,null);
 renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);loadDraftProfiles();
 async function showVerifiedRehearsal(){
  const slot=document.getElementById('verified-rehearsal');
