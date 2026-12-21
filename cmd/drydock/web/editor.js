@@ -1,8 +1,11 @@
 'use strict';
-// Browser-only overlay. The originals in deploymentFiles are never changed here.
-const serverDraftKey='drydock.server-drafts.v1';
-const serverDrafts=new Map();
-const unsavedServerDrafts=new Map();
+// Local drafts are isolated per configured destination and repository.
+const legacyDraftKey='drydock.server-drafts.v1';
+const scopeDraftPrefix='drydock.server-drafts.v2:';
+let serverDraftKey=null, serverDraftRaw=null, serverDrafts=new Map(), unsavedServerDrafts=new Map();
+const unsavedDraftScopes=new Map();
+let draftProfiles=null;
+let currentDraftTarget='', currentDraftRepo='';
 const editorSave=document.getElementById('workspace-save');
 const editorDelete=document.getElementById('workspace-delete');
 const editorCreate=document.getElementById('workspace-create');
@@ -24,32 +27,92 @@ function validServerDraftPath(path){
  return typeof path==='string'&&path.length<=160&&
   /^deploy\/(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\/){0,7}[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/.test(path);
 }
-try{
- const rows=JSON.parse(localStorage.getItem(serverDraftKey)||'[]');
- if(Array.isArray(rows)&&rows.length<=100)
-  for(const row of rows){
-   if(!Array.isArray(row)||row.length!==2||!validServerDraftPath(row[0]))continue;
-   if(row[1]===null||(typeof row[1]==='string'&&row[1].length<=64000))serverDrafts.set(row[0],row[1]);
-  }
-}catch(_){}
-function writeServerDraft(path,value){
- const next=new Map(serverDrafts);next.set(path,value);
- const payload=JSON.stringify([...next]);
- if(next.size>100||payload.length>512000)throw Error('Draft storage is full. Remove a draft or shorten this file.');
- if(localStorage.getItem(serverDraftKey)!==JSON.stringify([...serverDrafts])&&
-    !(localStorage.getItem(serverDraftKey)===null&&serverDrafts.size===0))
-  throw Error('Drafts changed in another tab. Copy any unsaved text, then refresh before editing.');
- localStorage.setItem(serverDraftKey,payload);
- serverDrafts.set(path,value);
-}
-function visibleServerDrafts(){
- const files=new Map(deploymentFiles);
- for(const [path,content] of serverDrafts){
-  if(content===null)files.delete(path);
-  else files.set(path,{name:path.split('/').at(-1),path,content,status:'Local draft'});
+function parseStoredDrafts(raw){
+ const files=new Map();
+ const rows=JSON.parse(raw||'[]');
+ if(!Array.isArray(rows)||rows.length>100)throw Error('Saved drafts could not be read.');
+ for(const row of rows){
+  if(Array.isArray(row)&&row.length===2&&validServerDraftPath(row[0])&&typeof row[1]==='string'&&row[1].length<=64000)files.set(row[0],row[1]);
  }
  return files;
 }
+async function loadDraftProfiles(){
+ try{
+  const response=await fetch('/api/workspace/profiles',{headers:{'X-Drydock-Workspace':'profiles'},cache:'no-store'});
+  if(!response.ok)throw Error();
+  const data=await response.json();
+  draftProfiles={};
+  if(data.local==='local')draftProfiles.local=data.local;
+  for(const target of ['aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
+ }catch(_){draftProfiles={};}
+ selectDraftScope(currentDraftTarget,currentDraftRepo);
+}
+function selectDraftScope(target, repo){
+ currentDraftTarget=target;currentDraftRepo=repo;
+ const profile=Object.hasOwn(draftProfiles??{},target)?draftProfiles[target]:null;
+ const next=profile?scopeDraftPrefix+JSON.stringify([target,profile,repo.toLowerCase()]):null;
+ if(serverDraftKey!==next){
+  if(serverDraftKey){
+   if(unsavedServerDrafts.size)unsavedDraftScopes.set(serverDraftKey,unsavedServerDrafts);
+   else unsavedDraftScopes.delete(serverDraftKey);
+  }
+  for(const [key,entry] of openTabs){
+   if(key==='parcel')continue;
+   entry.slot.remove();openTabs.delete(key);
+   if(activeTab===key)selectWorkspaceTab('chat');
+  }
+  if(editorDialog.open)editorDialog.close();
+  serverDraftKey=next;
+  serverDraftRaw=null;
+  serverDrafts=new Map();
+  unsavedServerDrafts=unsavedDraftScopes.get(next)||new Map();
+  editorFetchNote='';
+  if(next)try{
+   serverDraftRaw=localStorage.getItem(next);
+   serverDrafts=parseStoredDrafts(serverDraftRaw);
+  }catch(_){editorFetchNote='Saved drafts could not be read.';serverDraftKey=null;}
+ }
+ editorCreate.hidden=!serverDraftKey;
+ renderDraftTree();
+}
+function writeServerDraft(path,value){
+ if(!serverDraftKey)throw Error('Select a configured server before editing a draft.');
+ const next=new Map(serverDrafts);
+ if(value===null)next.delete(path);else next.set(path,value);
+ const payload=JSON.stringify([...next]);
+ if(next.size>100||payload.length>512000)throw Error('Draft storage is full. Remove a draft or shorten this file.');
+ if(localStorage.getItem(serverDraftKey)!==serverDraftRaw)
+  throw Error('Drafts changed in another tab. Copy any unsaved text, then refresh before editing.');
+ if(next.size)localStorage.setItem(serverDraftKey,payload);
+ else localStorage.removeItem(serverDraftKey);
+ serverDraftRaw=next.size?payload:null;
+ serverDrafts=next;
+}
+function visibleServerDrafts(){
+ return new Map([...serverDrafts].map(([path,content])=>[path,{name:path.split('/').at(-1),path,content,status:'Local draft'}]));
+}
+function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0);}
+function draftDeleteSnapshot(){
+ return serverDraftKey?{key:serverDraftKey,raw:localStorage.getItem(serverDraftKey)}:null;
+}
+function removeDraftScope(snapshot){
+ if(!snapshot)return;
+ if(snapshot.key!==serverDraftKey||localStorage.getItem(snapshot.key)!==snapshot.raw)
+  throw Error('These deployment drafts changed. Reopen the confirmation before deleting.');
+ localStorage.removeItem(snapshot.key);
+}
+const exportLegacyDrafts=document.getElementById('export-legacy-drafts');
+try{exportLegacyDrafts.hidden=!localStorage.getItem(legacyDraftKey);}catch(_){}
+exportLegacyDrafts.addEventListener('click',()=>{
+ try{
+  const data=localStorage.getItem(legacyDraftKey);
+  if(!data)return;
+  const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='drydock-unassigned-drafts.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(_){}
+});
 function renderDraftTree(note=editorFetchNote){
  editorFetchNote=note;
  editorTreeStatus.hidden=!note;
@@ -88,7 +151,7 @@ function renderDraftTree(note=editorFetchNote){
  }
  tree.replaceChildren();
  if(files.size)draw(root,tree,'',0);
- else add('p','No server files in this draft workspace.',tree,'muted');
+ else if(!note)add('p',!currentDraftTarget?'Select a server to see deployment files.':serverDraftKey?'No deployment files for this workspace.':draftProfiles?'No configured workspace for this server.':'Checking workspace configuration…',tree,'muted');
 }
 function updateEditorPosition(){
  const lineCount=fileCode.value.split('\n').length;
@@ -107,7 +170,7 @@ function showDraftEditor(key){
  const path=isOriginal?key.slice('original:'.length):key;
  const file=isOriginal?deploymentFiles.get(path):visibleServerDrafts().get(path);
  if(!file){selectWorkspaceTab('chat');return;}
- const editable=!isOriginal&&validServerDraftPath(path)&&file.content.length<=64000;
+ const editable=!isOriginal&&!!serverDraftKey&&validServerDraftPath(path)&&file.content.length<=64000;
  const pending=editable&&unsavedServerDrafts.has(path);
  fileTitle.textContent=file.path;
  editorFileNote.textContent=isOriginal?'Built-in original · read-only':serverDrafts.has(path)?'Local draft · not applied':file.status+' · edits create a local draft';
@@ -132,6 +195,7 @@ function saveVisibleServerDraft(){
  }catch(error){editorNotice.textContent=error.message||'This browser could not save the draft.';}
 }
 function openDraftDialog(intent,path,trigger){
+ if(!serverDraftKey)return;
  editorDialogIntent=intent;
  editorDialogPath=path;
  editorDialogTrigger=trigger;
@@ -174,7 +238,6 @@ editorDialogConfirm.addEventListener('click',()=>{
    entry?.slot.remove();openTabs.delete(path);
    editorDialog.close();
    selectWorkspaceTab('chat');
-   tabs.hidden=openTabs.size===0;
    renderDraftTree('Removed from this browser workspace. No server changes.');
    editorCreate.focus();
   }

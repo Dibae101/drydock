@@ -199,8 +199,7 @@ async function loadWorkspace(){
    const entry={name:file.path.split('/').at(-1),path:file.path,content:file.content,status:file.status};
    deploymentFiles.set(entry.path,entry);
   }
-  renderDraftTree();
- }catch(_){renderDraftTree('The built-in preview is not available.');}
+ }catch(_){/* Built-in review templates are optional and never appear in Explorer. */}
 }
 loadWorkspace();
 

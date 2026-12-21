@@ -4,7 +4,7 @@
  const workspace=document.getElementById('project-workspace');
  const handle=workspace.querySelector('[data-rail=right]');
  const storage='drydock.panel-widths.v1';
- const min=210, center=368, limit=700, defaultWidth=252;
+ const min=210, center=396, limit=700, defaultWidth=286;
  let desired=null, actual=defaultWidth, drag=null;
  try{
   const data=JSON.parse(localStorage.getItem(storage)||'{}');

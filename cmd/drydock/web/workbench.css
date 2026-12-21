@@ -1,6 +1,6 @@
 /* VS Code workbench structure: title bar, activity rail, primary sidebar, editor, status bar. */
-:root[data-theme=light]{--canvas:#fff;--rail:#f3f3f3;--surface:#f8f8f8;--panel:#fff;--ink:#242424;--secondary:#5c5c5c;--border:#dedede;--hover:#e8e8e8;--accent:#005fb8;--accent-ink:#fff;--accent-soft:#e5f1fb;--focus:#005fb8;--code:#f8f8f8;--activity:#f8f8f8;--selection:#e4e6f1}
-:root[data-theme=dark]{--canvas:#1e1e1e;--rail:#252526;--surface:#181818;--panel:#252526;--ink:#e4e4e4;--secondary:#ababab;--border:#3a3a3a;--hover:#2e2e2e;--accent:#75beff;--accent-ink:#101820;--accent-soft:#25394d;--focus:#75beff;--code:#1e1e1e;--activity:#181818;--selection:#37373d}
+:root[data-theme=light]{--canvas:#fff;--rail:#f7f8fa;--surface:#f2f4f7;--panel:#fff;--ink:#0f1b2a;--secondary:#536174;--border:#d5dbe3;--hover:#e9edf3;--accent:#006ce0;--accent-ink:#fff;--accent-soft:#e8f2ff;--focus:#006ce0;--code:#f4f7fb;--activity:#f4f6f9;--selection:#e0efff;--nav:#232f3e;--nav-ink:#f5f8fc;--nav-hover:#34445a;--spark:#ff9900}
+:root[data-theme=dark]{--canvas:#0f1b2a;--rail:#142235;--surface:#19283b;--panel:#18273a;--ink:#f1f5fa;--secondary:#aab9cc;--border:#35465b;--hover:#24364c;--accent:#78baff;--accent-ink:#101820;--accent-soft:#223c57;--focus:#78baff;--code:#111e2f;--activity:#131f30;--selection:#294563;--nav:#0a1320;--nav-ink:#f5f8fc;--nav-hover:#223247;--spark:#ffad36}
 #project-workspace{
  --workbench-bar-height:35px;--activity-width:48px;--status-height:23px;
  position:relative;display:grid;height:100dvh;min-height:0;overflow:hidden;
@@ -78,3 +78,54 @@
  #workspace-sidebar{position:absolute;z-index:5;top:var(--workbench-bar-height);bottom:var(--status-height);left:var(--activity-width);width:min(252px,calc(100% - 85px));box-shadow:5px 0 16px #0002}
  #project-workspace .rail-splitter[data-rail=right]{display:none}
 }
+
+/* Cloud-console colors, with shared surfaces for the project and Parcel panels. */
+.workbench-bar{background:var(--nav);color:var(--nav-ink);border-color:var(--nav)}
+.workbench-bar .workbench-brand,.workbench-bar #sidebar-toggle{color:var(--nav-ink)}
+.workbench-bar .workbench-brand span{color:var(--spark)}
+#quick-open{background:var(--nav-hover);color:var(--nav-ink);border-color:#64748a}
+.workspace-group{border:1px solid var(--border);border-radius:9px;background:var(--panel);margin:0 0 9px;padding:0;color:var(--ink)}
+.workspace-group>summary{padding:7px 9px;cursor:pointer;font-size:12px;font-weight:700}
+.workspace-group[open]>summary{border-bottom:1px solid var(--border)}
+.workspace-group-body,.workspace-group>.project-tracker{padding:8px;margin:0}
+.workspace-group #history{background:var(--surface);border-color:var(--border);padding:8px;margin:8px 0 0;color:var(--ink);border-radius:7px}
+#history #saved button,.side-demo .side-action button{background:var(--panel);border-color:var(--border);color:var(--ink)}
+#history #saved button:hover,.side-demo .side-action button:hover{background:var(--hover);border-color:var(--accent)}
+.side-demo .side-action{display:grid;gap:3px}
+.side-demo .side-action button{padding:6px;border:1px solid var(--border);border-radius:6px;cursor:pointer}
+.workbench-log-link{color:var(--accent);font-size:12px;padding:3px 4px}
+#recent-projects{margin-top:6px;max-height:215px;overflow:auto}
+#recent-projects li{margin:0 0 3px}
+.project-choice{width:100%;padding:4px 6px;text-align:start;display:grid;gap:1px;background:none;color:var(--ink);border:1px solid transparent;border-radius:5px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.project-choice strong{font-size:12px}
+.project-choice small{font-size:11px;color:var(--secondary)}
+.project-choice:hover{background:var(--hover)}
+.project-choice[aria-current=true]{background:var(--selection);border-color:var(--border)}
+
+/* Comfortable defaults: icon + text navigation, readable chrome, larger controls. */
+#project-workspace{--workbench-bar-height:45px;--activity-width:76px;--status-height:28px;font-size:16px}
+.workbench-brand{font-size:15px}.workbench-brand span{font-size:19px}
+#quick-open{font-size:14px;min-height:30px}
+#sidebar-toggle{padding:5px}
+.workbench-actions button{flex-basis:59px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.workbench-actions svg{width:25px;height:25px}
+.activity-label{font-size:11px;line-height:1.2;font-weight:600}
+.explorer-label{font-size:12px;padding:11px 14px}
+.workbench-panel h2{font-size:15px}
+.workbench-panel .server-file-heading{min-height:36px}
+.workbench-panel .server-file-heading h2{font-size:12px}
+#workspace-sidebar p,#workspace-sidebar .target-state strong,#workspace-sidebar .target-state small{font-size:14px}
+#workspace-tree summary,#workspace-tree .tree-file{font-size:14px;min-height:29px}
+#workspace-tabs button{font-size:14px;min-height:40px}
+#overview .conversation{font-size:16px}
+#overview .composer input,#overview .composer button{font-size:15px}
+#overview .composer button{min-height:38px}
+#overview .thread .message-label{font-size:12px}
+#overview .starter-grid strong{font-size:14px}#overview .starter-grid small{font-size:12px}
+#workspace-sidebar button.rail-action{font-size:13px;min-height:30px}
+.workspace-group>summary,.project-choice strong{font-size:14px}
+.project-choice{padding:7px}
+.project-choice small,.workbench-log-link,.workbench-status,.terminal-header{font-size:12px}
+#terminal-output{font-size:13px}
+@media(max-width:760px){#project-workspace,#project-workspace.sidebar-closed{--activity-width:57px}.workbench-actions button{flex-basis:55px}.activity-label{font-size:10px}.workbench-brand{font-size:12px}.workbench-bar{grid-template-columns:minmax(72px,1fr) minmax(100px,2fr) 28px}}
+@media(max-width:380px){#overview .composer button{font-size:12px;padding-inline:5px}}

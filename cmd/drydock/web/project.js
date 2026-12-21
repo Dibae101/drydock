@@ -6,11 +6,11 @@ const deleteDialog=document.getElementById('project-delete-dialog');
 const deleteCancel=document.getElementById('cancel-project-delete');
 const deleteConfirm=document.getElementById('confirm-project-delete');
 const deleteError=document.getElementById('project-delete-error');
-let deleteSnapshot=null;
+let deleteSnapshot=null, deleteDraftSnapshot=null;
 deleteProject.addEventListener('click',()=>{
  if(deleteProject.hidden||deleteDialog.open)return;
- try{deleteSnapshot=localStorage.getItem(stateKey);}
- catch(_){deleteSnapshot=null;}
+ try{deleteSnapshot=localStorage.getItem(stateKey);deleteDraftSnapshot=draftDeleteSnapshot();}
+ catch(_){return;}
  document.getElementById('project-delete-title').textContent=project.repo?'Delete '+project.repo+'?':'Delete this project?';
  deleteError.hidden=true;deleteConfirm.disabled=false;
  deleteDialog.showModal();deleteCancel.focus();
@@ -25,30 +25,82 @@ deleteConfirm.addEventListener('click',()=>{
    deleteError.textContent='The saved project changed while this card was open. Close this card and verify the project before retrying.';
    deleteError.hidden=false;return;
   }
-  localStorage.removeItem('drydock.server-drafts.v1');
+  const remaining=readRecentProjects().filter(entry=>workspaceID(entry)!==workspaceID(project));
+  removeDraftScope(deleteDraftSnapshot);
+  writeRecentProjects(remaining);
   localStorage.removeItem(stateKey);
- }catch(_){
-  deleteError.textContent='Drydock couldn’t clear the saved project. Nothing was reset.';
+ }catch(error){
+  deleteError.textContent=error.message||'Drydock couldn’t clear the saved project.';
   deleteError.hidden=false;return;
  }
  // Reopen the blank workspace, discarding this tab's pending chat and project state.
  window.location.replace(window.location.pathname+window.location.search);
 });
 const stateKey='drydock.project.v1';
+const recentKey='drydock.projects.v1';
+const recentList=document.getElementById('recent-projects');
+const switchNote=document.getElementById('project-switch-note');
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null};
+function workspaceSelection(value){
+ if(!value||typeof value!=='object')return null;
+ const target=Object.hasOwn(targetNames,value.target)?value.target:'';
+ const repo=typeof value.repo==='string'&&safeName.test(value.repo)?value.repo:'';
+ return target||repo?{target,repo}:null;
+}
+function workspaceID(value){return JSON.stringify([value.target,value.repo.toLowerCase()]);}
+function readRecentProjects(){
+ try{
+  const items=JSON.parse(localStorage.getItem(recentKey)||'[]');
+  return Array.isArray(items)?items.slice(0,24).map(workspaceSelection).filter(Boolean):[];
+ }catch(_){return [];}
+}
+function writeRecentProjects(entries){
+ try{localStorage.setItem(recentKey,JSON.stringify(entries.slice(0,24)));}catch(_){}
+}
 function loadProject(){
  try{
-  const saved=JSON.parse(localStorage.getItem(stateKey)||'null');
-  if(!saved)return;
-  if(Object.hasOwn(targetNames,saved.target))project.target=saved.target;
-  if(typeof saved.repo==='string'&&safeName.test(saved.repo))project.repo=saved.repo;
+  const active=workspaceSelection(JSON.parse(localStorage.getItem(stateKey)||'null'));
+  if(active)Object.assign(project,active);
  }catch(_){}
 }
 function saveProject(){
- try{localStorage.setItem(stateKey,JSON.stringify({target:project.target,repo:project.repo}));}catch(_){}
+ const active=workspaceSelection(project);
+ if(!active)return;
+ try{localStorage.setItem(stateKey,JSON.stringify(active));}catch(_){}
+ const entries=readRecentProjects();
+ if(workspaceID(entries[0]??{repo:'',target:''})!==workspaceID(active))
+  writeRecentProjects([active,...entries.filter(entry=>workspaceID(entry)!==workspaceID(active))]);
+}
+function switchWorkspace(entry){
+ if(hasUnsavedDrafts()){
+  switchNote.textContent='Save your open draft edits before switching workspaces.';
+  switchNote.hidden=false;return;
+ }
+ try{
+  if(entry)localStorage.setItem(stateKey,JSON.stringify(entry));
+  else localStorage.removeItem(stateKey);
+ }catch(_){switchNote.textContent='Could not switch workspaces.';switchNote.hidden=false;return;}
+ window.location.replace(window.location.pathname+window.location.search);
+}
+document.getElementById('new-project').addEventListener('click',()=>switchWorkspace(null));
+function renderRecentProjects(){
+ recentList.replaceChildren();
+ const entries=readRecentProjects();
+ if(!entries.length){add('li','No saved workspaces yet.',recentList,'muted');return;}
+ for(const entry of entries){
+  const li=add('li','',recentList);
+  const button=add('button','',li,'project-choice');
+  button.type='button';
+  const selected=workspaceID(entry)===workspaceID(project);
+  if(selected)button.setAttribute('aria-current','true');
+  add('strong',entry.repo||'Untitled deployment',button);
+  add('small',targetNames[entry.target]||'No target selected',button);
+  button.addEventListener('click',()=>{if(!selected)switchWorkspace(entry);});
+ }
 }
 function renderProject(){
+ renderRecentProjects();
  titleProject.textContent=project.repo||'Deployment plan';
  deleteProject.hidden=!(project.repo||project.target||project.method||project.draft);
  const target=project.target?targetNames[project.target]:'No target selected';
@@ -263,15 +315,17 @@ document.addEventListener('drydock:target',({detail})=>{
  if(!detail.pending&&detail.report?.reachable)project.probe=detail.report;
  else if(project.target!==detail.target||!detail.pending)project.probe=null;
  Object.assign(project,{target:detail.target,pending:detail.pending});
- saveProject();renderProject();renderTools();
+ saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo);
 });
 document.addEventListener('drydock:repo',({detail})=>{
  if(!safeName.test(detail.Repo))return;
  if(project.repo!==detail.Repo)project.draft=false;
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
- saveProject();renderProject();renderTools();
+ saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo);
 });
 document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject();});
 document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});
-loadProject();renderProject();renderTools();
+loadProject();
+if(project.target)showWaterfall(project.target,null);
+renderProject();renderTools();selectDraftScope(project.target,project.repo);loadDraftProfiles();
 if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);
