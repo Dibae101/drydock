@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -375,6 +377,24 @@ func TestLocalDraftReturnsOnePathOnlyAfterSupportedToolChoice(t *testing.T) {
 		}
 		if c.want == 200 && !strings.Contains(w.Body.String(), "deploy/Dockerfile") {
 			t.Fatalf("wrong path: %s", w.Body.String())
+		}
+	}
+}
+
+func TestDeploymentDraftActionIsOnlyOfferedInAuthorizedPreviewContext(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		return "I can prepare a local preview.\nWorkspace action: draft-preview", nil
+	}, nil)
+	for _, c := range []struct {
+		phase       string
+		allow, want bool
+	}{{"prepare", true, true}, {"prepare", false, false}, {"target", true, false}} {
+		body := fmt.Sprintf("{\"mode\":\"deployment\",\"phase\":%q,\"canPreviewDraft\":%t,\"messages\":[{\"role\":\"user\",\"content\":\"Can you help with the draft?\"}]}", c.phase, c.allow)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != 200 || strings.Contains(w.Body.String(), "\"action\":\"draft-preview\"") != c.want {
+			t.Fatalf("%d %s", w.Code, w.Body.String())
 		}
 	}
 }

@@ -41,7 +41,7 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions};
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -76,14 +76,35 @@ function planningReplyAnswer(message,focus=''){
   if(/^(?:run |host |use )?(?:jenkins )?(?:on|in) (?:a |my |the )?(?:separate|dedicated|another) (?:server|host|machine)$/.test(m))return {'jenkins-host':'separate-server'};
   if(/^(?:run |host |use )?(?:jenkins )?(?:on|in) (?:this computer|my mac|my laptop|locally)$/.test(m)||m==='run jenkins locally')return {'jenkins-host':'local'};
  }
- if(focus==='jenkins-checkout'){
-  const choice=m.replace(/^(?:use|choose|keep|go with) (?:a |the )?/,'');
+ if(focus==='django-host'&&/^(?:(?:yes[, ]+)?(?:use|keep|choose) )?(?:the )?server(?:['’]?s)? (?:public )?ip(?: address)?(?: is fine)?(?: for now)?$/.test(m))return {'django-host':'server-ip'};
+ if(focus==='django-host'){
+  const domain=m.match(/^(?:(?:yes[, ]+)?(?:use|keep|choose) (?:the domain )?|domain(?: is|:)? )?((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62})$/)?.[1];
+  if(domain&&domain.length<=253)return {'django-host':'domain:'+domain};
+ }
+ if(focus==='django-debug'&&/^(?:yes(?:[, ]+do it)?|(?:turn|set|keep) (?:django )?debug (?:off|false)|debug\s*=\s*false)$/.test(m))return {'django-debug':'off'};
+ if(focus==='django-secret'&&/^(?:(?:use|read(?: it)? from) (?:an? |the )?)?(?:env(?:ironment)? variable|django_secret_key)$/.test(m))return {'django-secret':'environment'};
+ if(focus==='jenkins-checkout'||/\b(?:anonymous https|jenkins checkout)\b/.test(m)){
+  const choice=m.replace(/^(?:yes|okay|ok|sure)[, ]+/,'').replace(/^(?:use|choose|keep|go with) (?:a |the )?/,'').replace(/(?: for now| and continue)+$/,'');
   const values={
    'read-only deploy key':'deploy-key','deploy key':'deploy-key','github app':'github-app',
    'https credential':'https','jenkins-stored https credential':'https',
-   'anonymous https':'public','public checkout':'public','no credential':'public','no credentials':'public'
+   'anonymous':'public','anonymous https':'public','public checkout':'public','no credential':'public','no credentials':'public'
   };
   if(Object.hasOwn(values,choice))return {'jenkins-checkout':values[choice]};
  }
  return null;
+}
+
+// Planning references to the server must not start a second SSH intake.
+function sshSetupTurn(message,verified,alreadyConfiguring){
+ if(!verified||alreadyConfiguring)return true;
+ return /^(?:ssh\s+)?[a-z_][\w.-]*@[a-z\d.:[\]-]+$/i.test(message.trim())||
+  /\b(?:different|another|new|replace|change)\b.{0,36}\b(?:server|ssh|target|host)\b/i.test(message);
+}
+function draftChatRequest(message){
+ const text=message.trim();
+ if(/\?|\b(?:how|why|don['’]t|do not|without|not yet)\b/i.test(text))return false;
+ return /\b(?:prepare|generate|create|write|draft|build)\b.{0,90}\b(?:deployment files?|drafts?|jenkinsfile|jenkins pipeline|dockerfile|compose|playbook)\b/i.test(text)||
+  /^(?:please )?(?:prepare|generate|create|write|draft) (?:the |next )?(?:drafts?|deployment files?)[.!]?$/i.test(text)||
+  /\b(?:help me|work on your own)\b.{0,95}\b(?:create|write|draft) (?:those|them)\b/i.test(text);
 }
