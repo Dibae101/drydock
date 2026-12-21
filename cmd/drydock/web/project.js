@@ -338,6 +338,14 @@ document.addEventListener('drydock:repo',({detail})=>{
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
  saveProject();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);renderProject();renderTools();
 });
+document.addEventListener('drydock:archive-removed',({detail})=>{
+ if(project.repo!==detail||!archiveID.test(detail))return;
+ Object.assign(project,{repo:'',repoFresh:false,facts:null,draft:false,method:'',dockerPreflight:null});
+ clearPendingCloud();
+ selectDraftScope(project.target,'',project.probe?.reachable&&!project.pending);
+ renderProject();renderTools();
+ document.dispatchEvent(new Event('drydock:source-cleared'));
+});
 document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject();});
 document.addEventListener('drydock:workspace-ready',renderProject);
 document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});

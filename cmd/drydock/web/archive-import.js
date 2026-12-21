@@ -6,10 +6,40 @@
  const input=document.getElementById('archive-input');
  const status=document.getElementById('archive-status');
  const archiveTree=document.getElementById('archive-tree');
- let entries=new Map(), active='', busy=false;
+ const actions=document.getElementById('archive-actions');
+ const resume=document.getElementById('archive-resume');
+ const remove=document.getElementById('archive-remove');
+ const dialog=document.getElementById('archive-remove-dialog');
+ let entries=new Map(), active='', busy=false, chatResume=null, removalSource='';
  const current=()=>active&&project.repo===active;
  window.drydockArchive={entry:path=>current()?entries.get(path):undefined};
  function tell(message){status.hidden=false;status.textContent=message;}
+ function closeSourceTabs(){
+  for(const [key,entry] of openTabs)if(key.startsWith('archive:')){
+   entry.slot.remove();openTabs.delete(key);
+   if(activeTab===key)selectWorkspaceTab('chat');
+  }
+ }
+ function hideImport(){
+  active='';entries.clear();archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
+  actions.hidden=true;chatResume?.remove();chatResume=null;
+  closeSourceTabs();
+ }
+ resume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+ remove.addEventListener('click',()=>{
+  if(!current()||busy||dialog.open)return;
+  if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
+  removalSource=active;dialog.returnValue='cancel';dialog.showModal();
+ });
+ dialog.addEventListener('close',()=>{
+  if(dialog.returnValue!=='remove'||active!==removalSource||!current()||busy)return;
+  if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
+  const id=active;
+  hideImport();
+  document.dispatchEvent(new CustomEvent('drydock:archive-removed',{detail:id}));
+  tell('Import removed. Your original ZIP and deployment drafts are unchanged.');
+  browse.focus({preventScroll:true});
+ });
  function makeTree(name){
   const root={dirs:new Map(),files:[]};
   const directory=(parts)=>{
@@ -58,10 +88,8 @@
    const report=await response.json();
    if(project.repo!==source||hasUnsavedDrafts()){tell('Workspace changed during import. Select the ZIP again to open it here.');return;}
    if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries))throw Error('Drydock could not read this ZIP.');
-   for(const [key,entry] of openTabs)if(key.startsWith('archive:')){
-    entry.slot.remove();openTabs.delete(key);
-    if(activeTab===key)selectWorkspaceTab('chat');
-   }
+   closeSourceTabs();
+   chatResume?.remove();
    entries=new Map(report.Entries.map(entry=>[entry.Path,entry]));
    active=report.Repo;
    report.ArchiveName=file.name.slice(0,120);
@@ -71,11 +99,9 @@
    tell(count+' file'+(count===1?'':'s')+' opened locally for this session. Nothing was sent to a server.');
    const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' as a local project. Browse its folders in Files and continue when you’re ready.');
    if(report.Signals.length)add('p',report.Signals.join(' · '),card,'muted');
-   const next=add('button','Continue deployment setup',card,'rail-action');next.type='button';
-   next.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
-   const resume=add('button','Continue setup',widget,'rail-action');resume.type='button';resume.dataset.archiveResume='';
-   for(const previous of widget.querySelectorAll('[data-archive-resume]'))if(previous!==resume)previous.remove();
-   resume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+   chatResume=add('button','Continue deployment setup',card,'rail-action');chatResume.type='button';
+   chatResume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+   actions.hidden=false;
   }catch(error){tell(error.message||'Drydock could not inspect this ZIP.');}
   finally{busy=false;browse.disabled=false;input.value='';}
  }
@@ -90,14 +116,7 @@
  });
  document.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer.types).includes('Files')&&widget.contains(event.target))event.preventDefault();});
  document.addEventListener('drydock:repo',event=>{
-  if(active&&event.detail.Repo!==active){
-   active='';entries.clear();archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
-   widget.querySelector('[data-archive-resume]')?.remove();
-   for(const [key,entry] of openTabs)if(key.startsWith('archive:')){
-    entry.slot.remove();openTabs.delete(key);
-    if(activeTab===key)selectWorkspaceTab('chat');
-   }
-  }
+  if(active&&event.detail.Repo!==active)hideImport();
  });
  document.getElementById('archive-repo').addEventListener('click',()=>document.dispatchEvent(new Event('drydock:choose-repository')));
  document.addEventListener('drydock:open-archive',()=>{

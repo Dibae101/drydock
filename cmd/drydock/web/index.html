@@ -53,7 +53,12 @@
   <button id="archive-browse" class="rail-action" type="button">Choose ZIP</button><input id="archive-input" type="file" accept=".zip,application/zip" hidden>
  </div>
  <button id="archive-repo" class="rail-action" type="button">Use a GitHub link instead <span aria-hidden="true">↗</span></button>
- <p id="archive-status" role="status" hidden></p><nav id="archive-tree" aria-label="Imported project files" hidden></nav>
+ <p id="archive-status" role="status" hidden></p><nav id="archive-tree" aria-label="Imported project files" hidden></nav><div id="archive-actions" hidden><button id="archive-resume" class="rail-action" type="button">Continue setup</button><button id="archive-remove" class="rail-action" type="button">Remove imported ZIP</button></div>
+ <dialog id="archive-remove-dialog" class="delete-dialog" aria-labelledby="archive-remove-title" aria-describedby="archive-remove-note">
+  <h2 id="archive-remove-title">Remove imported ZIP?</h2>
+  <p id="archive-remove-note">This clears the local preview and closes its file tabs. The original ZIP, deployment drafts, and server connection are kept.</p>
+  <form method="dialog"><button value="cancel" autofocus class="rail-action">Cancel</button><button value="remove" class="danger-button">Remove import</button></form>
+ </dialog>
 </section>
 <section id="deployment-files" class="files-card" aria-labelledby="deploy-files-title">
  <header class="files-card-head">

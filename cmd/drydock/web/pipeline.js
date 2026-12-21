@@ -289,6 +289,7 @@
  document.addEventListener('drydock:aws-security',showAWSSecurity);
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
  document.addEventListener('drydock:choose-repository',promptForRepo);
+ document.addEventListener('drydock:source-cleared',()=>{activeCard?.remove();activeCard=null;render();});
  function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
  for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
   document.getElementById(id).addEventListener('click',()=>writeGuide());
