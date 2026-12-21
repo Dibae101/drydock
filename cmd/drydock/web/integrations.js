@@ -7,6 +7,25 @@
  const status=document.getElementById('integration-target');
  const connect=document.getElementById('integration-connect');
  const reload=document.getElementById('integration-reload');
+ const panel=document.getElementById('panel-tools');
+ const connection=document.getElementById('integration-connection');
+ const connectionName=document.getElementById('integration-connection-name');
+ const connectionDetail=document.getElementById('integration-connection-detail');
+ const connectionAction=document.getElementById('integration-connection-action');
+ const filter=document.getElementById('integration-library-filter');
+ const filterLabel=document.getElementById('integration-filter-label');
+ const pinCount=document.getElementById('integration-pin-count');
+ const total=document.getElementById('integration-library-total');
+ const tiles=[...panel.querySelectorAll('[data-integrations-group]')];
+ const groups=new Map([
+  ['code',['Source control','Runtime']],
+  ['infra',['Infrastructure','Configuration']],
+  ['build',['CI','CI/CD','Build tools']],
+  ['delivery',['Containers','Delivery','Registries & artifacts']],
+  ['monitor',['Monitoring']],
+  ['edge',['Edge & networking','Security & quality']]
+ ]);
+ let group='';
  const pinKey='drydock.integration-pins.v1';
  const isID=id=>typeof id==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9+-]{0,63}$/.test(id);
  const pins=new Set();
@@ -41,6 +60,17 @@
    project.target?'Connection not verified: '+targetLabel():'Choose a tool action to pick a target, or continue deployment.';
   connect.hidden=!project.target||verified();
   connect.disabled=project.pending;
+  const state=project.pending?'checking':verified()?'connected':project.target?'unverified':'no-target';
+  connection.dataset.state=state;
+  connectionName.textContent=targetLabel();
+  connectionDetail.textContent={
+   'checking':'Checking the connection…',
+   'connected':'Ready for read-only tool checks.',
+   'unverified':'Verify this connection to check installed tools.',
+   'no-target':'Choose a server to check installed tools.'
+  }[state];
+  connectionAction.hidden=state==='checking';
+  connectionAction.textContent=verified()?'Change target':project.target?'Verify':'Choose target';
   for(const [tool,card] of cards){
    if(card.check)card.check.disabled=project.pending||card.checkBusy;
    if(card.plan)card.plan.disabled=project.pending||card.planBusy;
@@ -56,7 +86,7 @@
   }
   control.setAttribute('aria-pressed',String(pin));
   control.textContent=pin?'Pinned':'Pin';
-  if(pinnedOnly.checked)render();
+  if(pinnedOnly.checked)render();else renderOverview();
  }
  async function detect(tool,buttonEl,result){
   if(buttonEl.disabled)return;
@@ -189,14 +219,25 @@
    if(sameTarget(stamp))msg.textContent=error.message||'Could not prepare the plan.';
   }finally{card.planBusy=false;if(sameTarget(stamp))control.disabled=project.pending;}
  }
+ function renderOverview(){
+  pinCount.textContent=pins.size?'Pinned ('+pins.size+')':'Pinned';
+  total.textContent=catalog?catalog.length+' tools':'';
+  filter.hidden=!group;
+  for(const tile of tiles){
+   const active=tile.dataset.integrationsGroup===group;
+   tile.setAttribute('aria-pressed',String(active));
+   if(active)filterLabel.textContent=tile.querySelector('.integration-tile-name').textContent;
+  }
+ }
  function render(){
+  renderOverview();
   items.replaceChildren();cards.clear();
   reload.hidden=!failed;
   if(!catalog){add('p',failed?'Could not load the tool library.':'Loading tools…',items,'muted');syncTarget();return;}
   const query=search.value.trim().toLowerCase();
-  const matched=catalog.filter(tool=>(!pinnedOnly.checked||pins.has(tool.ID))&&
+  const matched=catalog.filter(tool=>(!group||groups.get(group).includes(tool.Category))&&(!pinnedOnly.checked||pins.has(tool.ID))&&
    [tool.Label,tool.Category,tool.ID].map(clean).join(' ').toLowerCase().includes(query));
-  if(!matched.length)add('p','No tools match this filter.',items,'muted');
+  if(!matched.length)add('p',pinnedOnly.checked&&!pins.size?'No pinned tools yet. Browse the library and pin a tool to save it here.':'No tools match this filter.',items,'muted');
   for(const tool of matched){
    const card=add('article','',items,'integration-library-card');
    const header=add('div','',card,'integration-library-head');
@@ -250,16 +291,29 @@
  library.addEventListener('toggle',()=>{if(library.open)load();});
  search.addEventListener('input',render);
  pinnedOnly.addEventListener('change',render);
- document.getElementById('integration-open-settings').addEventListener('click',()=>{
-  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));library.open=true;search.focus();
+ function openLibrary({category='',onlyPins=false,query=''}={}){
+  group=category;pinnedOnly.checked=onlyPins;search.value=query;library.open=true;
+  load();render();
+  library.scrollIntoView({block:'start',inline:'nearest'});
+  search.focus({preventScroll:true});
+ }
+ document.getElementById('integration-browse').addEventListener('click',()=>openLibrary());
+ document.getElementById('integration-show-pins').addEventListener('click',()=>openLibrary({onlyPins:true}));
+ for(const tile of tiles)tile.addEventListener('click',()=>openLibrary({category:tile.dataset.integrationsGroup}));
+ document.getElementById('integration-clear-filter').addEventListener('click',()=>{group='';render();search.focus({preventScroll:true});});
+ connectionAction.addEventListener('click',()=>{
+  if(project.target&&!verified()){checkTarget(project.target,{quiet:true});return;}
+  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
  });
+ document.getElementById('integration-open-settings').addEventListener('click',()=>{
+  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));openLibrary();
+ });
+ new MutationObserver(()=>{if(!panel.hidden&&!failed)load();}).observe(panel,{attributes:true,attributeFilter:['hidden']});
+ renderOverview();syncTarget();
  document.addEventListener('drydock:integration',event=>{
   if(!isID(event.detail))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));
-  library.open=true;
-  pinnedOnly.checked=false;
-  search.value=event.detail;
-  load();render();search.focus();
+  openLibrary({query:event.detail});
  });
  document.addEventListener('drydock:target',()=>{
   if(project.target!==actualTarget){actualTarget=project.target;targetVersion++;render();}
