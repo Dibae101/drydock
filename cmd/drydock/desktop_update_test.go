@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDesktopWindowRejectsRequestsOutsideItsSession(t *testing.T) {
@@ -63,5 +65,21 @@ func TestWindowsTerminalRejectsUncataloguedCommands(t *testing.T) {
 		if _, ok := windowsTerminalScripts[item.ID]; !ok {
 			t.Fatalf("Windows catalog is missing %q", item.ID)
 		}
+	}
+}
+
+func TestWindowsNativeLocalReadinessAndDiskCommand(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("native Windows runner required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	var checks targetCheck
+	if err := localCheck(ctx, &checks); err != nil || !checks.Reachable || checks.OS != "Windows" || checks.RAMGiB <= 0 {
+		t.Fatalf("Windows profile could not be verified: %+v, %v", checks, err)
+	}
+	result, err := executeBoundTargetCommand(ctx, "local", "df -h .", "", "")
+	if err != nil || result.Status != "completed" || !strings.Contains(result.Output, "Free") {
+		t.Fatalf("Windows disk check: %s %q %v", result.Status, result.Output, err)
 	}
 }

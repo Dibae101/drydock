@@ -45,7 +45,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go test ./...
+          if [[ "${{ matrix.os }}" == windows ]]; then
+            # Unix credential/profile tests require POSIX file modes.
+            go test ./cmd/drydock -run 'TestDesktop|TestWindows'
+          else
+            go test ./...
+          fi
           node --test tests/*.cjs
           node --check desktop/main.cjs
           VERSION=$(node -p "require('./desktop/package.json').version")
