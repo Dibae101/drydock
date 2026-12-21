@@ -1,5 +1,17 @@
 'use strict';
 
+const sideChatMenu=document.getElementById('side-chat-menu');
+sideChatMenu.addEventListener('click',event=>{
+ if(event.target.closest('.side-chat-options button'))sideChatMenu.open=false;
+},true);
+sideChatMenu.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&sideChatMenu.open){
+  event.preventDefault();sideChatMenu.open=false;sideChatMenu.querySelector('summary').focus();
+ }
+});
+document.addEventListener('pointerdown',event=>{
+ if(sideChatMenu.open&&!sideChatMenu.contains(event.target))sideChatMenu.open=false;
+});
 const sidePanel=document.getElementById('btw-panel');
 const sideToggle=document.getElementById('btw-toggle');
 const sideClose=document.getElementById('btw-close');
@@ -13,7 +25,7 @@ const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9
 function showSide(open){
  sidePanel.hidden=!open;
  sideToggle.setAttribute('aria-expanded',String(open));
- if(open){document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
+ if(open){sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
  else if(!panes.chat.hidden)promptInput.focus();
 }
 sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
@@ -100,16 +112,52 @@ function targetHint(message){
  ].filter(([,match])=>match.test(message));
  return targets.length===1?targets[0][0]:'';
 }
-function suggestTargets(card,likely){
+function suggestTargets(card,likely,onSelect=chooseTarget){
  const actions=add('div','',card,'suggested-targets');
  for(const id of likely?[likely]:['local','aws','azure']){
   const b=add('button',likely?'Check '+targetNames[id]:targetNames[id],actions,'rail-action');
   b.type='button';
   b.addEventListener('click',async()=>{
    if(checkingTarget||lane.deployment.busy)return;
-   actions.remove();await chooseTarget(id);
+   actions.remove();await onSelect(id);
   });
  }
+}
+function guideAction(label,detail,{target=false,actionLabel='',action=null}={}){
+ selectWorkspaceTab('chat');
+ if(!sidePanel.hidden)showSide(false);
+ document.dispatchEvent(new Event('drydock:close-setup'));
+ const verified=()=>!!(project.target&&project.probe?.reachable&&!project.pending);
+ const card=showMessage(thread,'assistant',label+' · '+detail);
+ const button=(label,onClick)=>{
+  const item=add('button',label,add('div','',card,'suggested-targets'),'rail-action');
+  item.type='button';item.addEventListener('click',onClick);return item;
+ };
+ function ready(){
+  if(action&&actionLabel)button(actionLabel,action);
+ }
+ if(target&&!verified()){
+  const status=add('p','Choose where to work. A successful connection check unlocks this action; it does not run it.',card,'muted');
+  function offer(){
+   suggestTargets(card,'',async id=>{
+    status.textContent='Checking '+targetNames[id]+'…';
+    await checkTarget(id,{quiet:true});
+    if(verified()&&project.target===id){
+     status.textContent=targetNames[id]+' is connected. You can return to '+label+'.';
+     ready();
+    }else{
+     status.textContent=targetNames[id]+' is not verified. Open Cloud Platforms to configure or check the VM, or try another target.';
+     offer();
+    }
+    status.scrollIntoView({block:'nearest'});
+   });
+  }
+  offer();
+  button('Open Cloud Platforms',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'})));
+ }else ready();
+ card.setAttribute('tabindex','-1');card.focus({preventScroll:true});
+ card.scrollIntoView({block:'nearest'});
+ return card;
 }
 async function chooseTarget(id){
  showMessage(thread,'user','Check '+targetNames[id]);

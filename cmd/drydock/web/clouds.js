@@ -134,5 +134,8 @@
  document.getElementById('cloud-setup-chat').addEventListener('click',()=>{
   document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:selected}}));
  });
+ document.getElementById('aws-chat-guide').addEventListener('click',()=>guideAction('AWS account check','Run the official SSO steps from Terminal on this computer. After signing in with AWS, return to Cloud → AWS, refresh profiles, select a profile and region, and check the account. A VM SSH connection does not unlock this check.',{
+  actionLabel:'Open /setup for AWS',action:()=>document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:'aws'}}))
+ }));
  refreshControls();
 }

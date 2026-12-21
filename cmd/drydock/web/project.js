@@ -320,17 +320,17 @@ document.addEventListener('drydock:target',({detail})=>{
  if(!detail.pending&&detail.report?.reachable)project.probe=detail.report;
  else if(project.target!==detail.target||!detail.pending)project.probe=null;
  Object.assign(project,{target:detail.target,pending:detail.pending});
- saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo);
+ saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
 });
 document.addEventListener('drydock:repo',({detail})=>{
  if(!safeName.test(detail.Repo))return;
  if(project.repo!==detail.Repo)project.draft=false;
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
- saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo);
+ saveProject();renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
 });
 document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject();});
 document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});
 loadProject();
 if(project.target)showWaterfall(project.target,null);
-renderProject();renderTools();selectDraftScope(project.target,project.repo);loadDraftProfiles();
+renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);loadDraftProfiles();
 if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);

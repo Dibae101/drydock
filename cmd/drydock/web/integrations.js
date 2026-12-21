@@ -16,7 +16,6 @@
  }catch(_){}
  let catalog=null, loading=false, failed=false, targetVersion=0, actualTarget=project.target;
  const cards=new Map();
- let targetChoice=null;
  const handBack=()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
  const button=(parent,label,action)=>{
   const b=add('button',label,parent,'rail-action');
@@ -29,45 +28,13 @@
  function remind(tool,message){
   if(message)document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:tool.Label,message:message.slice(0,280)}}));
  }
- function showTargetChoice(tool,choice){
-  const card=cards.get(tool);
-  if(!card)return;
-  const {guided,check,plan}=card;
-  guided.replaceChildren();
-  if(project.pending){add('p','Checking '+targetLabel()+'… No package action has run.',guided,'muted');return;}
-  if(verified()){
-   add('p',targetLabel()+' is ready. Select '+(choice.intent==='prepare'?'Prepare install':'Check installed')+' when you’re ready; nothing has been installed.',guided,'muted');
-   return;
-  }
-  add('p',project.target?'Connection is not verified. Check again or choose another target.':'Choose a target to check its connection first.',guided,'muted');
-  const choices=add('div','',guided,'integration-actions');
-  for(const target of ['local','aws','azure']){
-   button(choices,targetNames[target],()=>chooseToolTarget(tool,target,choice.intent));
-  }
-  const current=choice.intent==='prepare'?plan:check;
-  if(!guided.contains(document.activeElement)&&document.activeElement===current)choices.querySelector('button')?.focus();
+ function integrationGuide(tool,intent,detail){
+  guideAction(tool.Label,detail||('Verify a target, then return to Integrations and select '+(intent==='prepare'?'Prepare install. An install needs a matching rehearsal and exact-target approval.':'Check installed. The check is read-only.' )),{
+   target:!detail,actionLabel:'Open '+tool.Label+' in Integrations',
+   action:()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:tool.ID}))
+  });
  }
- async function chooseToolTarget(tool,target,intent){
-  if(project.pending)return;
-  const choice=targetChoice={id:tool.ID,target,intent};
-  if(verified()&&project.target===target){showTargetChoice(tool,choice);return;}
-  const log=beginDrydockTerminal(targetNames[target],'Check connection for '+tool.Label+' · read-only');
-  try{
-   await checkTarget(target,{quiet:true});
-   if(targetChoice!==choice)return;
-   if(project.target===target&&verified()){
-    const message=targetNames[target]+' connection verified. '+tool.Label+' is optional; choose the next action explicitly.';
-    writeDrydockTerminal(log,message);
-    const card=cards.get(tool);
-    (intent==='prepare'?card?.plan:card?.check)?.focus();
-   }else writeDrydockTerminal(log,'Connection not verified. No tool check or install ran.');
-   showTargetChoice(tool,choice);
-  }catch(_){writeDrydockTerminal(log,'Connection could not be checked. No tool action ran.');}
- }
- function guideTarget(tool,intent){
-  targetChoice={id:tool.ID,target:project.target,intent};
-  showTargetChoice(tool,targetChoice);
- }
+ function guideTarget(tool,intent){integrationGuide(tool,intent);}
  function syncTarget(){
   status.textContent=project.pending?'Checking '+targetLabel()+'…':
    verified()?'Connected: '+targetLabel():
@@ -77,7 +44,6 @@
   for(const [tool,card] of cards){
    if(card.check)card.check.disabled=project.pending||card.checkBusy;
    if(card.plan)card.plan.disabled=project.pending||card.planBusy;
-   if(targetChoice?.id===tool.ID)showTargetChoice(tool,targetChoice);
   }
  }
  function savePin(tool,control){
@@ -95,7 +61,6 @@
  async function detect(tool,buttonEl,result){
   if(buttonEl.disabled)return;
   if(!verified()){guideTarget(tool,'check');return;}
-  targetChoice=null;
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();card.checkBusy=true;
   card.review?.remove();card.review=null;
@@ -180,7 +145,6 @@
  async function prepare(tool,control,box){
   if(control.disabled)return;
   if(!verified()){guideTarget(tool,'prepare');return;}
-  targetChoice=null;
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();
   if(project.target==='local'){
@@ -211,6 +175,7 @@
    if(plan.State==='unchanged')remind(tool,note);
    else if(plan.State==='awaiting-approval')remind(tool,'An optional install plan is ready for separate review. Nothing was installed.');
    else if(plan.State==='blocked')remind(tool,note);
+   if(plan.State==='blocked')button(box,'Review next step in chat',()=>integrationGuide(tool,'prepare',note+' Nothing has been installed. Once the blocker is resolved, prepare a fresh plan for the exact server.'));
    if(plan.State==='awaiting-approval'&&plan.Target===target&&plan.ID&&plan.Host&&plan.Recipe&&plan.Digest)
     approvePrompt(tool,plan,box,stamp);
    else if(plan.Recipe){
@@ -262,6 +227,7 @@
      link.href=guide.href;link.target='_blank';link.rel='noopener noreferrer';
     }
    }catch(_){}
+   if(tool.Mode==='guided')button(actions,'Get setup guidance in chat',()=>integrationGuide(tool,'guide','Drydock can check for this tool, but has no installer for it. Use the official guide for the selected platform, then return to Integrations → Check installed. You can also choose a supported alternative and continue the deployment plan.'));
    button(actions,'Continue deployment',handBack);
    cards.set(tool,{check,plan,guided,review:null,checkBusy:false,planBusy:false});
   }
@@ -296,7 +262,7 @@
   load();render();search.focus();
  });
  document.addEventListener('drydock:target',()=>{
-  if(project.target!==actualTarget){actualTarget=project.target;targetVersion++;if(targetChoice?.target!==actualTarget)targetChoice=null;render();}
+  if(project.target!==actualTarget){actualTarget=project.target;targetVersion++;render();}
   else syncTarget();
  });
 }

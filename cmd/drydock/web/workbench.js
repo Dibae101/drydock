@@ -105,6 +105,10 @@ function writeDrydockTerminal(id,text,at,command=false){
  const controls=document.getElementById('terminal-controls');
  const server=document.getElementById('terminal-server');
  const connect=document.getElementById('terminal-connect');
+ const guide=document.getElementById('terminal-connect-guide');
+ guide.addEventListener('click',()=>guideAction('Terminal','Choose a target and verify its connection. Then open Terminal → Run command and select a supported read-only check. For changes, use a reviewed plan and approve the exact target.',{
+  target:true,actionLabel:'Open Terminal commands',action:()=>{setDrydockTerminal(true);if(controls.hidden)menu.click();else command.focus();}
+ }));
  const form=document.getElementById('terminal-command-form');
  const command=document.getElementById('terminal-command');
  const execute=document.getElementById('terminal-run');
@@ -114,7 +118,7 @@ function writeDrydockTerminal(id,text,at,command=false){
  const verified=()=>server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
  function sync(){
   const connected=verified();
-  form.hidden=!connected;
+  form.hidden=!connected;guide.hidden=!!connected;
   connect.disabled=!server.value||project.pending||busy;
   execute.disabled=!connected||busy||!available.has(command.value);
   const choice=available.get(command.value);

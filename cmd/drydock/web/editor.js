@@ -2,12 +2,14 @@
 // Local drafts are isolated per configured destination and repository.
 const legacyDraftKey='drydock.server-drafts.v1';
 const scopeDraftPrefix='drydock.server-drafts.v2:';
+let draftTargetVerified=false;
 let serverDraftKey=null, serverDraftRaw=null, serverDrafts=new Map(), unsavedServerDrafts=new Map();
 const unsavedDraftScopes=new Map();
 let draftProfiles=null;
 let currentDraftTarget='', currentDraftRepo='';
 const editorSave=document.getElementById('workspace-save');
 const editorDelete=document.getElementById('workspace-delete');
+const editorGuide=document.getElementById('workspace-file-guide');
 const editorCreate=document.getElementById('workspace-create');
 const editorNotice=document.getElementById('workspace-editor-status');
 const editorCaret=document.getElementById('workspace-caret');
@@ -47,7 +49,9 @@ async function loadDraftProfiles(){
  }catch(_){draftProfiles={};}
  selectDraftScope(currentDraftTarget,currentDraftRepo);
 }
-function selectDraftScope(target, repo){
+function selectDraftScope(target, repo, verified=draftTargetVerified&&target===currentDraftTarget){
+ const wasEditable=canWriteServerDrafts();
+ draftTargetVerified=!!verified;
  currentDraftTarget=target;currentDraftRepo=repo;
  const profile=Object.hasOwn(draftProfiles??{},target)?draftProfiles[target]:null;
  const next=profile?scopeDraftPrefix+JSON.stringify([target,profile,repo.toLowerCase()]):null;
@@ -72,11 +76,15 @@ function selectDraftScope(target, repo){
    serverDrafts=parseStoredDrafts(serverDraftRaw);
   }catch(_){editorFetchNote='Saved drafts could not be read.';serverDraftKey=null;}
  }
- editorCreate.hidden=!serverDraftKey;
+ editorCreate.hidden=!canWriteServerDrafts();
+ editorGuide.hidden=canWriteServerDrafts();
+ if(!canWriteServerDrafts()&&editorDialog.open)editorDialog.close();
+ if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat'&&activeTab!=='parcel')showDraftEditor(activeTab);
  renderDraftTree();
 }
+function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified;}
 function writeServerDraft(path,value){
- if(!serverDraftKey)throw Error('Select a configured server before editing a draft.');
+ if(!canWriteServerDrafts())throw Error('Choose a platform and verify its connection before changing deployment drafts.');
  const next=new Map(serverDrafts);
  if(value===null)next.delete(path);else next.set(path,value);
  const payload=JSON.stringify([...next]);
@@ -170,15 +178,15 @@ function showDraftEditor(key){
  const path=isOriginal?key.slice('original:'.length):key;
  const file=isOriginal?deploymentFiles.get(path):visibleServerDrafts().get(path);
  if(!file){selectWorkspaceTab('chat');return;}
- const editable=!isOriginal&&!!serverDraftKey&&validServerDraftPath(path)&&file.content.length<=64000;
- const pending=editable&&unsavedServerDrafts.has(path);
+ const editable=!isOriginal&&canWriteServerDrafts()&&validServerDraftPath(path)&&file.content.length<=64000;
+ const pending=!isOriginal&&unsavedServerDrafts.has(path);
  fileTitle.textContent=file.path;
  editorFileNote.textContent=isOriginal?'Built-in original · read-only':serverDrafts.has(path)?'Local draft · not applied':file.status+' · edits create a local draft';
  fileCode.value=pending?unsavedServerDrafts.get(path):file.content;
  fileCode.readOnly=!editable;
  editorSave.hidden=editorDelete.hidden=!editable;
  editorSave.disabled=!pending;
- editorNotice.textContent=pending?'Unsaved edits':'No server changes are made here.';
+ editorNotice.textContent=!editable&&!isOriginal?'Verify this target to edit the draft.':pending?'Unsaved edits':'No server changes are made here.';
  fileCode.scrollTop=fileCode.scrollLeft=0;
  fileCode.setSelectionRange(0,0);
  updateEditorPosition();
@@ -195,7 +203,7 @@ function saveVisibleServerDraft(){
  }catch(error){editorNotice.textContent=error.message||'This browser could not save the draft.';}
 }
 function openDraftDialog(intent,path,trigger){
- if(!serverDraftKey)return;
+ if(!canWriteServerDrafts()){openFileGuide();return;}
  editorDialogIntent=intent;
  editorDialogPath=path;
  editorDialogTrigger=trigger;
@@ -211,6 +219,14 @@ function openDraftDialog(intent,path,trigger){
  editorDialog.showModal();
  (intent==='delete'?editorDialogCancel:editorPath).focus();
 }
+function openFileGuide(){
+ guideAction('Server Files',!serverDraftKey&&draftTargetVerified?
+  'The target responded, but no configured draft workspace is available. In Cloud Platforms, check the target configuration, then reload Drydock and verify the connection again.':
+  'Choose This computer, AWS, or Azure and verify the connection. Then open Server Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
+  target:true,actionLabel:'Open Server Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}))
+ });
+}
+editorGuide.addEventListener('click',openFileGuide);
 editorCreate.addEventListener('click',()=>openDraftDialog('create','',editorCreate));
 editorDelete.addEventListener('click',()=>{if(!fileCode.readOnly)openDraftDialog('delete',activeTab,editorDelete);});
 editorDialogCancel.addEventListener('click',()=>editorDialog.close());
