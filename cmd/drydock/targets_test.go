@@ -39,3 +39,11 @@ func TestReadinessCapacityIsNotConnectivity(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestTargetStatusReportsOnlyRecognizedVersions(t *testing.T) {
+	s := targetCheck{}
+	err := parseLinux(&s, "Linux x86_64 4 16106127360 107374182400 docker docker_version=29.1.3 docker_version=bogus compose_version=v2.40.3+ds1-0ubuntu1 docker_service=active")
+	if err != nil || s.DockerVersion != "29.1.3" || s.ComposeVersion != "v2.40.3+ds1-0ubuntu1" || s.DockerService != "active" {
+		t.Fatal(s, err)
+	}
+}

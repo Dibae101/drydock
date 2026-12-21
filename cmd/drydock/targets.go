@@ -14,18 +14,23 @@ import (
 )
 
 type targetCheck struct {
-	Target       string          `json:"target"`
-	CheckedAt    time.Time       `json:"checkedAt"`
-	Reachable    bool            `json:"reachable"`
-	Ready        bool            `json:"ready"`
-	OS           string          `json:"os,omitempty"`
-	Architecture string          `json:"architecture,omitempty"`
-	CPU          int             `json:"cpu,omitempty"`
-	RAMGiB       float64         `json:"ramGiB,omitempty"`
-	DiskGiB      float64         `json:"diskGiB,omitempty"`
-	Tools        map[string]bool `json:"tools,omitempty"`
-	Gaps         []string        `json:"gaps"`
+	Target         string          `json:"target"`
+	CheckedAt      time.Time       `json:"checkedAt"`
+	Reachable      bool            `json:"reachable"`
+	Ready          bool            `json:"ready"`
+	OS             string          `json:"os,omitempty"`
+	Architecture   string          `json:"architecture,omitempty"`
+	CPU            int             `json:"cpu,omitempty"`
+	RAMGiB         float64         `json:"ramGiB,omitempty"`
+	DiskGiB        float64         `json:"diskGiB,omitempty"`
+	Tools          map[string]bool `json:"tools,omitempty"`
+	DockerVersion  string          `json:"dockerVersion,omitempty"`
+	ComposeVersion string          `json:"composeVersion,omitempty"`
+	DockerService  string          `json:"dockerService,omitempty"`
+	Gaps           []string        `json:"gaps"`
 }
+
+var toolVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+~_-]{0,48}$`)
 
 var sshHost = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")
 var sshUser = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
@@ -40,7 +45,12 @@ uname -m
 getconf _NPROCESSORS_ONLN
 awk '$1=="MemTotal:" {print $2*1024}' /proc/meminfo
 df -Pk . | awk 'END {printf "%.0f\n",$4*1024}'
-for t in docker python3 java jenkins; do if command -v "$t" >/dev/null; then echo "$t"; fi; done`
+for t in docker python3 java jenkins; do if command -v "$t" >/dev/null; then echo "$t"; fi; done
+if command -v docker >/dev/null; then
+  docker --version 2>/dev/null | awk '{gsub(/,/, "", $3); if ($3 != "") print "docker_version=" $3}'
+  docker compose version 2>/dev/null | awk '{if ($4 != "") print "compose_version=" $4}'
+  if systemctl is-active --quiet docker; then echo docker_service=active; else echo docker_service=not-active; fi
+fi`
 
 func assessCaps(s *targetCheck) {
 	if s.CPU < 2 {
@@ -71,6 +81,18 @@ func parseLinux(s *targetCheck, output string) error {
 	s.OS, s.Architecture, s.CPU, s.RAMGiB, s.DiskGiB = fields[0], fields[1], cpu, ram/(1<<30), disk/(1<<30)
 	s.Tools = map[string]bool{}
 	for _, v := range fields[5:] {
+		name, value, ok := strings.Cut(v, "=")
+		if ok && toolVersion.MatchString(value) {
+			switch name {
+			case "docker_version":
+				s.DockerVersion = value
+			case "compose_version":
+				s.ComposeVersion = value
+			}
+		}
+		if name == "docker_service" && (value == "active" || value == "not-active") {
+			s.DockerService = value
+		}
 		switch v {
 		case "docker", "python3", "java", "jenkins":
 			s.Tools[v] = true

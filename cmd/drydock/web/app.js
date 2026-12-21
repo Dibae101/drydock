@@ -107,12 +107,14 @@ targetForm.addEventListener('submit', async e => {
  const card=add('div','',thread,'bubble');
  add('strong','Drydock · '+targetNames[selected],card);
  const state=add('p','Checking the selected machine…',card);
+ showWaterfall(selected,null,true);
  const btn=targetForm.querySelector('[type=submit]');
  btn.disabled=true;
  try {
   const r=await fetch('/api/readiness?target='+encodeURIComponent(selected),{headers:{'X-Drydock-Check':'readiness'},cache:'no-store'});
   if(!r.ok) throw Error('check');
   const s=await r.json();
+  showWaterfall(selected,s);
   state.className=s.ready?'passed':'pending';
   state.textContent=s.reachable?(s.ready?'Initial checks passed':'Connected; review blockers'):'Not verified';
   if(s.reachable){
@@ -121,7 +123,7 @@ targetForm.addEventListener('submit', async e => {
   }
   for(const gap of s.gaps) add('p',gap,card);
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
- }catch(_){state.textContent='Could not verify readiness. No server changes were made.';}
+ }catch(_){showWaterfall(selected,null);state.textContent='Could not verify readiness. No server changes were made.';}
  finally{btn.disabled=false;promptInput.focus();card.scrollIntoView({block:'nearest'});}
 });
 let activeRecognition;
@@ -195,3 +197,43 @@ async function loadWorkspace(){
  }catch(_){tree.textContent='The source preview is not available.';}
 }
 loadWorkspace();
+
+const waterfall = document.getElementById('server-status');
+const waterfallSummary = document.getElementById('waterfall-summary');
+const waterfallStages = document.getElementById('waterfall-stages');
+document.getElementById('show-server-status').addEventListener('click', () => {
+ waterfall.open=true;
+ waterfall.scrollIntoView({block:'nearest'});
+ waterfallSummary.focus({preventScroll:true});
+});
+function showWaterfall(target, report, pending = false) {
+ const title=targetNames[target];
+ waterfallSummary.textContent='Server status · '+title;
+ waterfallStages.replaceChildren();
+ const stage=(name,state,detail,cls)=>{
+  const item=add('li','',waterfallStages,'waterfall-step');
+  const box=document.createElement('details');
+  item.append(box);
+  const head=add('summary','',box);
+  add('span',name,head);
+  add('span',state,head,'pill '+cls);
+  add('p',detail,box,'muted');
+ };
+ if(pending){
+  stage('Connection','Checking','Running the read-only readiness probe.','pending');
+  for(const name of ['Capacity','Docker & Compose','Deployment']) stage(name,'Waiting','No result yet.','');
+  return;
+ }
+ const r=report;
+ stage('Connection',r?.reachable?'Verified':'Not verified',
+       r?.reachable?'Read-only connection checked at '+new Date(r.checkedAt).toLocaleTimeString()+'.':
+       (r?.gaps?.join(' ') || 'The connection did not return a result.'),r?.reachable?'passed':'pending');
+ stage('Capacity',r?.reachable?(r.ready?'Initial checks passed':'Review needed'):'Not checked',
+       r?.reachable?r.cpu+' CPUs · '+r.ramGiB.toFixed(1)+' GiB RAM · '+r.diskGiB.toFixed(1)+' GiB free disk.'+
+       (r.gaps.length?' '+r.gaps.join(' '):''):'Connect to the target first.',r?.ready?'passed':'pending');
+ const docker=r?.dockerVersion;
+ stage('Docker & Compose',docker?'Installed':(r?.tools?.docker?'CLI found':'Not verified'),
+       docker?'Docker '+docker+' · Compose '+(r.composeVersion||'not reported')+' · service '+(r.dockerService||'not checked')+
+       '. These are read-only observations, not a new installation.':'No Docker version was reported by this check.',docker?'passed':'pending');
+ stage('Deployment','Not started','No plan has been approved or applied.','');
+}
