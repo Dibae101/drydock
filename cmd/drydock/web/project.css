@@ -35,3 +35,20 @@
 .catalog-icon{display:grid;place-items:center;align-self:start;background:var(--accent-soft);color:var(--accent);border-radius:5px;height:24px}
 .catalog-body{min-width:0}.catalog-status{overflow-wrap:anywhere}.catalog-card .rail-action{margin-top:4px;font-size:11px;padding:2px 6px}
 @media(max-width:760px){.project-entry{padding:0 18px 25px}.entry-nav{min-height:55px}.entry-grid{grid-template-columns:1fr;min-height:0;padding:34px 0}}
+/* Desktop splitters sit on the inner edge of each resizable rail. */
+.rail-splitter{display:none}
+@media(min-width:821px){
+ #project-workspace{position:relative;grid-template-columns:var(--left-rail-width,204px) minmax(0,1fr) var(--right-rail-width,260px)}
+ .rail-splitter{position:absolute;display:block;z-index:4;top:0;bottom:0;width:12px;cursor:col-resize;touch-action:none;outline-offset:-2px}
+ .rail-splitter[data-rail=left]{left:calc(var(--left-rail-width,204px) - 6px)}
+ .rail-splitter[data-rail=right]{right:calc(var(--right-rail-width,260px) - 6px)}
+ .rail-splitter::after{content:"";position:absolute;left:5px;top:0;bottom:0;width:2px;background:transparent}
+ .rail-splitter:hover::after,.rail-splitter:focus-visible::after,.rail-splitter[data-dragging]::after{background:var(--accent)}
+ .rail-splitter::before{content:"";position:absolute;left:3px;top:calc(50% - 13px);height:26px;width:6px;background:var(--border);border-radius:4px}
+ html.rail-resizing,html.rail-resizing *{cursor:col-resize!important;user-select:none!important}
+}
+@media(min-width:821px) and (max-width:1050px){
+ #project-workspace{grid-template-columns:var(--left-rail-width,174px) minmax(0,1fr) var(--right-rail-width,208px)}
+ .rail-splitter[data-rail=left]{left:calc(var(--left-rail-width,174px) - 6px)}
+ .rail-splitter[data-rail=right]{right:calc(var(--right-rail-width,208px) - 6px)}
+}
