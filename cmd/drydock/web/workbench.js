@@ -8,7 +8,7 @@
  const sidebarToggle=document.getElementById('sidebar-toggle');
  const sidebarTitle=document.getElementById('sidebar-title');
  const title={files:'EXPLORER',project:'PROJECT',tools:'INTEGRATIONS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',settings:'SETTINGS'};
- let selected='files', remembered='files';
+ let selected=null, remembered='project';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
   document.dispatchEvent(new Event('drydock:view-selected'));
@@ -81,7 +81,7 @@
  });
  query.addEventListener('input',populate);
  query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
- show(window.matchMedia('(max-width: 760px)').matches?null:'project');
+ show(null);
 }
 
 const drydockTerminalPanel=document.getElementById('terminal-panel');

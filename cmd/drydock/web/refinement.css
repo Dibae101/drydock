@@ -275,3 +275,7 @@
 .file-guide-examples{margin:0}
 .file-guide-examples dt{font-size:12px;font-weight:650}
 .file-guide-examples dd{margin:0 0 6px;font-size:12px;color:var(--secondary)}
+
+.workflow-welcome-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+#starter-saved-projects{min-height:36px}
+#overview:has(#terminal-panel:not([hidden])) #starter-saved-projects{min-height:29px}

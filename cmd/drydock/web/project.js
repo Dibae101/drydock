@@ -41,6 +41,11 @@ const stateKey='drydock.project.v1';
 const recentKey='drydock.projects.v1';
 const recentList=document.getElementById('recent-projects');
 const switchNote=document.getElementById('project-switch-note');
+const savedProjectsStarter=document.getElementById('starter-saved-projects');
+savedProjectsStarter.addEventListener('click',()=>{
+ document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'project'}));
+ document.querySelector('[data-panel-toggle=project]').focus({preventScroll:true});
+});
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null};
 function workspaceSelection(value){
@@ -93,6 +98,7 @@ document.getElementById('new-project').addEventListener('click',()=>switchWorksp
 function renderRecentProjects(){
  recentList.replaceChildren();
  const entries=readRecentProjects();
+ savedProjectsStarter.hidden=!entries.length;
  if(!entries.length){add('li','No saved projects yet. Preview a repository to save its workspace.',recentList,'muted');return;}
  for(const entry of entries){
   const li=add('li','',recentList);
