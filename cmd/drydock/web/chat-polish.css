@@ -98,3 +98,6 @@
  #overview #chat-starters .workflow-starters small{margin-block-start:2px}
  #overview #chat-starters .workflow-welcome{margin-block-start:6px}
 }
+#overview .workflow-mode-control{margin-inline-end:auto}
+#overview #workflow-mode{font:inherit;font-size:12px;font-weight:700;color:var(--ink);background:var(--surface);min-height:33px;padding:3px 7px;border:1px solid var(--border);border-radius:8px}
+#overview #workflow-mode:focus-visible{outline:2px solid var(--focus);outline-offset:2px}

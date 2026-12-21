@@ -6,23 +6,24 @@ const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../cmd/drydock/web/pipeline.js'),'utf8');
 const flow=source.slice(source.indexOf(' function draftPlanSignature('),source.indexOf(' function showSequence('));
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-function preview(replies=[]){
+function preview(replies=[],readiness=async ids=>({results:ids.map(id=>({id,status:'completed'}))})){
+ const mode={value:'plan',addEventListener(type,fn){this[type]=fn;}};
  const files=new Map(), cards=[], requests=[], form={disabled:false};
  const project={repo:'example/app',target:'local',repoFresh:true,probe:{reachable:true},facts:{Revision:'1'.repeat(40)}};
  let reviewed=true,choice='docker',key='profile/project',pending='',rendered=0;
  const context=vm.createContext({
-  project,chatAtEnd:()=>true,followChatEnd(){},lane:{deployment:{busy:false}},thread:{},pendingDeploymentGuidance:null,Event,CustomEvent,
+  project,AbortController,window:{drydockTerminal:{verified:()=>project.probe?.reachable,runCatalogChecks:readiness}},add(){},chatAtEnd:()=>true,followChatEnd(){},lane:{deployment:{busy:false}},thread:{},pendingDeploymentGuidance:null,Event,CustomEvent,
   targetForm:{querySelector:()=>form},
   planKey:()=>key,planChoices:()=>({infrastructure:'existing',build:'jenkins',delivery:choice}),
   planFacts:()=>({database:'sqlite'}),planNote:()=>'',recordedSequenceNotes:()=>({}),
-  sequence:()=>({reviewed:reviewed?['app','review']:[]}),sequenceTask:()=>reviewed?null:{id:'app'},
+  sequence:()=>({reviewed:reviewed?['app','review']:[]}),sequenceTask:()=>reviewed?null:{id:'app',title:'Application requirements',detail:'Check the entry point.'},
   targetNeedsReview:()=>false,decisionFocus:()=>pending,canWriteServerDrafts:()=>true,
   planningSourceRevision:()=>project.facts.Revision, currentRepoReview:()=>({}),projectSourceContext:()=>({}),
   chatContext:()=>({memory:{brief:'Saved files: '+[...files.keys()].join(', '), decisions:{delivery:choice}}}),
   visibleServerDrafts:()=>files,
   draftArtifacts:()=>[['dockerfile','Dockerfile','deploy/Dockerfile'],['compose','Compose','deploy/compose.yml']],
   maybeCredential:/password\s*:/,validServerDraftPath:()=>true,
-  document:{dispatchEvent(){}},
+  document:{dispatchEvent(){},getElementById:()=>mode},
   showMessage(_thread,role,text){const status={textContent:text};const card={role,status,buttons:new Map(),isConnected:true,querySelector:()=>status,scrollIntoView(){},remove(){this.isConnected=false;}};cards.push(card);return card;},
   action(card,label,run){const button={disabled:false,run};card.buttons.set(label,button);return button;},
   appendCodeBlock(card,content){card.preview=content;},
@@ -31,7 +32,7 @@ function preview(replies=[]){
   renderDraftTree(){rendered++;},
  });
  vm.runInContext(flow,context);
- return {run:()=>vm.runInContext('prepareNextDraft()',context),files,cards,requests,form,project,
+ return {run:()=>vm.runInContext('prepareNextDraft()',context),auto:()=>vm.runInContext('runAutoWorkflow()',context),mode,files,cards,requests,form,project,
   button(label){const b=cards.at(-1).buttons.get(label);assert.ok(b,label);return b;},
   setReview(value){reviewed=value;},setPending(value){pending=value;},setChoice(value){choice=value;},setKey(value){key=value;},
   rendered:()=>rendered,
@@ -78,4 +79,33 @@ test('asking for the same unsaved draft again returns to the existing preview',a
  assert.equal(p.requests.length,1);
  assert.equal(p.files.size,0);
  assert.ok(p.button('Save local draft'));
+});
+
+test('Auto is opt-in, waits for review, then runs only checks and saves new local drafts in order',async()=>{
+ let checks=0;
+ const p=preview([],async ids=>{checks++;return {results:ids.map(id=>({id,status:'completed'}))};});
+ await p.auto();
+ assert.equal(checks,0);
+ p.mode.value='auto';p.setReview(false);
+ await p.auto();
+ assert.equal(checks,1);
+ assert.equal(p.files.size,0);
+ assert.match(p.cards.at(-1).status.textContent,/Review the next milestone: Application requirements/);
+ p.setReview(true);
+ await p.auto();
+ assert.equal(checks,2);
+ assert.deepEqual([...p.files.keys()],['deploy/Dockerfile','deploy/compose.yml']);
+ assert.match(p.cards.at(-1).status.textContent,/No install, build, or deployment ran/);
+});
+test('Auto stops at a failed check and never saves when the exact target changes',async()=>{
+ const bad=preview([],async()=>({results:[{id:'system',status:'failed'}]}));
+ bad.mode.value='auto';
+ await bad.auto();
+ assert.equal(bad.files.size,0);
+ assert.equal(bad.requests.length,0);
+ const other=preview([()=>{other.setKey('other-project');return {path:'deploy/Dockerfile',content:'# test'};}]);
+ other.mode.value='auto';
+ await other.auto();
+ assert.equal(other.requests.length,1);
+ assert.equal(other.files.size,0);
 });

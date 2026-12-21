@@ -194,3 +194,17 @@ function deploymentRecipeTasks(choices,signals=[]){
 function sshReplyRepeatsSetup(reply){
  return /(?:what(?:'s|’s| is| are)|(?:please )?(?:provide|share|enter|send|give)|(?:i |we )?need).{0,100}\b(?:host(?:name)?|ip(?: address)?|server address|(?:ssh )?user(?:name)?|login username)\b/i.test(reply);
 }
+
+// Only explicit validation requests opt into a bounded catalog check.
+function terminalChatIntent(input){
+ const msg=input.toLowerCase().trim().replace(/[.!?]+$/,'').trim();
+ if(!msg||/[;&|$`<>]/.test(msg)||/\b(?:do not|don't|never|instead|install|download|deploy to|without|before i|should i|how|why)\b/.test(msg))return null;
+ const command=msg.replace(/^(?:(?:can|could|would) you |please )/,'');
+ if(/^(?:(?:run|start|perform|do) (?:the )?(?:(?:read[- ]only|local|server|preflight|readiness|deployment) )?(?:checks|preflight)|(?:validate|verify) (?:the |this |my )?(?:deployment plan|target readiness|readiness|setup)|(?:start|begin) (?:the |this )?(?:plan|planned work|first task)|start working(?: on (?:the|this) plan)?)$/.test(command))return ['system','disk','runtimes'];
+ if(/^(?:check|show|verify) (?:the |my |current |available )?(?:disk space|disk usage|storage capacity)$/.test(command))return ['disk'];
+ if(/^(?:check|show|verify|find) (?:the |my |currently )?(?:installed tools|installed runtimes|what tools are installed|what is installed)$/.test(command))return ['runtimes'];
+ if(/^(?:check|show|verify) (?:the )?(?:docker and compose versions|docker version|docker versions|if docker is installed)$/.test(command))return ['docker-version'];
+ if(/^(?:check|show|verify) (?:the )?(?:docker service status|docker service|whether docker is running)$/.test(command))return ['docker-service'];
+ if(/^(?:check|show|verify) (?:the )?(?:system architecture|os and architecture|operating system and architecture)$/.test(command))return ['system'];
+ return null;
+}

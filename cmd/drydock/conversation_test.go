@@ -515,3 +515,35 @@ func TestClarificationKeepsAnswerButNeverReturnsAChoice(t *testing.T) {
 		t.Fatalf("clarification should keep the explanation, without a choice: %s", w.Body.String())
 	}
 }
+func TestTerminalEvidenceIsCatalogBoundAndAsksAtTheCheckpoint(t *testing.T) {
+	mux := http.NewServeMux()
+	calls := 0
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		calls++
+		if !strings.Contains(m[0].Content, "bounded read-only Terminal task") ||
+			!strings.Contains(m[0].Content, "ask whether to continue") ||
+			!strings.Contains(m[len(m)-1].Content, "Darwin arm64") {
+			t.Fatal("missing verified-check review context")
+		}
+		return "The system check reported Darwin arm64. Next question: Review the draft plan?", nil
+	}, nil)
+	valid := `{"mode":"deployment","target":"local","phase":"prepare","terminalEvidence":[{"id":"system","status":"completed","output":"Darwin arm64"}],"messages":[{"role":"user","content":"Summarize actual checks."}]}`
+	for _, tc := range []struct {
+		body string
+		code int
+	}{
+		{valid, 200}, {strings.Replace(valid, "\"system\"", "\"arbitrary-shell\"", 1), 400},
+		{strings.Replace(valid, "\"local\"", "\"unsupported\"", 1), 400},
+		{strings.Replace(valid, "Darwin arm64", "password: fixture", 1), 400},
+		{strings.Replace(valid, "\"prepare\"", "\"target\"", 1), 400},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", tc.body))
+		if w.Code != tc.code {
+			t.Fatalf("status %d, want %d: %s", w.Code, tc.code, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("model ran for %d requests", calls)
+	}
+}

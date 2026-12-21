@@ -260,6 +260,73 @@
  }
  const draftsReady=()=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
   !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&!sequenceTask()&&canWriteServerDrafts();
+ const workflowMode=document.getElementById('workflow-mode');
+ let autoRun=null;
+ workflowMode.addEventListener('change',()=>{
+  if(workflowMode.value!=='auto')autoRun?.abort();
+ });
+ async function runAutoWorkflow(message='Start Auto workflow'){
+  if(lane.deployment.busy||autoRun||workflowMode.value!=='auto')return;
+  showMessage(thread,'user',message);
+  const ready=()=>!!sequence()&&!!project.repoFresh&&!!window.drydockTerminal?.verified()&&
+   !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()));
+  if(!ready()){
+   const card=showMessage(thread,'assistant','Auto needs a verified target and confirmed stack. Finish the open decisions first. Nothing ran.');
+   action(card,'Review deployment plan',()=>writeGuide());
+   return;
+  }
+  const controller=new AbortController();
+  autoRun=controller;
+  const signature=draftPlanSignature(), probe=project.probe;
+  const scope=()=>!controller.signal.aborted&&workflowMode.value==='auto'&&project.probe===probe&&ready()&&draftPlanSignature()===signature;
+  const card=showMessage(thread,'assistant','Auto is running read-only readiness checks. It will only create new local drafts, not install or deploy.');
+  const status=card.querySelector('.message-text');
+  const stop=action(card,'Stop Auto',()=>controller.abort());
+  const submit=targetForm.querySelector('[type=submit]');
+  const saved=[];
+  lane.deployment.busy=true;submit.disabled=true;
+  try{
+   const choices=planChoices(planKey()), ids=['system','disk','runtimes',...(choices.delivery==='docker'?['docker-version']:[])];
+   const check=await window.drydockTerminal.runCatalogChecks(ids,{signal:controller.signal});
+   if(!scope())throw Error('scope changed');
+   if(check.results.length!==ids.length||check.results.some(r=>r.status!=='completed')){
+    status.textContent='Auto paused because a readiness check did not complete. See Terminal. No files were created.';
+    return;
+   }
+   if(!draftsReady()){
+    const pending=sequenceTask();
+    status.textContent='Auto finished the read-only checks and paused before creating files.'+
+     (pending?' Review the next milestone: '+pending.title+'. '+pending.detail:' The draft workspace is not yet available.');
+    action(card,'Review before continuing',()=>{if(scope())writeGuide();});
+    return;
+   }
+   const files=draftArtifacts(choices).filter(([, ,path])=>!visibleServerDrafts().has(path));
+   for(const [draftKind,label,path] of files){
+    if(!scope())throw Error('scope changed');
+    if(visibleServerDrafts().has(path))throw Error('A file appeared while Auto was running.');
+    status.textContent='Read-only checks completed. Preparing '+label+' as a local draft…';
+    const result=await localPost('/api/conversation',{mode:'deployment',draftKind,...currentRepoReview(),...projectSourceContext(),
+     target:project.target,phase:'prepare',memory:chatContext().memory,
+     messages:[{role:'user',content:'Preview the next requested local deployment file: '+path}]},controller.signal);
+    if(!scope()||visibleServerDrafts().has(path))throw Error('The plan or file changed while drafting.');
+    if(result.path!==path||typeof result.content!=='string'||!result.content.trim()||result.content.length>12000||maybeCredential.test(result.content))throw Error('The model did not return a usable draft.');
+    writeServerDraft(path,result.content);
+    saved.push(path);renderDraftTree();
+   }
+   status.textContent='Auto finished the read-only checks'+(saved.length?' and saved '+saved.length+' new local draft'+(saved.length===1?'':'s'):'; no new drafts were needed')+'. No install, build, or deployment ran.';
+   for(const path of saved)add('p',path,card,'muted');
+   if(choices.delivery==='docker'&&check.results.some(row=>row.id==='docker-version'&&/not found/i.test(row.output)))
+    add('p','Docker was not found on the target. The draft is available, but a build needs Docker; any installation requires approval.',card,'muted');
+   action(card,'Review Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
+  }catch(error){
+   status.textContent=(controller.signal.aborted?'Auto stopped.':!scope()?'Auto paused because the plan or target changed.':'Auto paused: '+(error.message||'could not finish.')+'.')+
+    ' '+saved.length+' new local draft'+(saved.length===1?' was':'s were')+' saved. No install or deployment ran.';
+  }finally{
+   stop.disabled=true;
+   if(autoRun===controller)autoRun=null;
+   lane.deployment.busy=false;submit.disabled=false;
+  }
+ }
  function prepareNextDraft(message='',taskFile=null){
   if(lane.deployment.busy)return false;
   const key=planKey(), choices=planChoices(key);
@@ -312,7 +379,11 @@
       status.textContent='Saved in Deployment files. Nothing was run or deployed.';save.disabled=true;
       action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
       if(taskFile)action(card,'Open task map',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'})));
-      else action(card,'Prepare next draft',()=>{if(signature()===scope)prepareNextDraft();});
+      else{
+      const upcoming=draftArtifacts(planChoices(planKey())).find(([, ,nextPath])=>!visibleServerDrafts().has(nextPath));
+      if(upcoming)add('p','Next: preview '+upcoming[1]+' ('+upcoming[2]+') for review. It won’t run or deploy anything.',card,'muted');
+      action(card,'Prepare next draft',()=>{if(signature()===scope)prepareNextDraft();});
+     }
      }catch(_){status.textContent='The draft could not be saved. Nothing was applied.';}
     });
    }catch(error){
@@ -356,11 +427,23 @@
     overview.open=true;
     overview.querySelector('.confirm-draft-review')?.focus();
    });
-   action(card,'Mark reviewed and continue',()=>{
+   action(card,'Mark reviewed',()=>{
     if(planKey()!==key||sequenceTask()?.id!==task.id)return;
     const now=sequence(key);
     try{writeSequence(key,[...now.reviewed,task.id]);}catch(_){return;}
-    render();writeGuide();
+    render();card.remove();
+    const next=sequenceTask();
+    const checkpoint=showMessage(thread,'assistant','Reviewed: '+task.title+'.');
+    if(next){
+     add('p','Next: '+next.title+'. '+next.detail,checkpoint);
+     action(checkpoint,'Continue to next task',()=>{
+      if(planKey()===key&&sequenceTask()?.id===next.id)writeGuide();
+     });
+    }else{
+     add('p','All milestones are reviewed. The next step is to preview a local draft; nothing has run.',checkpoint);
+     action(checkpoint,'Review drafting options',()=>{if(planKey()===key)writeGuide();});
+    }
+    followChatEnd(thread);
    });
   }else{
    add('p','Planning reviewed. This preview does not run releases.',card,'muted');
@@ -391,6 +474,13 @@
   }
   if(task&&!focus&&files.length){
    const signature=draftPlanSignature(key);
+   action(overview,'Run readiness checks',()=>{
+    if(signature!==draftPlanSignature(key)){writeGuide();return;}
+    const ids=['system','disk','runtimes',...(choices.delivery==='docker'?['docker-version']:[])];
+    void validateFromChat('Run readiness checks for the current plan',ids,{finish:card=>{
+     action(thread.lastElementChild||card,'Review the plan before starting the next task',()=>writeGuide());
+    }});
+   });
    action(overview,'Confirm plan and preview first draft',()=>{
     if(planKey()!==key||decisionFocus(key,planChoices(key))||targetNeedsReview()||
       signature!==draftPlanSignature(key)||!project.repoFresh||!project.probe?.reachable||project.pending){
@@ -400,6 +490,13 @@
     render();card.remove();prepareNextDraft();
    }).classList.add('confirm-draft-review');
   }
+  if(!focus)action(overview,'Start Auto workflow',()=>{
+   if(workflowMode.value!=='auto'){
+    add('p','Choose Auto beside Send to run checks and create new local drafts without a pause.',overview,'muted');
+    workflowMode.focus();return;
+   }
+   void runAutoWorkflow();
+  });
   action(overview,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
   card.scrollIntoView({block:'nearest'});
  }
@@ -703,7 +800,7 @@
    milestones,files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:planningSourceRevision()};
  }
- window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){

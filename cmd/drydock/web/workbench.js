@@ -173,7 +173,7 @@ function writeDrydockTerminal(id,text,at,command=false){
  const execute=document.getElementById('terminal-run');
  const hint=document.getElementById('terminal-command-hint');
  const available=new Map();
- let busy=false, loading=false;
+ let busy=false, loading=false, catalogRequest=null;
  const locked=()=>window.drydockWorkflow?.wouldBlock('terminal');
  const verified=()=>!locked()&&server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending&&
   (server.value==='local'||(project.probe.sshScope&&project.probe.sshAuth));
@@ -196,19 +196,69 @@ function writeDrydockTerminal(id,text,at,command=false){
    'Check the selected target before running a command.';
  }
  async function loadCommands(){
-  if(available.size||loading)return;
+  if(available.size)return;
+  if(catalogRequest)return catalogRequest;
   loading=true;sync();
-  try{
-   const r=await fetch('/api/terminal/commands',{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
-   if(!r.ok)throw Error();
-   for(const item of await r.json()){
-    if(typeof item.ID!=='string'||typeof item.Label!=='string')continue;
-    available.set(item.ID,item);
-    const option=document.createElement('option');option.value=item.ID;option.textContent=item.Label;command.append(option);
-   }
-  }catch(_){available.clear();command.replaceChildren();}
-  finally{loading=false;sync();}
+  catalogRequest=(async()=>{
+   try{
+    const r=await fetch('/api/terminal/commands',{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
+    if(!r.ok)throw Error();
+    for(const item of await r.json()){
+     if(typeof item.ID!=='string'||typeof item.Label!=='string')continue;
+     available.set(item.ID,item);
+     const option=document.createElement('option');option.value=item.ID;option.textContent=item.Label;command.append(option);
+    }
+   }catch(_){available.clear();command.replaceChildren();}
+   finally{loading=false;sync();}
+  })();
+  try{await catalogRequest;}finally{catalogRequest=null;}
  }
+ function terminalContext(){
+  const target=project.target, probe=project.probe;
+  if(!target||!probe?.reachable||project.pending||
+   (target!=='local'&&(!probe.sshScope||!probe.sshAuth)))return null;
+  return {target,probe,scope:terminalProject,profile:target==='local'?{}:{profile:probe.sshScope,auth:probe.sshAuth}};
+ }
+ async function runCatalogChecks(ids,{signal=null}={}){
+  const context=terminalContext();
+  if(!context)throw Error('Verify the selected target before running checks.');
+  if(busy)throw Error('Terminal is busy with another check.');
+  busy=true;sync();
+  let log=null;
+  const results=[];
+  const current=()=>!signal?.aborted&&terminalProject===context.scope&&project.target===context.target&&project.probe===context.probe&&!project.pending&&
+   (log===null||log===drydockTerminalSequence);
+  try{
+   await loadCommands();
+   const items=[...new Set(ids)].map(id=>available.get(id));
+   if(!items.length||items.length>4||items.some(item=>!item))throw Error('Select supported read-only checks from the command catalog.');
+   if(!current())throw Error('The target or project changed. No remaining checks were run.');
+   log=beginDrydockTerminal(targetNames[context.target],'Read-only checks · '+items.map(i=>i.Label).join(', '));
+   for(const item of items){
+    if(!current())throw Error('The target or project changed. No remaining checks were run.');
+    writeDrydockTerminal(log,item.Command,null,true);
+    let result;
+    try{result=await localPost('/api/terminal/run',{target:context.target,id:item.ID,...context.profile},signal||undefined);}
+    catch(error){
+     if(current())writeDrydockTerminal(log,error.message||'Could not complete this check.');
+     results.push({id:item.ID,status:'failed',output:''});
+     break;
+    }
+    if(!current())throw Error('The target or project changed. No remaining checks were run.');
+    if(result.Output)writeDrydockTerminal(log,result.Output);
+    const status=result.Status==='completed'?'completed':'nonzero';
+    writeDrydockTerminal(log,status==='completed'?'Completed · no changes made.':'Command returned a nonzero status.');
+    let measured=String(result.Output||'').trim();
+    if(item.ID==='disk'){
+     const fields=measured.split('\n').at(-1)?.trim().split(/\s+/)||[];
+     measured=fields.length>=5?'Filesystem usage: '+fields[4]+' used; '+fields[3]+' available.':'';
+    }
+    results.push({id:item.ID,status,output:maybeCredential.test(measured)?'':measured.replace(/[^\x20-\x7e\n]/g,'').slice(0,390)});
+   }
+   return {target:context.target,results};
+  }finally{busy=false;sync();}
+ }
+ window.drydockTerminal={runCatalogChecks,verified:()=>!!terminalContext()};
  menu.addEventListener('click',()=>{
   if(locked())return;
   controls.hidden=!controls.hidden;
@@ -242,16 +292,8 @@ function writeDrydockTerminal(id,text,at,command=false){
   event.preventDefault();
   const item=available.get(command.value);
   if(!item||!verified()||busy)return;
-  const target=server.value;
-  const id=beginDrydockTerminal(targetNames[target],item.Command);
-  busy=true;sync();
-  writeDrydockTerminal(id,'Running read-only command…');
-  try{
-   const profile=target==='local'?{}:{profile:project.probe.sshScope,auth:project.probe.sshAuth};
-   const result=await localPost('/api/terminal/run',{target,id:item.ID,...profile});
-   if(result.Output)writeDrydockTerminal(id,result.Output);
-   writeDrydockTerminal(id,result.Status==='completed'?'Completed · no changes made.':'Command returned a nonzero status.');
-  }catch(error){writeDrydockTerminal(id,error.message||'The command could not be completed.');}
-  finally{busy=false;sync();}
+  try{await runCatalogChecks([item.ID]);}
+  catch(error){hint.textContent=error.message||'The command could not be completed.';}
+
  });
 }

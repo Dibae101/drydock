@@ -330,7 +330,7 @@ async function deploymentGuidance(card,kind,request){
  retry.addEventListener('click',run);
  await run();
 }
-async function talk(mode,message,where,{view=''}={}){
+async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}={}){
  const desc=lane[mode];
  if(desc.busy)return;
  if(mode==='deployment')pendingDeploymentGuidance?.abort();
@@ -341,7 +341,7 @@ async function talk(mode,message,where,{view=''}={}){
  desc.busy=true;
  const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
  button.disabled=true;
- showMessage(where,'user',message);
+ if(echo)showMessage(where,'user',message);
  const wait=showMessage(where,'assistant','Drydock is thinking…');
  let follow=false;
  try{
@@ -351,10 +351,10 @@ async function talk(mode,message,where,{view=''}={}){
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
-  const sshContext=mode==='deployment'&&!view&&(draft||chosenCloud||workflow?.phase==='target')?sshContextFor(draft,draft?.target||chosenCloud):null;
+  const sshContext=mode==='deployment'&&!view&&!terminalEvidence&&(draft||chosenCloud||workflow?.phase==='target')?sshContextFor(draft,draft?.target||chosenCloud):null;
   const result=await localPost('/api/conversation',{
-   mode,...(mode==='deployment'?currentRepoReview():{}),
-   ...(mode==='deployment'&&!view&&workflow?.focus&&wantsPlanningOptions(message)?{guide:'options'}:{}),
+   mode,...(terminalEvidence?{terminalEvidence}:{}),...(mode==='deployment'?currentRepoReview():{}),
+   ...(mode==='deployment'&&!view&&!terminalEvidence&&workflow?.focus&&wantsPlanningOptions(message)?{guide:'options'}:{}),
    ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),
    ...(mode==='deployment'&&!view&&workflow?.showDraftAction?{canPreviewDraft:true}:{}),
    ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...workflowConversationFields(workflow,phase),messages
@@ -427,6 +427,35 @@ async function talk(mode,message,where,{view=''}={}){
   }
  }finally{if(currentProject())followChatEnd(where,follow);
   desc.busy=false;button.disabled=false;}
+}
+
+async function validateFromChat(message,ids,{echo=true,finish=null}={}){
+ if(lane.deployment.busy)return;
+ if(echo)showMessage(thread,'user',message);
+ const flow=window.drydockWorkflow, next=flow?.chatContext();
+ if(!window.drydockTerminal?.verified()||next?.phase!=='prepare'||next.focus){
+  showMessage(thread,'assistant','Finish choosing the stack and verify the target before running plan checks. Nothing ran.');
+  return;
+ }
+ const samePlan=()=>activeConversation()===epoch&&project.probe===probe&&
+  flow.chatContext()?.scope===next.scope&&JSON.stringify(flow.chatContext()?.memory?.decisions)===decisions;
+ const epoch=activeConversation(), probe=project.probe, decisions=JSON.stringify(next.memory?.decisions);
+ const card=showMessage(thread,'assistant','Running the selected read-only checks. Live output is in Terminal.');
+ const status=card.querySelector('.message-text');
+ const submit=targetForm.querySelector('[type=submit]');
+ lane.deployment.busy=true;submit.disabled=true;
+ let report;
+ try{report=await window.drydockTerminal.runCatalogChecks(ids);}
+ catch(error){status.textContent=error.message||'The readiness checks could not run.';}
+ finally{lane.deployment.busy=false;submit.disabled=false;}
+ if(!report||!samePlan())return;
+ const success=report.results.length===ids.length&&report.results.every(item=>item.status==='completed');
+ status.textContent=success?'Read-only checks finished. No files or settings changed.':'Some checks did not complete. See Terminal; no files or settings changed.';
+ const request=success?
+  'Summarize the actual terminal evidence briefly. We have finished this validation task. Explain the next planned task and ask whether to start it. Nothing beyond the checks has run.':
+  'Summarize the failed check evidence and ask one question about what needs attention before continuing.';
+ await talk('deployment',request,thread,{terminalEvidence:report.results,echo:false});
+ if(success&&samePlan()&&finish)finish(card);
 }
 
 function targetHint(message){
@@ -742,6 +771,12 @@ targetForm.addEventListener('submit',async e=>{
   const setup=document.getElementById('ssh-setup');setup.open=true;setup.querySelector('summary')?.focus();
   return;
  }
+ if(document.getElementById('workflow-mode').value==='auto'&&
+    /^(?:please )?(?:start(?: working)?|begin|run) (?:the |this )?(?:auto(?: mode| task run| workflow)?|plan|first task|planned work)[.!]?$/i.test(msg)){
+  void window.drydockWorkflow?.runAutoWorkflow(msg);return;
+ }
+ const requestedChecks=terminalChatIntent(msg);
+ if(requestedChecks){await validateFromChat(msg,requestedChecks);return;}
  if(draftChatRequest(msg)&&window.drydockWorkflow?.prepareNextDraft(msg))return;
  if(/^(?:please )?(?:(?:can|could) you )?(?:check|verify|recheck) (?:the |my |this )?(?:saved |ssh |server )?connection(?: please)?[.!?]?$/i.test(msg)&&project.target&&draftProfiles?.[project.target]&&!sshChatDraft){
   const id=project.target;

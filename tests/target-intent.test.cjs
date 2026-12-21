@@ -208,3 +208,11 @@ test('CI and test instructions that mention a machine do not reopen target check
  ])assert.equal(route(input),null,input);
  equal('Run the app on this computer',undefined,'offer','local');
 });
+test('chat readiness accepts only explicit requests for catalog checks',()=>{
+ const check=drydockIntent('terminalChatIntent');
+ assert.deepEqual([...check('Run readiness checks.')],['system','disk','runtimes']);
+ assert.deepEqual([...check('Can you check available disk space?')],['disk']);
+ assert.deepEqual([...check('Please start working on the plan')],['system','disk','runtimes']);
+ for(const input of ['How do I run readiness checks?', 'Do not check disk space', 'Run readiness checks; install Docker',
+ 'Check disk space on another server','What are readiness checks?', 'Check disk space then download the package', 'continue'])assert.equal(check(input),null,input);
+});
