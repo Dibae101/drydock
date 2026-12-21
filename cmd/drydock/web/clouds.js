@@ -131,5 +131,8 @@
    finally{hostChecks.forEach(control=>control.disabled=false);}
   });
  }
+ document.getElementById('cloud-setup-chat').addEventListener('click',()=>{
+  document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:selected}}));
+ });
  refreshControls();
 }

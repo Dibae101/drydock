@@ -13,7 +13,7 @@ const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9
 function showSide(open){
  sidePanel.hidden=!open;
  sideToggle.setAttribute('aria-expanded',String(open));
- if(open)sideInput.focus();
+ if(open){document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
  else if(!panes.chat.hidden)promptInput.focus();
 }
 sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
@@ -156,6 +156,11 @@ targetForm.addEventListener('submit',async e=>{
  if(!msg||checkingTarget||lane.deployment.busy)return;
  promptInput.value='';
  if(maybeCredential.test(msg)){showMessage(thread,'assistant','Please don’t paste keys, tokens or passwords into chat.');return;}
+ const setup=msg.match(/^\/setup(?:\s+([\s\S]+))?$/i);
+ if(setup){
+  document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{message:setup[1]||''}}));
+  return;
+ }
  const side=msg.match(/^\/btw(?:\s+([\s\S]+))?$/i);
  if(side){
   showSide(true);

@@ -278,3 +278,23 @@
 #overview .chat-welcome .starter-grid button{min-height:56px;padding:7px 9px}
 #overview .chat-welcome .starter-grid small{line-height:1.3}
 @media(max-height:700px){#overview .thread:has(.chat-welcome):not(:has(.bubble)){padding-top:12px;padding-bottom:9px}}
+
+#setup-toggle{background:var(--surface);color:var(--accent);font-weight:650;white-space:nowrap}
+.cloud-setup-shortcut{width:100%;margin:0 0 8px;color:var(--accent)}
+.setup-panel{grid-template-rows:auto auto minmax(0,1fr) auto auto;width:min(452px,calc(100vw - 30px));height:min(570px,calc(100dvh - 44px))}
+.setup-controls{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12px}
+.setup-controls select{background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:6px;padding:5px;min-width:0}
+.setup-controls button{margin-left:auto}
+#setup-form{display:flex;gap:6px;border-top:1px solid var(--border);padding:9px 11px 7px}
+#setup-form input{flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;background:var(--canvas);color:var(--ink);font:inherit;padding:8px}
+#setup-form button{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:0 10px;cursor:pointer}
+.setup-safety{font-size:11px;margin:0 11px 8px}
+.setup-references{margin-top:9px;border-top:1px solid var(--border);padding-top:6px}
+.setup-references summary{color:var(--accent);font-size:12px;cursor:pointer}
+.setup-step-label,.setup-links{font-size:12px}
+.setup-links{padding-left:18px}
+.setup-links a{color:var(--accent)}
+@media(max-width:440px){
+ #overview #setup-toggle,#overview #btw-toggle{font-size:11px;padding-inline:4px}
+ .setup-panel{right:8px;width:calc(100vw - 16px)}
+}

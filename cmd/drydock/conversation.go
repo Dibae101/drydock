@@ -332,6 +332,12 @@ func museCompletion(client *http.Client) textChat {
 		if key == "" {
 			return "", nil
 		}
+		// The Muse shim reads the system prompt and latest user message. Keep each
+		// Drydock lane self-contained, rather than relying on the last upstream tab.
+		if len(messages) > 2 {
+			transcript, _ := json.Marshal(messages[1:])
+			messages = []chatTurn{messages[0], {Role: "user", Content: "Recent conversation, with the latest user message last: " + string(transcript)}}
+		}
 		b, err := json.Marshal(map[string]any{"model": "muse-spark-1.3", "messages": messages, "stream": false})
 		if err != nil {
 			return "", err
@@ -343,6 +349,7 @@ func museCompletion(client *http.Client) textChat {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("x-muse-timeout-ms", "26000")
+		req.Header.Set("x-muse-thread", "new")
 		resp, err := client.Do(req)
 		if err != nil {
 			return "", err
