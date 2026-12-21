@@ -19,3 +19,11 @@ Open [Drydock on your computer](http://127.0.0.1:8765). Import a ZIP or preview 
 - Run `make demo` for the offline Parcel rehearsal, or `make test` for the test suite.
 
 [Deployment guide](deploy/README.md) · [Private GitHub setup](deploy/README.md#preview-a-private-github-checkout-locally)
+
+## Desktop preview
+
+Drydock Desktop bundles the whole workspace and local engine in one Mac or Windows app. It runs in its own window; there is no hosted site or separately installed service. Desktop keeps its own local workspace data; the browser preview retains its separate data. Chat still requires a configured model service.
+
+Download a published desktop preview from [GitHub Releases](https://github.com/Dibae101/drydock/releases). The first package targets Apple silicon, Intel Macs, and Windows x64. **Settings → Check for updates** compares your build with the latest published desktop preview. Preview builds are installed manually; silent updates are not enabled for unsigned packages.
+
+Local read-only Terminal checks are built in. On Mac, the existing SSH workflow uses local OpenSSH. Windows uses native PowerShell for local checks; in-app Windows SSH verification is not supported in this preview.

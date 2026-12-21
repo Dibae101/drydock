@@ -102,6 +102,9 @@ func parseLinux(s *targetCheck, output string) error {
 	return nil
 }
 func localCheck(ctx context.Context, s *targetCheck) error {
+	if runtime.GOOS == "windows" {
+		return windowsLocalTarget(ctx, s)
+	}
 	if runtime.GOOS == "linux" {
 		b, err := exec.CommandContext(ctx, "/bin/sh", "-c", linuxProbe).Output()
 		if err != nil {

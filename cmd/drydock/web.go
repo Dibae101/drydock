@@ -1,17 +1,32 @@
 package main
 
 import (
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"os"
 	"runtime"
 	"time"
 )
 
 //go:embed web/*
 var assets embed.FS
+
+var desktopSecret = os.Getenv("DRYDOCK_DESKTOP_SESSION")
+var desktopVersion = "dev"
+
+func workspaceLoopback(host string) bool {
+	if desktopSecret != "" {
+		return host == "127.0.0.1:8766"
+	}
+	return host == "127.0.0.1:8765" || host == "localhost:8765"
+}
 
 func webHandler(historyDir string) http.Handler {
 	ui, err := fs.Sub(assets, "web")
@@ -20,6 +35,7 @@ func webHandler(historyDir string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
+	registerDesktopUpdate(mux, fixedClient(6*time.Second))
 	registerTargets(mux)
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
 	registerAWSAccount(mux)
@@ -51,6 +67,10 @@ func webHandler(historyDir string) http.Handler {
 		}
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if desktopSecret != "" && (!workspaceLoopback(r.Host) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Drydock-Desktop")), []byte(desktopSecret)) != 1) {
+			http.Error(w, "Open this workspace in Drydock Desktop.", http.StatusForbidden)
+			return
+		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
@@ -58,9 +78,24 @@ func webHandler(historyDir string) http.Handler {
 }
 
 func serve() error {
-	const addr = "127.0.0.1:8765"
+	addr := "127.0.0.1:8765"
+	if desktopSecret != "" {
+		if len(desktopSecret) != 64 {
+			return fmt.Errorf("invalid desktop session")
+		}
+		addr = "127.0.0.1:8766"
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if desktopSecret != "" {
+		fmt.Fprintln(os.Stdout, "DRYDOCK_DESKTOP_READY")
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
+	}
 	log.Printf("Drydock preview: http://%s", addr)
 	srv := http.Server{Addr: addr, Handler: webHandler(".drydock/runs"), ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout: 5 * time.Second, WriteTimeout: museDeadline + 8*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
-	return srv.ListenAndServe()
+	return srv.Serve(listener)
 }

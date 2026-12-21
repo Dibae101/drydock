@@ -52,7 +52,7 @@ func workspaceHandler(path string) http.HandlerFunc {
 
 // Return opaque IDs for configured destinations, without reading keys or contacting a server.
 func workspaceProfiles(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("X-Drydock-Workspace") != "profiles" || (r.Host != "localhost:8765" && r.Host != "127.0.0.1:8765") {
+	if r.Header.Get("X-Drydock-Workspace") != "profiles" || !workspaceLoopback(r.Host) {
 		http.Error(w, "local workspace view required", http.StatusForbidden)
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -71,6 +72,14 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 	var cmd *exec.Cmd
 	switch target {
 	case "local":
+		if runtime.GOOS == "windows" {
+			var err error
+			cmd, err = windowsTerminalCommand(ctx, script)
+			if err != nil {
+				return commandOutput{}, err
+			}
+			break
+		}
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-s")
 		cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "LC_ALL=C"}
 	case "server", "aws", "azure":
@@ -85,7 +94,9 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 	default:
 		return commandOutput{}, errCommandProfile
 	}
-	cmd.Stdin = strings.NewReader("export LC_ALL=C\n" + script + "\n")
+	if target != "local" || runtime.GOOS != "windows" {
+		cmd.Stdin = strings.NewReader("export LC_ALL=C\n" + script + "\n")
+	}
 	var bounded boundedTerminalWriter
 	cmd.Stdout = &bounded
 	cmd.Stderr = io.Discard
@@ -117,7 +128,7 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, string, string, string) (commandOutput, error)) {
 	slots := make(chan struct{}, 2)
 	mux.HandleFunc("GET /api/terminal/commands", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Drydock-Conversation") != "1" || (r.Host != "localhost:8765" && r.Host != "127.0.0.1:8765") {
+		if r.Header.Get("X-Drydock-Conversation") != "1" || !workspaceLoopback(r.Host) {
 			http.Error(w, "Local workspace request required.", http.StatusForbidden)
 			return
 		}

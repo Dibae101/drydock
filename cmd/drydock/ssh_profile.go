@@ -210,7 +210,7 @@ type sshSaveRequest struct {
 func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSaveRequest) (string, error)) {
 	mux.HandleFunc("GET /api/ssh/profile", func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		local := r.Host == "localhost:8765" || r.Host == "127.0.0.1:8765"
+		local := workspaceLoopback(r.Host)
 		if !local || (origin != "" && origin != "http://"+r.Host) || r.Header.Get("X-Drydock-Workspace") != "ssh-profile" {
 			http.Error(w, "Open the local SSH connection setup.", http.StatusForbidden)
 			return
