@@ -515,7 +515,8 @@ async function continueAfterTarget(){
 }
 async function reviewGitHubSource(url,repoCard,r){
  if(r.LocalCheckout)return false;
- const update=add('p','Drydock is reading selected public source files…',repoCard,'message-text');
+ const status=add('p','',repoCard,'message-text');status.setAttribute('role','status');
+ const update=add('strong','Drydock is reading the source files…',status);
  const retry=add('button','Retry model source review',repoCard,'rail-action');retry.type='button';retry.hidden=true;
  function showTargetButton(parent){
   if(project.probe?.reachable&&!project.pending)return;
@@ -526,12 +527,20 @@ async function reviewGitHubSource(url,repoCard,r){
   try{
    const report=await localPost('/api/repo-review',{url,target:project.probe?.reachable&&!project.pending?project.target:''});
    if(!repoCard.isConnected||project.repo!==r.Repo)return false;
-   update.remove();retry.remove();
-   const snippet=report.Reply.length<=620?report.Reply:report.Reply.slice(0,320)+' … '+report.Reply.slice(-300);
+   const groups=[['Stack',report.Summary?.stack],['Recommended deployment',report.Summary?.deployment],['What to confirm',report.Summary?.confirm]];
+   if(groups.some(([,items])=>!Array.isArray(items)||!items.length))throw Error('Unexpected model review');
+   status.remove();retry.remove();
+   const snippet=groups.flatMap(([label,items])=>[label,...items]).join(' · ').slice(0,650);
    if(!maybeCredential.test(snippet))reviewedPublicSource={repo:r.Repo,summary:snippet};
-   const reportCard=showMessage(thread,'assistant',report.Reply);labelModelReply(reportCard);
-   const heading=add('h2','Source review by Drydock',reportCard,'repo-prompt-heading');
-   reportCard.querySelector('.message-text').before(heading);
+   const reportCard=showMessage(thread,'assistant','');labelModelReply(reportCard);
+   reportCard.querySelector('.message-text').remove();
+   add('h2','Source review by Drydock',reportCard,'repo-prompt-heading');
+   for(const [label,items] of groups){
+    const section=add('section','',reportCard,'repo-review-section');
+    add('h3',label,section);
+    const points=add('ul','',section,'repo-signals');
+    for(const item of items)add('li',item,points);
+   }
    const evidence=add('details','',reportCard,'chat-option-disclosure');
    add('summary','Files read · '+report.Revision.slice(0,12),evidence);
    const files=add('ul','',evidence,'repo-signals');
@@ -548,7 +557,7 @@ async function reviewGitHubSource(url,repoCard,r){
  }
  retry.addEventListener('click',async()=>{
   if(lane.deployment.busy||project.repo!==r.Repo)return;
-  lane.deployment.busy=true;retry.hidden=true;update.textContent='Retrying the model source review…';
+  lane.deployment.busy=true;retry.hidden=true;update.textContent='Drydock is reading the source files…';
   try{await run();}finally{lane.deployment.busy=false;}
  });
  return run();

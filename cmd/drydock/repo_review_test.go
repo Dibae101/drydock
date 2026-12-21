@@ -42,16 +42,32 @@ func TestPublicRepoSourceReviewUsesPinnedSelectedEvidence(t *testing.T) {
 	})}
 	mux := http.NewServeMux()
 	registerRepoSourceReview(mux, func(_ *http.Request, messages []chatTurn) (string, error) {
-		if len(messages) != 2 || !strings.Contains(messages[0].Content, "untrusted data") || !strings.Contains(messages[1].Content, "src/example/cli.py") ||
+		if len(messages) != 2 || !strings.Contains(messages[0].Content, "untrusted evidence") || !strings.Contains(messages[1].Content, "src/example/cli.py") ||
 			!strings.Contains(messages[1].Content, "read-only source evidence") || strings.Contains(messages[1].Content, "do-not-send-that") ||
 			strings.Contains(messages[1].Content, ".env") || strings.Contains(messages[1].Content, "Dockerfile") {
 			t.Errorf("unexpected prompt evidence")
 		}
-		return "This is a CLI.", nil
+		return `{"stack":["This is a CLI."],"deployment":["Run locally first."],"confirm":["Confirm the Python version."]}`, nil
 	}, client)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, localConversationRequest("/api/repo-review", "{\"url\":\"https://github.com/sample/project\"}"))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "This is a CLI.") || !strings.Contains(w.Body.String(), sha) {
 		t.Fatalf("source review: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRepoReviewSummaryAndRuntimeEvidence(t *testing.T) {
+	if _, ok := parseRepoReview("{\"stack\":[\"Django\"],\"deployment\":[\"Use a production WSGI server\"],\"confirm\":[\"Which database?\"]}"); !ok {
+		t.Fatal("structured review rejected")
+	}
+	if _, ok := parseRepoReview("Deployment review without structured findings"); ok {
+		t.Fatal("unstructured review accepted")
+	}
+	if reviewSourceRank("greatcart/wsgi.py") == 0 || reviewSourceRank("greatcart/settings.py") == 0 || reviewSourceRank(".env") != 0 {
+		t.Fatal("unexpected source selection")
+	}
+	ex := repoExcerpt("greatcart/settings.py", []byte("unrelated\nDATABASES = {\n    'ENGINE': 'django.db.backends.sqlite3',\n    'PASSWORD': 'never-send-this',\n}\n"))
+	if !strings.Contains(ex.Text, "django.db.backends.sqlite3") || strings.Contains(ex.Text, "never-send-this") || !ex.Excerpt {
+		t.Fatalf("incorrect evidence %q", ex.Text)
 	}
 }
