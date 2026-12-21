@@ -51,7 +51,7 @@ func TestArchiveRejectsAmbiguousFileTree(t *testing.T) {
 }
 func TestArchivePreviewOnlyAcceptsLocalRequests(t *testing.T) {
 	mux := http.NewServeMux()
-	registerArchivePreview(mux)
+	registerArchivePreviewAt(mux, filepath.Join(t.TempDir(), "imports"))
 	body := projectTestZIP(t, [2]string{"Dockerfile", "FROM scratch"})
 	for _, tt := range []struct {
 		origin string
@@ -79,6 +79,14 @@ func TestArchivePreviewOnlyAcceptsLocalRequests(t *testing.T) {
 			file, err := os.Stat(filepath.Join(out.LocalFolder, "Dockerfile"))
 			if err != nil || file.Mode().Perm()&0111 != 0 {
 				t.Fatal("unpacked file was executable")
+			}
+			load := localConversationRequest("/api/archive-load", `{"id":"`+out.ImportID+`"}`)
+			load.Host = "localhost:8765"
+			load.Header.Set("Origin", "http://localhost:8765")
+			restored := httptest.NewRecorder()
+			mux.ServeHTTP(restored, load)
+			if restored.Code != 200 || !strings.Contains(restored.Body.String(), "Dockerfile") {
+				t.Fatal("saved project not restorable")
 			}
 			rm := localConversationRequest("/api/archive-remove", `{"id":"`+out.ImportID+`"}`)
 			rm.Host = "localhost:8765"

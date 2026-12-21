@@ -353,10 +353,21 @@
 #panel-files #workspace-file-lock{background:var(--surface);border:0;margin-block:0;padding:8px 9px}
 #workspace-sidebar #panel-files #files-gate-description{font-size:12px;line-height:1.45}
 
-#archive-actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#archive-actions:not([hidden]){margin-top:7px}
+#archive-actions .archive-action-buttons{display:flex;flex-wrap:wrap;gap:6px;padding:5px 0}
+#archive-actions .archive-action-buttons details{flex-basis:100%}
 #workspace-sidebar #archive-remove{background:transparent;color:var(--bad)}
 #archive-remove-dialog form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 
 #archive-location{margin-top:8px}
 #archive-location summary{font-size:12px;color:var(--accent)}
 #archive-location-path{display:block;font-size:11px;overflow-wrap:anywhere;user-select:all}
+
+#panel-files #archive-import[data-project-open]{border:0;background:none;padding:0;margin-bottom:10px}
+#panel-files #archive-import[data-project-open] #archive-tree{margin:0}
+#panel-files #archive-import[data-project-open] #archive-status{margin:0 0 5px}
+#panel-files #deploy-files-title{display:block;font-size:14px;font-weight:730;line-height:1.3}
+#panel-files #deployment-files{padding:0 10px 0}
+#panel-files #deployment-files[open]{padding-bottom:10px}
+#panel-files #deployment-files>.files-card-head{margin:0;padding-block:8px}
+#panel-files [hidden]{display:none!important}

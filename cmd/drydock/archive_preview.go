@@ -4,12 +4,15 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -21,7 +24,10 @@ const maxProjectMembers = 1500
 const maxPreviewText = 128 << 10
 const maxProjectText = 2 << 20
 const maxExpandedProject = 64 << 20
-const maxOpenImports = 12
+const maxOpenImports = 32
+const maxSavedArchiveIndex = 16 << 20
+
+var savedArchiveID = regexp.MustCompile("^project-[0-9]{1,16}$")
 
 type archiveEntry struct {
 	Path      string
@@ -33,12 +39,25 @@ type archivePreview struct {
 	Entries     []archiveEntry
 	ImportID    string `json:",omitempty"`
 	LocalFolder string `json:",omitempty"`
+	ArchiveName string `json:",omitempty"`
 }
 
 func registerArchivePreview(mux *http.ServeMux) {
+	config, err := os.UserConfigDir()
+	if err != nil {
+		registerArchivePreviewAt(mux, "")
+		return
+	}
+	registerArchivePreviewAt(mux, filepath.Join(config, "Drydock", "project-imports"))
+}
+
+func registerArchivePreviewAt(mux *http.ServeMux, root string) {
 	var mu sync.Mutex
-	active := map[string]string{}
 	claims := make(chan struct{}, 2)
+	privateDir := func(p string) bool {
+		info, err := os.Lstat(p)
+		return err == nil && info.IsDir() && info.Mode().Perm()&0077 == 0
+	}
 	mux.HandleFunc("POST /api/archive-preview", func(w http.ResponseWriter, r *http.Request) {
 		if !integrationRead(r) || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+r.Host) || r.Header.Get("Content-Type") != "application/zip" {
 			http.Error(w, "Local workspace request required", http.StatusForbidden)
@@ -62,48 +81,110 @@ func registerArchivePreview(mux *http.ServeMux) {
 			return
 		}
 		mu.Lock()
-		if len(active) >= maxOpenImports {
-			mu.Unlock()
-			http.Error(w, "Too many local imports are open. Remove an import first.", http.StatusConflict)
+		defer mu.Unlock()
+		if root == "" || os.MkdirAll(root, 0700) != nil || !privateDir(root) {
+			http.Error(w, "Drydock could not open its private project folder.", http.StatusInternalServerError)
 			return
 		}
-		folder, err := os.MkdirTemp("", "drydock-project-")
+		previous, err := os.ReadDir(root)
 		if err != nil {
-			mu.Unlock()
+			http.Error(w, "Drydock could not read its project folder.", http.StatusInternalServerError)
+			return
+		}
+		count := 0
+		for _, entry := range previous {
+			if entry.IsDir() && savedArchiveID.MatchString(entry.Name()) {
+				count++
+			}
+		}
+		if count >= maxOpenImports {
+			http.Error(w, "The local project import limit has been reached.", http.StatusConflict)
+			return
+		}
+		slot, err := os.MkdirTemp(root, "project-")
+		if err != nil {
 			http.Error(w, "Drydock could not create a local project folder.", http.StatusInternalServerError)
 			return
 		}
-		id := filepath.Base(folder)
-		active[id] = folder
-		mu.Unlock()
-		if err = unpackProjectArchive(body, result.Entries, folder); err != nil {
-			_ = os.RemoveAll(folder)
-			mu.Lock()
-			delete(active, id)
-			mu.Unlock()
+		saved := false
+		defer func() {
+			if !saved {
+				_ = os.RemoveAll(slot)
+			}
+		}()
+		result.ImportID = filepath.Base(slot)
+		result.LocalFolder = filepath.Join(slot, "source")
+		name, _ := url.PathUnescape(r.Header.Get("X-Drydock-Archive-Name"))
+		name = filepath.Base(strings.TrimSpace(name))
+		if len(name) > 256 || name == "." || name == "" || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+			name = "Imported project.zip"
+		}
+		result.ArchiveName = name
+		if err = os.Mkdir(result.LocalFolder, 0700); err != nil {
+			http.Error(w, "Drydock could not create the source folder.", http.StatusInternalServerError)
+			return
+		}
+		if err = unpackProjectArchive(body, result.Entries, result.LocalFolder); err != nil {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}
-		result.ImportID, result.LocalFolder = id, folder
+		index, err := json.Marshal(result)
+		if err != nil || len(index) > maxSavedArchiveIndex || os.WriteFile(filepath.Join(slot, "preview.json"), index, 0600) != nil {
+			http.Error(w, "Drydock could not save the project index.", http.StatusInternalServerError)
+			return
+		}
+		saved = true
 		conversationJSON(w, result)
 	})
-	mux.HandleFunc("POST /api/archive-remove", func(w http.ResponseWriter, r *http.Request) {
+	savedFolder := func(w http.ResponseWriter, r *http.Request) (string, archivePreview, bool) {
 		var req struct{ ID string }
 		if !decodeLocalJSON(w, r, &req) {
-			return
+			return "", archivePreview{}, false
 		}
 		if !integrationRead(r) {
 			http.Error(w, "Local workspace request required", http.StatusForbidden)
-			return
+			return "", archivePreview{}, false
 		}
+		if !savedArchiveID.MatchString(req.ID) || root == "" {
+			http.Error(w, "Invalid saved project.", http.StatusBadRequest)
+			return "", archivePreview{}, false
+		}
+		slot := filepath.Join(root, req.ID)
+		if !privateDir(root) || !privateDir(slot) || !privateDir(filepath.Join(slot, "source")) {
+			http.Error(w, "The saved ZIP project is no longer available.", http.StatusNotFound)
+			return "", archivePreview{}, false
+		}
+		p := filepath.Join(slot, "preview.json")
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSavedArchiveIndex {
+			http.Error(w, "The saved project index is unavailable.", http.StatusNotFound)
+			return "", archivePreview{}, false
+		}
+		data, err := os.ReadFile(p)
+		var result archivePreview
+		if err != nil || json.Unmarshal(data, &result) != nil || result.ImportID != req.ID || result.LocalFolder != filepath.Join(slot, "source") {
+			http.Error(w, "The saved project index is unavailable.", http.StatusNotFound)
+			return "", archivePreview{}, false
+		}
+		return slot, result, true
+	}
+	mux.HandleFunc("POST /api/archive-load", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		if folder, ok := active[req.ID]; ok {
-			if err := os.RemoveAll(folder); err != nil {
-				http.Error(w, "Drydock could not remove the local import.", http.StatusInternalServerError)
-				return
-			}
-			delete(active, req.ID)
+		if _, result, ok := savedFolder(w, r); ok {
+			conversationJSON(w, result)
+		}
+	})
+	mux.HandleFunc("POST /api/archive-remove", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		slot, _, ok := savedFolder(w, r)
+		if !ok {
+			return
+		}
+		if err := os.RemoveAll(slot); err != nil {
+			http.Error(w, "Drydock could not remove the local import.", http.StatusInternalServerError)
+			return
 		}
 		conversationJSON(w, map[string]bool{"Removed": true})
 	})

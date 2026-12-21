@@ -9,7 +9,10 @@
  const actions=document.getElementById('archive-actions');
  const locationBox=document.getElementById('archive-location');
  const localFolder=document.getElementById('archive-location-path');
- const resume=document.getElementById('archive-resume');
+ const intake=document.getElementById('archive-intake');
+ const filesCopy=document.getElementById('files-intro-copy');
+ const deployFiles=document.getElementById('deployment-files');
+ const savedProjectKey='drydock.saved-archive.v1';
  const deploy=document.getElementById('archive-deploy');
  const remove=document.getElementById('archive-remove');
  const dialog=document.getElementById('archive-remove-dialog');
@@ -26,7 +29,9 @@
  function hideImport(){
   active='';importID='';entries.clear();
   locationBox.hidden=true;locationBox.open=false;localFolder.textContent='';archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
-  actions.hidden=true;chatResume?.remove();chatResume=null;
+  actions.hidden=true;actions.open=false;intake.hidden=false;filesCopy.hidden=false;
+  widget.removeAttribute('data-project-open');
+  chatResume?.remove();chatResume=null;
   closeSourceTabs();
  }
  function openProjectFolder(){
@@ -48,7 +53,7 @@
  async function removeCopy(id){
   if(id)await localPost('/api/archive-remove',{ID:id});
  }
- resume.addEventListener('click',openProjectFolder);
+
  deploy.addEventListener('click',continueDeployment);
  remove.addEventListener('click',()=>{
   if(!current()||busy||dialog.open)return;
@@ -64,11 +69,32 @@
    await removeCopy(importID);
    if(active!==id||!current())return;
    hideImport();
+   forgetImport();
    document.dispatchEvent(new CustomEvent('drydock:archive-removed',{detail:id}));
-   tell('Import removed. Your original ZIP and deployment drafts are unchanged.');
+   tell('Saved project removed. Your original ZIP and deployment drafts are unchanged.');
   }catch(error){tell(error.message||'Could not remove the unpacked folder.');}
   finally{busy=false;remove.disabled=false;browse.disabled=false;browse.focus({preventScroll:true});}
  });
+ function forgetImport(){
+  try{if(localStorage.getItem(savedProjectKey))localStorage.removeItem(savedProjectKey);}catch(_){}
+ }
+ function showSavedProject(report){
+  if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries)||!/^project-[0-9]{1,16}$/.test(report.ImportID)||!report.LocalFolder)
+   throw Error('Drydock could not read this saved project.');
+  closeSourceTabs();
+  chatResume?.remove();chatResume=null;
+  entries=new Map(report.Entries.map(entry=>[entry.Path,entry]));
+  active=report.Repo;importID=report.ImportID;
+  report.ArchiveName=String(report.ArchiveName||'Imported project').replace(/\.zip$/i,'').slice(0,120);
+  localFolder.textContent=report.LocalFolder;locationBox.hidden=false;
+  document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
+  makeTree(report.ArchiveName);
+  intake.hidden=true;filesCopy.hidden=true;widget.dataset.projectOpen='true';
+  actions.hidden=false;deployFiles.open=false;
+  const count=report.Entries.filter(entry=>!entry.Directory).length;
+  tell(count+' file'+(count===1?'':'s')+' saved on this computer.');
+  openProjectFolder();
+ }
  function makeTree(name){
   const root={dirs:new Map(),files:[]};
   const directory=(parts)=>{
@@ -103,7 +129,7 @@
   const folder=add('details','',archiveTree);
   folder.open=true;
   add('summary',name,folder);
-  draw(root,folder,0);
+  draw(root.files.length===0&&root.dirs.size===1?[...root.dirs.values()][0]:root,folder,0);
   archiveTree.hidden=false;
  }
  async function inspect(file){
@@ -113,28 +139,13 @@
   const source=project.repo;
   busy=true;browse.disabled=true;tell('Unpacking the ZIP into a local project folder…');
   try{
-   const response=await fetch('/api/archive-preview',{method:'POST',headers:{'Content-Type':'application/zip','X-Drydock-Conversation':'1'},body:file});
+   const response=await fetch('/api/archive-preview',{method:'POST',headers:{'Content-Type':'application/zip','X-Drydock-Conversation':'1','X-Drydock-Archive-Name':encodeURIComponent(file.name)},body:file});
    if(!response.ok)throw Error((await response.text()).trim());
    const report=await response.json();
    if(project.repo!==source||hasUnsavedDrafts()){await removeCopy(report.ImportID);tell('Workspace changed during import. Select the ZIP again to open it here.');return;}
-   if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries)||!report.ImportID||!report.LocalFolder)throw Error('Drydock could not read this ZIP.');
-   // Keep previous unpacked copies when changing source; only explicit removal deletes one.
-   closeSourceTabs();
-   chatResume?.remove();
-   entries=new Map(report.Entries.map(entry=>[entry.Path,entry]));
-   active=report.Repo;importID=report.ImportID;
-   localFolder.textContent=report.LocalFolder;locationBox.hidden=false;
-   report.ArchiveName=file.name.slice(0,120);
-   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
-   makeTree(report.ArchiveName);
-   const count=report.Entries.filter(entry=>!entry.Directory).length;
-   tell(count+' file'+(count===1?'':'s')+' unpacked into a local folder. Nothing was sent to a server.');
-   const card=showMessage(thread,'assistant','Imported '+report.ArchiveName+' into a local project folder. Your project folder is ready to browse in Files.');
-   if(report.Signals.length)add('p',report.Signals.join(' · '),card,'muted');
-   chatResume=add('button','Open project folder',card,'rail-action');chatResume.type='button';
-   chatResume.addEventListener('click',openProjectFolder);
-   actions.hidden=false;
-   openProjectFolder();
+   showSavedProject(report);
+   try{localStorage.setItem(savedProjectKey,report.ImportID);}
+   catch(_){tell('Project is saved on disk, but this browser did not remember it for the next visit.');}
   }catch(error){tell(error.message||'Drydock could not inspect this ZIP.');}
   finally{busy=false;browse.disabled=false;input.value='';}
  }
@@ -143,17 +154,30 @@
  drop.addEventListener('dragover',event=>{event.preventDefault();drop.dataset.dragging='true';});
  drop.addEventListener('dragleave',()=>{delete drop.dataset.dragging;});
  widget.addEventListener('drop',event=>{
-  event.preventDefault();delete drop.dataset.dragging;
+  event.preventDefault();
+  if(current())return;delete drop.dataset.dragging;
   if(event.dataTransfer.files.length!==1){tell('Drop one project ZIP at a time.');return;}
   inspect(event.dataTransfer.files[0]);
  });
  document.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer.types).includes('Files')&&widget.contains(event.target))event.preventDefault();});
  document.addEventListener('drydock:repo',event=>{
-  if(active&&event.detail.Repo!==active)hideImport();
+  if(active&&event.detail.Repo!==active){hideImport();forgetImport();}
  });
  document.getElementById('archive-repo').addEventListener('click',()=>document.dispatchEvent(new Event('drydock:choose-repository')));
  document.addEventListener('drydock:open-archive',()=>{
+  if(current()){openProjectFolder();return;}
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));
   browse.focus();
  });
+ async function restoreProject(){
+  let saved='';
+  try{saved=localStorage.getItem(savedProjectKey)||'';}catch(_){return;}
+  if(!/^project-[0-9]{1,16}$/.test(saved))return;
+  const original=project.repo;
+  try{
+   const report=await localPost('/api/archive-load',{ID:saved});
+   if(!busy&&project.repo===original&&localStorage.getItem(savedProjectKey)===saved)showSavedProject(report);
+  }catch(error){tell(error.message||'Could not reopen the saved project.');}
+ }
+ restoreProject();
 }
