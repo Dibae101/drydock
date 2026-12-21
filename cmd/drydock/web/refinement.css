@@ -247,3 +247,5 @@
 #setup-panel:has(#setup-controls[hidden]):has(#setup-guide:not([hidden])){grid-template-rows:auto minmax(0,1fr) auto auto}
 #setup-panel:has(#setup-controls:not([hidden])):has(#setup-form:not([hidden])){grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
 .btw-panel :is(.btw-thread,form,button)[hidden]{display:none}
+
+#setup-thread .repo-prompt-heading{margin:4px 0 6px;font-size:17px;font-weight:750;line-height:1.35}

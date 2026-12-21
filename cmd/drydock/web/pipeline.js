@@ -118,6 +118,20 @@
  window.drydockWorkflow={block,wouldBlock,chooseDelivery,render};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
+ function promptForRepo(){
+  focusChat();activeCard?.remove();
+  const targetReady=!!(project.target&&project.probe?.reachable&&!project.pending);
+  const card=showMessage(thread,'assistant',targetReady?
+   'Paste the repository link into the message box below and send it. I’ll preview the project so we can plan how to deploy it.':
+   'Paste the repository link into the message box below and send it. I’ll save it for this conversation, then ask where you want to deploy before previewing it.');
+  activeCard=card;
+  const title=add('h2','Enter your GitHub URL',card,'repo-prompt-heading');
+  card.querySelector('.message-text').before(title);
+  add('p','Using a private repo? Register its local checkout first. Don’t paste an access token.',card,'muted');
+  if(targetReady&&project.repo&&!project.repoFresh)
+   action(card,'Preview saved repo: '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
+  card.scrollIntoView({block:'nearest'});focusComposer();
+ }
  function writeGuide(stage=current()){
   focusChat();activeCard?.remove();
   if(stage==='approval'||stage==='deploy'){
@@ -127,20 +141,13 @@
    return;
   }
   if(!project.target||!project.probe?.reachable||project.pending){
-   const card=showMessage(thread,'assistant','Step 1 · Choose and verify the server you want to deploy to.');
+   const card=showMessage(thread,'assistant','Where should this app run? Choose a deployment target so I can check it.');
    activeCard=card;suggestTargets(card,project.target&&draftProfiles?.[project.target]?project.target:'');
    add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
    card.scrollIntoView({block:'nearest'});
    return;
   }
-  if(!project.repoFresh||!project.repo){
-   const card=showMessage(thread,'assistant','Step 2 · Share the GitHub URL so we can check the project’s stack. Private repositories need a registered local checkout.');
-   activeCard=card;
-   if(project.repo)action(card,'Preview '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
-   action(card,'Enter GitHub URL',focusComposer);
-   card.scrollIntoView({block:'nearest'});
-   return;
-  }
+  if(!project.repoFresh||!project.repo){promptForRepo();return;}
   const key=planKey();
   if(!key){
    activeCard=showMessage(thread,'assistant','The target is connected, but its saved workspace is not ready. Reopen the deployment plan once the workspace loads.');
@@ -151,7 +158,7 @@
   const lines=textByStep.filter(step=>Object.hasOwn(choices,step.id));
   const line=(step)=>step.choices.find(([value])=>value===choices[step.id])?.[1]||'';
   const card=showMessage(thread,'assistant',next?
-   'Step '+(textByStep.indexOf(next)+3)+' · '+next.title+'\n'+next.question:
+   next.title+'\n'+next.question:
    'Deployment plan ready for review · No deployment has run.');
   activeCard=card;
   add('small',targetNames[project.target]+' · '+project.repo,card,'muted');
@@ -234,11 +241,7 @@
   for(const id of ['aws','azure'])action(activeCard,'Set up '+targetNames[id],()=>openSSHSetup(id));
   activeCard.scrollIntoView({block:'nearest'});
  });
- document.getElementById('starter-repo').addEventListener('click',()=>{
-  focusChat();activeCard?.remove();
-  activeCard=showMessage(thread,'assistant',project.probe?.reachable?'Paste your GitHub repository URL to preview the project.':'Paste your GitHub repository URL. We’ll keep it for this chat and ask you to choose a target before scanning.');
-  activeCard.scrollIntoView({block:'nearest'});focusComposer();
- });
+ document.getElementById('starter-repo').addEventListener('click',promptForRepo);
  document.addEventListener('drydock:optional-tool',event=>{
   const {label,message}=event.detail||{};
   if(typeof label!=='string'||typeof message!=='string')return;
