@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drydock · Run workspace</title><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
+<link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><header><a class="brand" href="/">◈ <strong>Drydock</strong></a><span class="crumb">Workspace / Parcel</span><span class="connection"><i></i> Local preview</span></header>
+<div class="shell"><aside><p class="eyebrow">WORKSPACE</p><a class="selected" href="#overview">◫ &nbsp; Run overview</a><a href="#timeline">↳ &nbsp; Stage timeline</a><a href="#evidence">☷ &nbsp; Evidence</a><p class="aside-note">Nothing leaves this machine. This preview runs a bundled synthetic fixture.</p></aside>
+<main id="overview"><div class="hero"><div class="eyebrow">01 / LOCAL REHEARSAL</div><h1>Parcel verification</h1><p>Catch a bad configuration, propose a repair, and keep the evidence from both checks.</p><button id="run" type="button">▶ &nbsp; Run Parcel check</button></div>
+<div class="stats"><section><span>Execution</span><strong>Static fixture</strong><small>No Docker or remote runner</small></section><section><span>Model usage</span><strong>0 calls</strong><small>No token required</small></section><section><span>Run status</span><strong id="status" role="status" aria-live="polite">Ready</strong><small id="summary">Run the bundled check to see evidence</small></section></div>
+<div class="grid"><section id="timeline" class="card"><h2>Stage timeline</h2><p class="muted">Select a stage to inspect its evidence.</p><ol id="stages"><li class="muted">No stages run yet.</li></ol></section>
+<section id="evidence" class="card"><h2>Evidence inspector</h2><p class="muted">Check results come from the verifier, not a model.</p><div id="detail" aria-live="polite" class="detail">Run Parcel to inspect the original failure and the repaired fixture.</div></section></div>
+<footer>DRYDOCK / DEVELOPER PREVIEW <span>Static verification only</span></footer></main></div></body></html>

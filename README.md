@@ -1,0 +1,16 @@
+# Drydock
+
+Drydock is a local-first DevOps workbench for rehearsing a change and exporting a patch with evidence.
+
+This initial milestone implements a deterministic offline workflow and an independent static check of the bundled Parcel fixture. The demo detects a bad database service name, proposes one bounded correction, and rechecks the corrected fixture in memory. It does not launch containers, run project code, contact a model, or mutate a source repository.
+
+Requires Go 1.23+. From this directory:
+
+```sh
+make test
+make demo
+```
+
+See [the build guide](DevOps-Agent-Build-Guide.md). Next: durable run history, read-only project import, and a real isolated runner and verifier. The fixture check is not evidence of a live application or database test.
+
+Local dashboard: run `go run ./cmd/drydock serve`, then open http://127.0.0.1:8765 on the same computer. It displays real offline fixture results, not a live service test. The preview is bound to loopback only.

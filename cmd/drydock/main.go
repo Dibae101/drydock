@@ -1,0 +1,64 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+
+	"drydock/internal/parcel"
+	"drydock/internal/workflow"
+)
+
+type demoResult struct {
+	Mode   string         `json:"mode"`
+	Stages []workflow.Run `json:"stages"`
+}
+
+func fixtureResult() (demoResult, error) {
+	fixture, err := parcel.Load("broken")
+	if err != nil {
+		return demoResult{}, err
+	}
+	initial, err := workflow.New(fixture).Check()
+	if err != nil {
+		return demoResult{}, err
+	}
+	if initial.Stage != workflow.Failed {
+		return demoResult{}, fmt.Errorf("broken fixture must fail")
+	}
+	proposed, err := initial.ProposeDatabaseHost(fixture.Database)
+	if err != nil {
+		return demoResult{}, err
+	}
+	result, err := proposed.Check()
+	if err != nil {
+		return demoResult{}, err
+	}
+	if result.Stage != workflow.Verified {
+		return demoResult{}, fmt.Errorf("corrected fixture failed independent check")
+	}
+	return demoResult{"offline-static-fixture", []workflow.Run{initial, proposed, result}}, nil
+}
+func demo() error {
+	out, err := fixtureResult()
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
+}
+func main() {
+	if len(os.Args) != 2 || os.Args[1] != "demo" && os.Args[1] != "serve" {
+		fmt.Fprintln(os.Stderr, "usage: drydock demo|serve")
+		os.Exit(2)
+	}
+	run := demo
+	if os.Args[1] == "serve" {
+		run = serve
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,6 @@
+{
+  "frontend": "frontend",
+  "api": "api",
+  "database": "db",
+  "databaseHost": "postgres-old"
+}
