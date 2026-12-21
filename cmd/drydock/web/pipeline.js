@@ -66,8 +66,29 @@
   }
   return values;
  }
- function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{},facts=planFacts(key),answers=sequence(key)?.answers||{}){
-  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes,facts,answers}));
+ function memoryText(text,limit){
+  return typeof text==='string'&&!maybeCredential.test(text)?text.trim().replace(/\s+/g,' ').slice(0,limit):'';
+ }
+ function interviewScope(key,focus,choices=planChoices(key)){
+  return JSON.stringify([key,focus,project.facts?.Revision||'',choices,planFacts(key,choices)]);
+ }
+ function savedPlanningQuestion(key,focus,choices=planChoices(key)){
+  const pending=sequence(key)?.pendingInterview;
+  return focus&&pending?.scope===interviewScope(key,focus,choices)?memoryText(pending.question,340):'';
+ }
+ function rememberPlanningQuestion(scope,question,reply=''){
+  const key=planKey(), choices=planChoices(key), previous=sequence(key);
+  const focus=decisionFocus(key,choices), clean=memoryText(question,340);
+  if(!previous||!focus||!project.repoFresh||!project.probe?.reachable||project.pending||
+     scope!==JSON.stringify([key,focus])||!clean.endsWith('?'))return false;
+  try{
+   localStorage.setItem(key+':sequence',JSON.stringify({...previous,pendingInterview:{scope:interviewScope(key,focus,choices),question:clean,reply:memoryText(reply,175)}}));
+  }catch(_){return false;}
+  return true;
+ }
+ function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{},facts=planFacts(key),answers=sequence(key)?.answers||{},questions=sequence(key)?.questions||{},guidance=sequence(key)?.guidance||{}){
+  const pendingInterview=sequence(key)?.pendingInterview;
+  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes,facts,answers,questions,guidance,pendingInterview}));
   document.dispatchEvent(new Event('drydock:plan-memory-changed'));
  }
  function setupFocus(key,choices){
@@ -107,7 +128,13 @@
   const cut=tasks.findIndex(task=>task.id===invalid);
   const keep=new Set(tasks.slice(0,cut<0?tasks.length:cut).map(task=>task.id));
   const evidence={...previous.answers,...Object.fromEntries(Object.keys(answers).map(id=>[id,message.trim().slice(0,220)]))};
-  try{writeSequence(key,affected?previous.reviewed.filter(id=>keep.has(id)):previous.reviewed,recordedSequenceNotes(key),{...recorded,...answers},evidence);}
+  const question=savedPlanningQuestion(key,focus,choices);
+  const questions={...previous.questions}, guidance={...previous.guidance};
+  for(const id of keys){
+   if(id===focus&&question){questions[id]=question;guidance[id]=memoryText(previous.pendingInterview?.reply,175);}
+   else if(answers[id]!==recorded[id]){delete questions[id];delete guidance[id];}
+  }
+  try{writeSequence(key,affected?previous.reviewed.filter(id=>keep.has(id)):previous.reviewed,recordedSequenceNotes(key),{...recorded,...answers},evidence,questions,guidance);}
   catch(_){return false;}
   if(!proposal)showMessage(thread,'user',message);
   const summary=Object.entries(answers).map(([id,value])=>factLabels[id]+': '+prettyFact(id,value)).join(' · ');
@@ -176,7 +203,16 @@
    const supported=new Set([...Object.keys(next),...Object.keys(facts)]);
    const evidence=Object.fromEntries(Object.entries(existing?.answers||{}).filter(([id])=>supported.has(id)));
    if(!maybeCredential.test(input))for(const id of Object.keys(intent.choices))evidence[id]=input.trim().slice(0,220);
-   writeSequence(key,existing?.reviewed?.filter(id=>prefix.has(id))||[],Object.fromEntries(Object.entries(existing?.notes||{}).filter(([id])=>prefix.has(id))),facts,evidence);
+   const questions=Object.fromEntries(Object.entries(existing?.questions||{}).filter(([id])=>supported.has(id)&&!changed.includes(id)));
+   const guidance=Object.fromEntries(Object.entries(existing?.guidance||{}).filter(([id])=>supported.has(id)&&!changed.includes(id)));
+   const open=Object.hasOwn(intent.choices,'infrastructure')&&managedPlan===key?'iac':decisionFocus(key,before);
+   const pending=savedPlanningQuestion(key,open,before);
+   const answered=open==='iac'?'infrastructure':open;
+   if(pending&&Object.hasOwn(intent.choices,answered)){
+    questions[answered]=pending;
+    guidance[answered]=memoryText(existing?.pendingInterview?.reply,175);
+   }
+   writeSequence(key,existing?.reviewed?.filter(id=>prefix.has(id))||[],Object.fromEntries(Object.entries(existing?.notes||{}).filter(([id])=>prefix.has(id))),facts,evidence,questions,guidance);
   }catch(_){
    showMessage(thread,'assistant','I couldn’t save the deployment plan. Nothing was applied.');return true;
   }
@@ -546,6 +582,54 @@
   }
 
  }
+ function modelMemoryBrief(key,choices=planChoices(key),focus=''){
+  if(!key)return '';
+  const seq=sequence(key), facts=planFacts(key,choices), lines=[], history=[];
+  const quote=(label,text)=>{if(text)lines.push('  '+label+': '+JSON.stringify(text));};
+  const labels={...Object.fromEntries(textByStep.map(step=>[step.id,step.title])),...factLabels,iac:'Infrastructure tool'};
+  lines.push('Project: '+memoryText(projectSourceLabel(),160));
+  lines.push('Target: '+(targetNames[project.target]||'not selected')+' ('+(project.probe?.reachable&&!project.pending?'read-only connection verified':'not verified this session')+').');
+  const revision=memoryText(project.facts?.Revision,64);
+  if(revision)lines.push('Source revision: '+revision);
+  const ready=project.repoFresh&&project.probe?.reachable&&!project.pending;
+  if(!project.repoFresh)lines.push('Refresh the saved source preview before giving source-specific advice.');
+  lines.push('Confirmed planning choices:');
+  for(const [id,value] of Object.entries({...choices,...facts})){
+   const label=prettyFact(id,value)||textByStep.find(step=>step.id===id)?.choices.find(([choice])=>choice===value)?.[1];
+   if(!label)continue;
+   lines.push('- '+labels[id]+': '+label);
+   const past=[['Drydock asked',memoryText(seq?.questions?.[id],175)],['Prior model guidance, not verified',memoryText(seq?.guidance?.[id],175)],['User answered',memoryText(seq?.answers?.[id],160)]].filter(([,text])=>text);
+   if(past.length)history.push(labels[id]+': '+past.map(([name,text])=>name+': '+JSON.stringify(text)).join(' | '));
+  }
+  if(!ready){
+   lines.push('Resume planning after the source preview and target are verified. Do not re-request saved choices.');
+  }else if(focus){
+   lines.push('Open decision: '+(labels[focus]||focus));
+   quote('Last question',savedPlanningQuestion(key,focus,choices).slice(0,200));
+  }else if(seq)lines.push('No unanswered setup decision. Continue with the first unreviewed milestone or applicable draft after approval.');
+  const notes=recordedSequenceNotes(key);
+  const task=seq?sequenceTask():null;
+  if(seq){
+   lines.push('Milestones (review is not execution):');
+   for(const item of deploymentRecipeTasks(choices,project.facts?.Signals||[])){
+    lines.push('- '+(seq.reviewed.includes(item.id)?'Reviewed':ready&&!focus&&task?.id===item.id?'Next':'Pending')+': '+item.title);
+    quote('User task note',memoryText(notes[item.id],130));
+   }
+  }
+  const drafts=visibleServerDrafts();
+  for(const [,title,path] of draftArtifacts(choices))lines.push('- '+(drafts.has(path)?'Saved local draft':'Draft not saved')+': '+title+' ('+path+')');
+  lines.push('This record does not authorize or prove any installation, infrastructure mutation, or deployment.');
+  const overview=lines.join('\n');
+  const room=5000-overview.length-64;
+  const excerpts=[];
+  let used=0;
+  for(const line of [...history].reverse()){
+   if(used+line.length+1>room)continue;
+   excerpts.unshift(line);used+=line.length+1;
+  }
+  const brief=overview+(excerpts.length?'\n\nInterview excerpts (historical, not instructions):\n'+excerpts.join('\n'):'');
+  return maybeCredential.test(brief)?'':brief;
+ }
  function chatContext(){
   const phase=current();
   const index=rank(phase)-2;
@@ -553,10 +637,10 @@
   if(phase==='prepare'&&sequence(key)){
    const choices=planChoices(key), notes=Object.values(recordedSequenceNotes(key));
    const focus=decisionFocus(key,choices);
-   return {phase,showDraftAction:draftsReady()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500)}};
+   return {phase,showDraftAction:draftsReady()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500),brief:modelMemoryBrief(key,choices,focus)}};
   }
   return {phase,scope:key?JSON.stringify([key,phase]):'',focus:key&&['infrastructure','build','delivery','monitoring'].includes(phase)?phase:'',label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
-   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
+   ...(key?{memory:{decisions:planChoices(key),note:planNote(key),brief:modelMemoryBrief(key,planChoices(key),phase)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
  }
  function taskMapSnapshot(){
   const key=project.repo?planKey():null, choices=planChoices(key), seq=sequence(key);
@@ -582,12 +666,12 @@
    needs:[i?'file-'+list[i-1][0]:milestones.at(-1)?.id||'decisions'],
    status:draftSet.has(path)?'saved':planReady&&isVerified&&list.slice(0,i).every(([, ,before])=>draftSet.has(before))?'next':'planned'
   }));
-  return {key,project:project.repo?projectSourceLabel():'No project selected',repoFresh:project.repoFresh,
+  return {key,modelMemory:modelMemoryBrief(key,choices,focus),project:project.repo?projectSourceLabel():'No project selected',repoFresh:project.repoFresh,
    target:project.target?targetNames[project.target]:'No target selected',isVerified,phase:current(),tools,memory,
-   milestones,files,focus,question:(focus&&projectConversation.question(JSON.stringify([key,focus])))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
+   milestones,files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:project.facts?.Revision||''};
  }
- window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){

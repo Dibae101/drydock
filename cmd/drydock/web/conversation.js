@@ -267,7 +267,7 @@ function workflowConversationFields(workflow,phase=workflow?.phase){
  if(!phase)return {};
  const mapNote=window.drydockTaskMap?.contextNote();
  const memory=workflow?.memory&&mapNote?{...workflow.memory,note:[workflow.memory.note,mapNote].filter(Boolean).join('\n').slice(0,1950)}:workflow?.memory;
- const openQuestion=!workflow?.task?projectConversation.question(workflow?.scope):'';
+ const openQuestion=!workflow?.task?(projectConversation.question(workflow?.scope)||(workflow?.focus?window.drydockWorkflow?.lastPlanningQuestion?.():'')):'';
  return {phase,...(memory?{memory}:{}),...(workflow?.task?{task:workflow.task}:{}),
   ...(workflow?.focus?{focus:workflow.focus}:{}),...(openQuestion?{openQuestion}:{})};
 }
@@ -302,6 +302,7 @@ async function deploymentGuidance(card,kind,request){
    labelModelReply(card.closest('article')||card);
    if(reply.question){
     projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
+    window.drydockWorkflow?.rememberPlanningQuestion?.(workflow?.scope,reply.question,reply.body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
   }catch(_){
@@ -361,6 +362,7 @@ async function talk(mode,message,where,{view=''}={}){
    // Remember only the model's question for this decision's scope.
    if(asked&&workflow?.focus&&!view&&!result.planChoice){
     projectConversation.ask(chatEpoch,workflow.scope,asked);
+    window.drydockWorkflow?.rememberPlanningQuestion?.(workflow.scope,asked,splitDeploymentReply(delivered).body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
   }

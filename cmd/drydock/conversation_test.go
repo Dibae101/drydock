@@ -448,3 +448,37 @@ func TestModelPlanningProposalIsOnlyForTheCurrentDecisionAndUserTurn(t *testing.
 		}
 	}
 }
+
+func TestDevOpsPlaybookReceivesQuotedDurableProjectBrief(t *testing.T) {
+	mux := http.NewServeMux()
+	var calls int
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		calls++
+		system, user := m[0].Content, m[len(m)-1].Content
+		if !strings.Contains(system, "DevOps/SRE interview playbook") || !strings.Contains(system, "Database: SQLite") ||
+			!strings.Contains(system, "Where should Jenkins run?") || strings.Contains(system, "Reviewed: App requirements") ||
+			!strings.Contains(user, "Reviewed: App requirements") || !strings.Contains(user, "keep SQLite") ||
+			!strings.HasSuffix(user, "What are my options?") {
+			t.Fatal("model did not get the scoped playbook, pending question, and quoted project memory")
+		}
+		return "Jenkins can run on the existing host or a separate controller.", nil
+	}, nil)
+	body := `{"mode":"deployment","phase":"prepare","focus":"jenkins-host","openQuestion":"Where should Jenkins run?","memory":{"decisions":{"build":"jenkins","database":"sqlite"},"brief":"User answered: keep SQLite. Reviewed: App requirements."},"messages":[{"role":"user","content":"What are my options?"}]}`
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{body, 200},
+		{strings.Replace(body, "keep SQLite", "password: fake-secret", 1), 400},
+		{strings.Replace(body, "Reviewed: App requirements.", strings.Repeat("x", 10001), 1), 400},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", tc.body))
+		if w.Code != tc.status {
+			t.Fatalf("status %d; want %d: %s", w.Code, tc.status, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("unexpected completions: %d", calls)
+	}
+}

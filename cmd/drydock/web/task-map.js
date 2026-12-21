@@ -97,6 +97,7 @@ if(typeof document!=='undefined'){
   const map=snapshot(), entries=read(map), nodes=buildDeploymentTaskMap(map,entries);
   if(lastScope!==map.key){selection='';filterValue='';lastScope=map.key;}
   const oldFocus=document.activeElement?.dataset?.mapNode;
+  const memoryWasOpen=!!body.querySelector('.task-map-model-memory[open]');
   body.replaceChildren();
   const hero=add('header','',body,'task-map-hero');
   add('p','DEPLOYMENT WORKSPACE',hero,'task-map-kicker');
@@ -127,6 +128,14 @@ if(typeof document!=='undefined'){
   }
   if(map.note){
    const note=add('details','',body,'task-map-note');add('summary','Project handoff note',note);add('p',map.note,note);
+  }
+  if(map.modelMemory){
+   const brief=add('details','',body,'task-map-note task-map-model-memory');
+   brief.open=memoryWasOpen;
+   add('summary','Model memory',brief);
+   add('p','This is the project brief Drydock sends to the model when planning. It is not the full chat.',brief,'muted');
+   const copy=add('pre',map.modelMemory,brief);
+   copy.style.whiteSpace='pre-wrap';
   }
   const refs=new Map(nodes.map(node=>[node.id,node]));
   function renderDetail(node){
@@ -237,7 +246,7 @@ if(typeof document!=='undefined'){
   if(oldFocus)body.querySelector('[data-map-node="'+oldFocus+'"]')?.focus({preventScroll:true});
  }
  function proposalScope(map,entries){
-  return JSON.stringify([map.key,map.revision,map.isVerified,map.question,map.tools,map.memory,map.milestones,map.files,entries]);
+  return JSON.stringify([map.key,map.revision,map.isVerified,map.question,map.modelMemory,map.tools,map.memory,map.milestones,map.files,entries]);
  }
  function showProposal(card,map,items,scope){
   const status=card.querySelector('.message-text');

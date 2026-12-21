@@ -12,7 +12,7 @@ function plan(store=new Map(),key='verified-profile/komickart'){
  const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:['Django entry point (manage.py)']}};
  const writes=[];
  const context=vm.createContext({
-  serverDraftKey:key,project,pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/nevermatches/,archiveID:/^zip:/,
+  serverDraftKey:key,project,projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
   planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){},Event,document:{dispatchEvent(){}},
   lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
@@ -20,8 +20,10 @@ function plan(store=new Map(),key='verified-profile/komickart'){
   currentRepoReview:()=>({}),projectSourceContext:()=>({}),chatContext:()=>({memory:{decisions:{}}}),
  });
  const src=pipeline.slice(pipeline.indexOf(' const textByStep='),pipeline.indexOf(' function composeDeployment('));
- vm.runInContext(src,context);
- const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence})',context);
+ const section=(start,end)=>pipeline.slice(pipeline.indexOf(start),pipeline.indexOf(end));
+ vm.runInContext(src+section(' function draftArtifacts(', ' const draftsReady=')+
+  section(' function modelMemoryBrief(', ' function chatContext('),context);
+ const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief})',context);
  return {...flow,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
 }
 test('the KomicKart replay records each answer and resumes the next decision after reload',()=>{
@@ -78,4 +80,26 @@ test('chat recognizes draft requests but not advice or existing-file handoffs',(
   assert.equal(draftChatRequest(input),true,input);
  for(const input of ['How do I draft a Jenkinsfile?','don’t create a Jenkinsfile','review the existing Jenkinsfile','deploy the application'])
   assert.equal(draftChatRequest(input),false,input);
+});
+
+test('the durable brief links a model question to the accepted answer and tracks the next step',()=>{
+ const store=new Map(), p=plan(store), key=p.planKey();
+ p.savePlan(key,{infrastructure:'opentofu',build:'jenkins',delivery:'docker'});p.writeSequence(key);
+ const scope=JSON.stringify([key,'database']);
+ assert.equal(p.rememberPlanningQuestion(scope,'Keep the existing SQLite database?','The initial source review found SQLite.'),true);
+ assert.equal(plan(store).savedPlanningQuestion(key,'database'),'Keep the existing SQLite database?');
+ assert.equal(p.acceptPlanningAnswer('keep SQLite'),true);
+ assert.equal(p.savedPlanningQuestion(key,'database'),'');
+ assert.equal(p.rememberPlanningQuestion(scope,'This old database response arrived late?'),false);
+ const restored=plan(store);
+ const brief=restored.modelMemoryBrief(key,restored.planChoices(key),restored.focus());
+ assert.match(brief,/Drydock asked: "Keep the existing SQLite database\?"/);
+ assert.match(brief,/Prior model guidance, not verified/);
+ assert.match(brief,/User answered: "keep SQLite"/);
+ assert.match(brief,/Open decision: Jenkins location/);
+ assert.match(brief,/Pending: Prepare the Jenkins pipeline/);
+ assert.match(brief,/Draft not saved: Jenkins build and test/);
+ const other=plan(store,'different-verified-profile/komickart');
+ assert.doesNotMatch(other.modelMemoryBrief(other.planKey()),/Keep the existing SQLite database/);
+ assert.equal(p.rememberPlanningQuestion(JSON.stringify([key,'jenkins-host']),'password: bad-sample?'),false);
 });
