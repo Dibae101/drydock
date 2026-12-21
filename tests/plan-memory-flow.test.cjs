@@ -45,6 +45,26 @@ test('the KomicKart replay records each answer and resumes the next decision aft
  assert.equal(restored.focus(),'');
  assert.equal(restored.acceptPlanningAnswer('okay next?'),false);
 });
+test('the pasted wording records public checkout and same-server settings',()=>{
+ const p=plan(), key=p.planKey();
+ p.savePlan(key,{infrastructure:'opentofu',build:'jenkins',delivery:'docker'});p.writeSequence(key);
+ assert.equal(p.acceptPlanningAnswer('keep sqlite'),true);
+ assert.equal(p.acceptPlanningAnswer('in the server'),true);
+ assert.equal(p.acceptPlanningAnswer('main branch'),false);
+ assert.equal(p.acceptPlanningAnswer('what do you mean by that? How should Jenkins check out the repository?'),false);
+ assert.equal(p.acceptPlanningAnswer('https repo and its public'),true);
+ assert.equal(p.focus(),'django-host');
+ assert.equal(p.acceptPlanningAnswer('allow server IP address I have earlier and we are deploying jenkins and application on same machine'),true);
+ assert.equal(p.focus(),'django-debug');
+ assert.equal(p.acceptPlanningAnswer('anonymous HTTP for jenkins checkout'),true);
+ assert.equal(p.focus(),'django-debug');
+ assert.equal(p.planFacts(key)['jenkins-checkout'],'public');
+ assert.equal(p.planFacts(key)['jenkins-host'],'same-server');
+ assert.equal(p.planFacts(key)['django-host'],'server-ip');
+ assert.equal(p.acceptPlanningAnswer('trusted checkout',{key,field:'jenkins-checkout',value:'https'}),false);
+ assert.equal(p.acceptPlanningAnswer('only production settings',{key,field:'django-debug',value:'off'}),true);
+ assert.equal(p.focus(),'django-secret');
+});
 test('mentioning the verified server in app settings does not reopen SSH',()=>{
  for(const text of ['servers public IP is fine for now','use server IP','what is the server public IP','use the server we have connected'])
   assert.equal(sshSetupTurn(text,true,false),false,text);

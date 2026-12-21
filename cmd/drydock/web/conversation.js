@@ -26,7 +26,8 @@ function activeConversation(){return projectConversation.select(project.repo,pro
 function projectSourceContext(){
  if(!project.repo)return {};
  return archiveID.test(project.repo)?{source:'zip'}:
-  safeName.test(project.repo)?{source:'github',projectName:project.repo}:{};
+  safeName.test(project.repo)?{source:'github',projectName:project.repo,
+   ...(project.repoFresh&&/^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$/.test(project.facts?.Branch||'')?{repoBranch:project.facts.Branch}:{})}:{};
 }
 
 let pendingCloud='', pendingTargetActions=null;
@@ -266,7 +267,7 @@ function workflowConversationFields(workflow,phase=workflow?.phase){
  if(!phase)return {};
  const mapNote=window.drydockTaskMap?.contextNote();
  const memory=workflow?.memory&&mapNote?{...workflow.memory,note:[workflow.memory.note,mapNote].filter(Boolean).join('\n').slice(0,1950)}:workflow?.memory;
- const openQuestion=workflow?.question||(!workflow?.task?projectConversation.question(workflow?.scope):'');
+ const openQuestion=!workflow?.task?projectConversation.question(workflow?.scope):'';
  return {phase,...(memory?{memory}:{}),...(workflow?.task?{task:workflow.task}:{}),
   ...(workflow?.focus?{focus:workflow.focus}:{}),...(openQuestion?{openQuestion}:{})};
 }
@@ -296,15 +297,13 @@ async function deploymentGuidance(card,kind,request){
    },controller.signal);
    if(!card.isConnected||scope!==snapshot())return;
    const reply=splitDeploymentReply(result.reply);
-   if(workflow?.question&&['sequence','choose','options'].includes(kind)){
-    const body=reply.body.split(/(?<=[.!?])\s+/).filter(line=>!line.includes('?')&&!/\b(?:i saved|i recorded|i noted)\b/i.test(line)).join(' ').trim();
-    result.reply=(body?body+'\n':'')+'Next question: '+workflow.question;
-    Object.assign(reply,splitDeploymentReply(result.reply));
-   }
    if(['sequence','choose'].includes(kind)&&(!reply.question||reply.body.split(/\s+/).length>45||/[?]/.test(reply.body)||/^\s*[-*#]\s/m.test(reply.body)))throw Error('Invalid guided turn');
    renderDecisionReply(node,result.reply);
    labelModelReply(card.closest('article')||card);
-   if(reply.question)projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
+   if(reply.question){
+    projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
+    document.dispatchEvent(new Event('drydock:plan-memory-changed'));
+   }
   }catch(_){
    if(!card.isConnected)return;
    if(controller.signal.aborted){node.textContent='';return;}
@@ -352,19 +351,18 @@ async function talk(mode,message,where,{view=''}={}){
   if(mode==='deployment'){
    let delivered=result.reply;
    if(!result.reply.includes('\`\`\`')){
-    const parts=splitDeploymentReply(result.reply);
-    const explanation=parts.body&& !/\b(?:i saved|i recorded|i noted)\b/i.test(parts.body)?parts.body:'';
-    const reply=workflow?.question
-     ?[explanation,parts.question?'Next question: '+workflow.question:''].filter(Boolean).join('\n')
-     :workflow?.task?parts.body:result.reply;
-    delivered=reply||'No planning choice changed.';
+    const hasProposal=window.drydockWorkflow?.offerPlanningAnswer?.(card,result.planChoice,message);
+    delivered=hasProposal?(splitDeploymentReply(result.reply).body||'Confirm the choice to save it to this plan.'):result.reply;
     renderDecisionReply(card.querySelector('.message-text'),delivered);
    }
    highlightDeploymentReply(card.querySelector('.message-text'),draft);
    projectConversation.remember(chatEpoch,message,delivered);
    const asked=splitDeploymentReply(delivered).question;
-   // The active decision is app-owned; an unrelated explanation cannot replace it.
-   if(asked&&workflow?.focus&&wantsPlanningOptions(message))projectConversation.ask(chatEpoch,workflow.scope,asked);
+   // Remember only the model's question for this decision's scope.
+   if(asked&&workflow?.focus&&!view&&!result.planChoice){
+    projectConversation.ask(chatEpoch,workflow.scope,asked);
+    document.dispatchEvent(new Event('drydock:plan-memory-changed'));
+   }
   }
   else desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'&&view){
@@ -704,6 +702,12 @@ targetForm.addEventListener('submit',async e=>{
   showSide(true,{chat:true});
   if(side[1]&&!lane.side.busy)await talk('side',side[1],sideThread);
   else if(side[1])sideInput.value=side[1];
+  return;
+ }
+ if(/^(?:linux server[:,]? )?(?:please )?(?:check|verify|recheck) (?:the |my |this )?saved (?:linux |ssh |server )?(?:connection )?profile(?: please)?[.!?]?$/i.test(msg)){
+  showMessage(thread,'user',msg);
+  const target=/^linux server\b/i.test(msg)?'server':['aws','azure','server'].includes(project.target)?project.target:'server';
+  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:target}));
   return;
  }
  if(/^(?:please )?(?:show(?: me)?|view|open|list) (?:my |the |an )?(?:existing |saved )(?:ssh |connection |server )?profiles?[.!?]?$/i.test(msg)){

@@ -67,11 +67,17 @@ function wantsPlanningOptions(message){
 }
 function planningReplyAnswer(message,focus=''){
  const m=message.toLowerCase().trim().replace(/[.!]+$/,'');
- if(!m||m.includes('?')||/\b(?:or|versus|maybe|might|don't|do not|not sure)\b/.test(m))return null;
+ if(!m||m.includes('?')||/\b(?:or|versus|maybe|might|don['’]t|do not|not sure|without)\b/.test(m))return null;
  if(/^(?:(?:i (?:want to|will)|let's|please) )?(?:(?:use|keep|choose|stick with|switch to) )?(?:the )?(sqlite|postgres(?:ql)?)(?: (?:database|on (?:the )?server|for (?:production|the smoke test)))?$/.test(m))
   return {database:m.includes('sqlite')?'sqlite':'postgres'};
  if(/^(?:(?:please|i want to|let's) )?(?:(?:run|host|use) )?(?:jenkins(?: (?:runs|is|should run))? )?(?:on|in) (?:the |my |our )?(?:same |existing |connected )?(?:linux |test |deployment )?server(?: we connected(?: to)?)?$/.test(m)&&(focus==='jenkins-host'||/\bjenkins\b/.test(m)))
   return {'jenkins-host':'same-server'};
+ const combined={};
+ if(/\bjenkins and (?:the )?(?:app|application) (?:on|(?:will |are )?(?:run|running|deploy|deploying) on) (?:the )?same (?:machine|host|server)\b/.test(m))combined['jenkins-host']='same-server';
+ const serverIP=m.match(/^(?:yes[, ]+)?(?:please )?(?:allow|use|add|include) (?:the |my |our )?(?:verified |connected )?server(?:['’]?s)? (?:public )?ip(?: address)?\b(.*)$/);
+ if(serverIP&&(focus==='django-host'||/\ballowed_hosts\b/.test(m))&&
+  /^(?: (?:i (?:have|had|gave|sent|shared|provided)(?: (?:you|it|the address))? (?:earlier|above)|(?:from|given) (?:earlier|above)|for (?:django(?:'s)? )?allowed_hosts))?(?: (?:and|for) .*|[,;].*)?$/.test(serverIP[1]))combined['django-host']='server-ip';
+ if(Object.hasOwn(combined,'django-host'))return combined;
  if(focus==='jenkins-host'||/\bjenkins\b/.test(m)){
   if(/^(?:run |host |use )?(?:jenkins )?(?:on|in) (?:a |my |the )?(?:separate|dedicated|another) (?:server|host|machine)$/.test(m))return {'jenkins-host':'separate-server'};
   if(/^(?:run |host |use )?(?:jenkins )?(?:on|in) (?:this computer|my mac|my laptop|locally)$/.test(m)||m==='run jenkins locally')return {'jenkins-host':'local'};
@@ -83,8 +89,9 @@ function planningReplyAnswer(message,focus=''){
  }
  if(focus==='django-debug'&&/^(?:yes(?:[, ]+do it)?|(?:turn|set|keep) (?:django )?debug (?:off|false)|debug\s*=\s*false)$/.test(m))return {'django-debug':'off'};
  if(focus==='django-secret'&&/^(?:(?:use|read(?: it)? from) (?:an? |the )?)?(?:env(?:ironment)? variable|django_secret_key)$/.test(m))return {'django-secret':'environment'};
- if(focus==='jenkins-checkout'||/\b(?:anonymous https|jenkins checkout)\b/.test(m)){
+ if(focus==='jenkins-checkout'||/\b(?:anonymous https?|jenkins checkout)\b/.test(m)){
   const choice=m.replace(/^(?:yes|okay|ok|sure)[, ]+/,'').replace(/^(?:use|choose|keep|go with) (?:a |the )?/,'').replace(/(?: for now| and continue)+$/,'');
+  if(/^(?:(?:anonymous https?|https?)(?: checkout)? (?:for (?:the )?jenkins checkout|(?:repo(?:sitory)? )?(?:and )?(?:it['’]?s |is )?public)|public (?:github )?repo(?:sitory)? (?:over |via |using )?https)$/.test(choice))return {'jenkins-checkout':'public'};
   const values={
    'read-only deploy key':'deploy-key','deploy key':'deploy-key','github app':'github-app',
    'https credential':'https','jenkins-stored https credential':'https',
@@ -92,7 +99,7 @@ function planningReplyAnswer(message,focus=''){
   };
   if(Object.hasOwn(values,choice))return {'jenkins-checkout':values[choice]};
  }
- return null;
+ return Object.keys(combined).length?combined:null;
 }
 
 // Planning references to the server must not start a second SSH intake.

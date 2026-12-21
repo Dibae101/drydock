@@ -428,3 +428,23 @@ func TestTaskLinkedDraftIsRestrictedToOneLocalPathAndReturnsContentOnly(t *testi
 		t.Fatalf("expected one safe draft model call, got %d", calls)
 	}
 }
+
+func TestModelPlanningProposalIsOnlyForTheCurrentDecisionAndUserTurn(t *testing.T) {
+	valid := "I can offer public HTTPS for confirmation.\nPlan choice: {\"field\":\"jenkins-checkout\",\"value\":\"public\",\"evidence\":\"anyone can clone it without signing in\"}"
+	user := "anyone can clone it without signing in"
+	body, hint := splitPlanChoice(valid, "jenkins-checkout", user)
+	if hint == nil || hint.Value != "public" || strings.Contains(body, "Plan choice") {
+		t.Fatalf("expected only a grounded proposal, got %q %#v", body, hint)
+	}
+	for _, tc := range [][3]string{
+		{valid, "django-host", user},
+		{valid, "jenkins-checkout", "the public repo"},
+		{valid, "jenkins-checkout", user + "?"},
+		{strings.Replace(valid, "\"public\"", "\"execute\"", 1), "jenkins-checkout", user},
+		{`Proposed host.` + "\n" + `Plan choice: {"field":"django-host","value":"server-ip","evidence":"in the server"}`, "django-host", "in the server"},
+	} {
+		if _, hint := splitPlanChoice(tc[0], tc[1], tc[2]); hint != nil {
+			t.Errorf("unexpected proposal %#v", hint)
+		}
+	}
+}

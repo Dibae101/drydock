@@ -42,18 +42,6 @@
    return entry&&Array.isArray(entry.reviewed)?entry:null;
   }catch(_){return null;}
  }
- const decisionQuestions={
-  infrastructure:'Reuse the existing server as-is, or manage its configuration as code?',
-  iac:'Which infrastructure or host configuration tool should we use?',
-  build:'What should build and test the release?',
-  delivery:'How should the application run on the target?',
-  database:'Keep SQLite, or use PostgreSQL?',
-  'jenkins-host':'Where should Jenkins run?',
-  'jenkins-checkout':'How should Jenkins check out the repository?',
-  'django-host':'Use the verified server’s public IP for ALLOWED_HOSTS, or configure a domain?',
-  'django-debug':'Turn DEBUG off in the deployment draft?',
-  'django-secret':'Read Django’s secret key from the DJANGO_SECRET_KEY environment variable?'
- };
  const factLabels={database:'Database','jenkins-host':'Jenkins location','jenkins-checkout':'Jenkins checkout','django-host':'Django allowed host','django-debug':'Django debug','django-secret':'Django secret source'};
  const answerLabels={
   database:{sqlite:'SQLite',postgres:'PostgreSQL'},
@@ -98,7 +86,7 @@
   if(missing)return missing==='infrastructure'&&managedPlan===key?'iac':missing;
   return setupFocus(key,choices);
  }
- function acceptPlanningAnswer(message){
+ function acceptPlanningAnswer(message,proposal=null){
   if(!project.repoFresh||!project.probe?.reachable||project.pending||(pendingCloud&&pendingCloud!==project.target))return false;
   const key=planKey();if(!key)return false;
   const choices=planChoices(key), focus=decisionFocus(key,choices);
@@ -107,7 +95,8 @@
    if(!sequence(key))writeSequence(key);
    showMessage(thread,'user',message);render();writeGuide(undefined,true);return true;
   }
-  const answers=planningReplyAnswer(message,focus);
+  if(proposal&&(proposal.key!==planKey()||proposal.field!==focus||!prettyFact(proposal.field,proposal.value)))return false;
+  const answers=proposal?{[proposal.field]:proposal.value}:planningReplyAnswer(message,focus);
   if(!answers||!sequence(key)||Object.keys(answers).some(id=>id.startsWith('jenkins-')&&choices.build!=='jenkins'))return false;
   if(answers['jenkins-checkout']==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo)))return false;
   const previous=sequence(key), recorded=planFacts(key,choices);
@@ -120,10 +109,23 @@
   const evidence={...previous.answers,...Object.fromEntries(Object.keys(answers).map(id=>[id,message.trim().slice(0,220)]))};
   try{writeSequence(key,affected?previous.reviewed.filter(id=>keep.has(id)):previous.reviewed,recordedSequenceNotes(key),{...recorded,...answers},evidence);}
   catch(_){return false;}
-  showMessage(thread,'user',message);
+  if(!proposal)showMessage(thread,'user',message);
   const summary=Object.entries(answers).map(([id,value])=>factLabels[id]+': '+prettyFact(id,value)).join(' · ');
   targetReview=null;
   render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide(undefined,false,summary);return true;
+ }
+ function offerPlanningAnswer(card,hint,message){
+  if(!hint||!card?.isConnected||!project.repoFresh||!project.probe?.reachable||project.pending||maybeCredential.test(message))return false;
+  const key=planKey(), field=decisionFocus(key,planChoices(key));
+  const value=hint.value, label=prettyFact(field,value);
+  if(!field||field!==hint.field||!label||!sequence(key)||!message.includes(hint.evidence)||!hint.evidence||
+   (field==='jenkins-checkout'&&value==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo))))return false;
+  const context=JSON.stringify(chatContext());
+  const button=action(card,'Confirm '+factLabels[field]+': '+label,()=>{
+   if(context!==JSON.stringify(chatContext()))return;
+   if(acceptPlanningAnswer(message,{key,field,value}))button.disabled=true;
+  });
+  return true;
  }
  function pendingDecision(choices){return ['infrastructure','build','delivery'].find(stage=>!choices[stage]);}
  function recordedSequenceNotes(key){
@@ -205,8 +207,8 @@
   if(message)showMessage(thread,'user',message);
   if(!draftsReady()||(taskFile&&!taskFile.current())){
    const focus=decisionFocus(key,choices);
-   const card=showMessage(thread,'assistant',focus&&decisionQuestions[focus]?
-    'One decision is still open. '+decisionQuestions[focus]:
+   const card=showMessage(thread,'assistant',focus?
+    'One planning decision is still open. Review the plan to continue.':
     sequenceTask()?'Your choices are saved. Confirm the plan to preview the first deployment file.':
     'The project source and target must be ready before previewing a draft.');
    action(card,'Review deployment plan',()=>{writeGuide();const overview=activeCard?.querySelector('details.chat-option-disclosure');if(overview)overview.open=true;});return true;
@@ -551,7 +553,7 @@
   if(phase==='prepare'&&sequence(key)){
    const choices=planChoices(key), notes=Object.values(recordedSequenceNotes(key));
    const focus=decisionFocus(key,choices);
-   return {phase,question:decisionQuestions[focus]||'',showDraftAction:draftsReady()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500)}};
+   return {phase,showDraftAction:draftsReady()&&draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path)),label:'Deployment pipeline',scope:JSON.stringify([key,focus||sequenceTask()?.id||'complete']),focus,task:focus?'':nextLabel(phase),memory:{decisions:{...choices,...planFacts(key,choices)},note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500)}};
   }
   return {phase,scope:key?JSON.stringify([key,phase]):'',focus:key&&['infrastructure','build','delivery','monitoring'].includes(phase)?phase:'',label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
    ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
@@ -582,10 +584,10 @@
   }));
   return {key,project:project.repo?projectSourceLabel():'No project selected',repoFresh:project.repoFresh,
    target:project.target?targetNames[project.target]:'No target selected',isVerified,phase:current(),tools,memory,
-   milestones,files,focus,question:decisionQuestions[focus]||'',planReady,readyFiles:[...draftSet.keys()],
+   milestones,files,focus,question:(focus&&projectConversation.question(JSON.stringify([key,focus])))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:project.facts?.Revision||''};
  }
- window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
