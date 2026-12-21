@@ -3,6 +3,38 @@ const entryPage=document.getElementById('project-entry'), workspacePage=document
 const resumeProject=document.getElementById('resume-project');
 const titleProject=document.getElementById('project-title'), stagesProject=document.getElementById('project-stages');
 const listTools=document.getElementById('tool-list');
+const deleteProject=document.getElementById('delete-project');
+const deleteDialog=document.getElementById('project-delete-dialog');
+const deleteCancel=document.getElementById('cancel-project-delete');
+const deleteConfirm=document.getElementById('confirm-project-delete');
+const deleteError=document.getElementById('project-delete-error');
+let deleteSnapshot=null;
+deleteProject.addEventListener('click',()=>{
+ if(deleteProject.hidden||deleteDialog.open)return;
+ try{deleteSnapshot=localStorage.getItem(stateKey);}
+ catch(_){deleteSnapshot=null;}
+ document.getElementById('project-delete-title').textContent=project.repo?'Delete '+project.repo+'?':'Delete this project?';
+ deleteError.hidden=true;deleteConfirm.disabled=false;
+ deleteDialog.showModal();deleteCancel.focus();
+});
+deleteCancel.addEventListener('click',()=>deleteDialog.close());
+deleteDialog.addEventListener('close',()=>deleteProject.focus());
+deleteConfirm.addEventListener('click',()=>{
+ if(!deleteDialog.open||deleteConfirm.disabled)return;
+ deleteConfirm.disabled=true;
+ try{
+  if(localStorage.getItem(stateKey)!==deleteSnapshot){
+   deleteError.textContent='The saved project changed while this card was open. Close this card and verify the project before retrying.';
+   deleteError.hidden=false;return;
+  }
+  localStorage.removeItem(stateKey);
+ }catch(_){
+  deleteError.textContent='Drydock couldn’t clear the saved project. Nothing was reset.';
+  deleteError.hidden=false;return;
+ }
+ // Reopen the blank workspace, discarding this tab's pending chat and project state.
+ window.location.replace(window.location.pathname+window.location.search);
+});
 const stateKey='drydock.project.v1';
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null};
@@ -21,6 +53,7 @@ function saveProject(){
 }
 function renderProject(){
  titleProject.textContent=project.repo||'Deployment plan';
+ deleteProject.hidden=!(project.repo||project.target||project.method||project.draft);
  const target=project.target?targetNames[project.target]:'No target selected';
  const stages=[
   ['Server',project.pending?'Checking':project.probe?.reachable?'Connected':project.target?'Needs check':'Choose target',target,project.probe?.reachable?'done':project.pending?'active':'waiting'],

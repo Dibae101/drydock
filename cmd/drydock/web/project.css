@@ -52,3 +52,14 @@
  .rail-splitter[data-rail=left]{left:calc(var(--left-rail-width,174px) - 6px)}
  .rail-splitter[data-rail=right]{right:calc(var(--right-rail-width,208px) - 6px)}
 }
+.project-delete{margin-top:9px;padding:5px 7px;color:var(--bad);border:0;background:transparent;border-radius:6px;font:600 12px system-ui;cursor:pointer}
+.project-delete:hover{background:var(--hover)}
+.delete-dialog{padding:22px;max-width:min(420px,calc(100vw - 32px));border:1px solid var(--border);border-radius:15px;color:var(--ink);background:var(--panel);box-shadow:0 14px 56px color-mix(in srgb,var(--ink) 20%,transparent)}
+.delete-dialog::backdrop{background:#14172787}
+.delete-dialog h2{margin:3px 0 10px;font-size:22px;letter-spacing:-.025em;overflow-wrap:anywhere}
+.delete-dialog p{margin:0 0 12px}
+#project-delete-error{color:var(--bad)}
+.delete-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:17px}
+.delete-actions button{padding:7px 11px}
+.danger-button{font:650 12px system-ui;border:1px solid transparent;border-radius:6px;background:#a92d30;color:#fff;cursor:pointer}
+.danger-button:disabled{opacity:.45;cursor:not-allowed}
