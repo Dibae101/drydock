@@ -27,16 +27,7 @@ function inspect(stage, button) {
  if (obs.check) add('code', obs.check, detail);
  add('p', 'Fixture revision · ' + stage.revision.slice(0, 12), detail, 'muted');
 }
-run.addEventListener('click', async () => {
- run.disabled = true;
- status.textContent = 'Checking…';
- summary.textContent = 'Running the offline fixture';
- try {
-  const response = await fetch('/api/demo', {cache: 'no-store'});
-  if (!response.ok) throw Error('Cannot read results');
-  const result = await response.json();
-  if (result.mode !== 'offline-static-fixture' || !Array.isArray(result.stages) ||
-      result.stages.length !== 3 || result.stages.some(s => !Object.hasOwn(names, s.stage))) throw Error('Unexpected results');
+function show(result) {
   list.replaceChildren();
   let first;
   for (const stage of result.stages) {
@@ -52,6 +43,35 @@ run.addEventListener('click', async () => {
   const last = result.stages.at(-1);
   status.textContent = last.stage === 'verified' && last.latestObservation.passed ? 'Verified' : 'Not verified';
   summary.textContent = 'Static result only; no live service ran';
+}
+const saved = document.getElementById('saved');
+async function refreshHistory() {
+ try {
+  const response = await fetch('/api/runs', {cache:'no-store'});
+  if (!response.ok) throw Error('History unavailable');
+  const rows = await response.json();
+  saved.replaceChildren();
+  if (!rows.length) add('li','No saved runs yet.',saved,'muted');
+  for (const row of rows) {
+   const b = add('button', 'Parcel · ' + new Date(row.createdAt).toLocaleString(), add('li','',saved),'stage');
+   b.type='button';
+   b.addEventListener('click', () => show(row.result));
+  }
+ } catch (_) { saved.textContent = 'Saved runs are unavailable.'; }
+}
+refreshHistory();
+run.addEventListener('click', async () => {
+ run.disabled = true;
+ status.textContent = 'Checking…';
+ summary.textContent = 'Running the offline fixture';
+ try {
+  const response = await fetch('/api/runs', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  if (!response.ok) throw Error('Cannot read results');
+  const {result} = await response.json();
+  if (result.mode !== 'offline-static-fixture' || !Array.isArray(result.stages) ||
+      result.stages.length !== 3 || result.stages.some(s => !Object.hasOwn(names, s.stage))) throw Error('Unexpected results');
+  show(result);
+  await refreshHistory();
  } catch (_) {
   status.textContent = 'Unavailable';
   summary.textContent = 'Could not complete the local fixture check';

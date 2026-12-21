@@ -14,3 +14,5 @@ make demo
 See [the build guide](DevOps-Agent-Build-Guide.md). Next: durable run history, read-only project import, and a real isolated runner and verifier. The fixture check is not evidence of a live application or database test.
 
 Local dashboard: run `go run ./cmd/drydock serve`, then open http://127.0.0.1:8765 on the same computer. It displays real offline fixture results, not a live service test. The preview is bound to loopback only.
+
+Dashboard runs are saved locally under `.drydock/runs`. Select a saved run to reopen its evidence without rerunning it.

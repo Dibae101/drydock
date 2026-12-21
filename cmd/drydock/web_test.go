@@ -11,8 +11,8 @@ import (
 )
 
 func TestPreviewServesAssetsAndActualDemo(t *testing.T) {
-	h := webHandler()
-	for path, expected := range map[string]string{"/": "Run Parcel check", "/app.js": "fetch('/api/demo'", "/style.css": ":root"} {
+	h := webHandler(t.TempDir())
+	for path, expected := range map[string]string{"/": "Run Parcel check", "/app.js": "fetch('/api/runs'", "/style.css": ":root"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), expected) {

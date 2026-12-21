@@ -12,12 +12,13 @@ import (
 //go:embed web/*
 var assets embed.FS
 
-func webHandler() http.Handler {
+func webHandler(historyDir string) http.Handler {
 	ui, err := fs.Sub(assets, "web")
 	if err != nil {
 		panic(err)
 	}
 	mux := http.NewServeMux()
+	registerHistory(mux, historyDir)
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		result, err := fixtureResult()
@@ -41,7 +42,7 @@ func webHandler() http.Handler {
 func serve() error {
 	const addr = "127.0.0.1:8765"
 	log.Printf("Drydock preview: http://%s", addr)
-	srv := http.Server{Addr: addr, Handler: webHandler(), ReadHeaderTimeout: 3 * time.Second,
+	srv := http.Server{Addr: addr, Handler: webHandler(".drydock/runs"), ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.ListenAndServe()
 }
