@@ -6,7 +6,7 @@
   {id:'build',title:'CI and build',question:'What should build and test the release?',choices:[
    ['github-actions','GitHub Actions'],['jenkins','Jenkins'],['gitlab-runner','GitLab CI'],['manual','Use a manually verified artifact']]},
   {id:'delivery',title:'Delivery',question:'How should the tested artifact reach the target?',choices:[
-   ['docker','Docker & Compose'],['argocd','Argo CD'],['flux','Flux'],['native','Native service or existing CD']]},
+   ['docker','Docker & Compose'],['kubernetes','Kubernetes'],['argocd','Argo CD'],['flux','Flux'],['native','Native service or existing CD']]},
   {id:'monitoring',title:'Monitoring',question:'What should we use to observe the deployment?',choices:[
    ['prometheus','Prometheus'],['grafana','Grafana'],['otel','OpenTelemetry'],['existing','Use existing monitoring']]}
  ];
@@ -204,7 +204,7 @@
   return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
    ...(key?{memory:{decisions:planChoices(key),note:planNote(key)}}:{})};
  }
- window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
@@ -235,9 +235,10 @@
   }
   if(current()==='target'){
    if(pendingCloud){offerCloudConnection(pendingCloud,{echo:false});return;}
-   const card=showMessage(thread,'assistant','Where would you like to deploy? You can run here, connect a server you already have, or set up a cloud account or managed service.');
+   const card=showMessage(thread,'assistant','Tell me in your own words. For example, you might have a Linux server already, want to run here, or be planning for a managed service. I’ll guide you from there.');
+   const question=add('h2','Where would you like to deploy?',card,'repo-prompt-heading');
+   card.querySelector('.message-text').before(question);
    activeCard=card;suggestTargets(card);
-   add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
    card.scrollIntoView({block:'nearest'});
    return;
   }
@@ -266,20 +267,9 @@
    for(const step of lines)add('li',step.title+': '+line(step),list);
   }
   if(next){
-   const buttons=add('div','',card,'suggested-targets');
-   for(const [value,label] of next.choices)action(buttons,label,()=>{
-    if(planKey()!==key||!project.probe?.reachable)return;
-    if(current()!==next.id)return;
-    try{savePlan(key,{...planChoices(key),[next.id]:value});}
-    catch(_){add('p','Could not save that choice; no changes were made.',card,'muted');return;}
-    if(next.id==='delivery'){project.method=value==='docker'?'docker':value==='native'?'native':'';project.draft=false;}
-    renderTools();
-    render();
-    selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
-    showMessage(thread,'user',label);
-    writeGuide();
-   });
-   add('p','This records a choice only. We’ll check and review any needed tool before installing it.',card,'muted');
+   add('p','Reply in your own words, or ask me a question before deciding.',card,'muted');
+   const buttons=optionalChatSuggestions(card);
+   for(const [value,label] of next.choices)action(buttons,label,()=>recordChoice(key,next,value,label));
   }else{
    action(card,'Open deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
    action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
@@ -287,7 +277,8 @@
    const tools=add('div','',card,'suggested-targets');
    for(const step of lines){
     const id=choices[step.id];
-    if(!['existing','manual','native'].includes(id))
+    if(id==='kubernetes')action(tools,'Review Kubernetes approach',()=>guideKubernetes());
+    else if(!['existing','manual','native'].includes(id))
      action(tools,'Review '+line(step),()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
    }
    action(card,'Open workflow map',()=>document.getElementById('about-toggle').click());
@@ -301,6 +292,40 @@
   });
   const help=action(card,'Troubleshoot deployment plan',()=>{});help.dataset.helpFeature='deployment';
   card.scrollIntoView({block:'nearest'});
+ }
+ function guideKubernetes(saved=false){
+  const card=showMessage(thread,'assistant',(saved?'Kubernetes is recorded as your delivery choice. ':'We can plan for Kubernetes without choosing Compose. ')+
+   'Do you already have a local cluster, a managed cluster, or a self-hosted one? Tell me which. An SSH connection alone doesn’t verify a Kubernetes cluster. Drydock can guide the setup and review, but this preview can’t connect to or deploy into a cluster.');
+  card.scrollIntoView({block:'nearest'});
+ }
+ function recordChoice(key,step,value,userText){
+  if(!key||planKey()!==key||!project.probe?.reachable||current()!==step.id)return false;
+  try{savePlan(key,{...planChoices(key),[step.id]:value});}
+  catch(_){showMessage(thread,'assistant','I couldn’t save that choice. Nothing changed.');return true;}
+  if(step.id==='delivery'){
+   project.method=value==='docker'?'docker':value==='native'?'native':'';project.draft=false;
+  }
+  renderTools();render();
+  selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
+  showMessage(thread,'user',userText);
+  if(value==='kubernetes'){
+   activeCard?.remove();activeCard=null;guideKubernetes(true);
+   return true;
+  }
+  writeGuide();return true;
+ }
+ function acceptTypedChoice(message){
+  if(message.includes('?'))return false;
+  const normalized=message.toLowerCase().trim().replace(/[.!]$/,'')
+   .replace(/^(?:i want to use |i prefer |let['’]s use |i choose |please use |deploy (?:with|to|on) |use |choose )/,'');
+  const k8s=/^(?:kubernetes|k8s)(?: (?:instead(?: of docker(?: compose)?)?|for delivery|for deployment))?$/.test(normalized);
+  const step=textByStep.find(s=>s.id===current());
+  if(k8s&&step?.id!=='delivery'){
+   showMessage(thread,'user',message);guideKubernetes();return true;
+  }
+  if(!step)return false;
+  const choice=k8s?step.choices.find(([id])=>id==='kubernetes'):step.choices.find(([id,label])=>[id,label.toLowerCase()].includes(normalized));
+  return !!choice&&recordChoice(planKey(),step,choice[0],message);
  }
  function showAWSSecurity(){
   focusChat();

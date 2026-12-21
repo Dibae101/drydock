@@ -49,14 +49,17 @@ function showSSHKeyLoadingGuide(parent){
   savedCard.replaceChildren();
   if(!profile&&!status)return;
   add('strong',targetNames[target]+' SSH connection',savedCard);
+  const verified=!!(profile?.Saved&&savedViews.get(target)?.Scope===profile.Scope&&project.target===target&&project.probe?.reachable&&!project.pending);
+  savedCard.dataset.connected=String(verified);
   if(profile?.Saved){
    const host=profile.Host.includes(':')?'['+profile.Host+']':profile.Host;
    add('p',profile.User+'@'+host+':'+profile.Port+' · '+(profile.Auth==='agent'?'SSH agent':'Local key'),savedCard,'ssh-profile-destination');
-   action(savedCard,'Check saved connection',()=>runConnection(target,profile));
+   if(verified)add('p','✓ Connected',savedCard,'ssh-connected-badge');
+   action(savedCard,verified?'Recheck connection':'Check saved connection',()=>runConnection(target,profile));
   }
   savedStatus.textContent=status||'Saved locally · not checked in this session.';
   savedCard.append(savedStatus);
-  if(savedViews.get(target)?.Scope===profile?.Scope&&savedViews.has(target))
+  if(verified)
    action(savedCard,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
  }
  async function refreshSavedProfile(target){
@@ -109,7 +112,13 @@ function showSSHKeyLoadingGuide(parent){
     return;
    }
    savedViews.set(target,profile);
-   tell('Connected · '+report.os+' / '+report.architecture+'. No server changes were made.');
+   const verification='SSH login and trusted host key verified. '+report.os+' / '+report.architecture+'. '+
+    (report.ready?'Capacity check passed.':'Capacity needs review in Server Status.')+' Nothing was installed.';
+   tell(verification);
+   if(status){
+    status.classList.add('ssh-connection-result');
+    status.textContent='✓ Connected. '+verification;
+   }
    showMessage(thread,'assistant',targetNames[target]+' Linux server connected. The read-only check passed; no deployment has run.');
    await continueAfterTarget();
    if(status){
@@ -152,6 +161,9 @@ function showSSHKeyLoadingGuide(parent){
   button?.click();box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
   box.scrollIntoView({block:'nearest'});
  });
+ document.addEventListener('drydock:target',()=>renderSavedProfile(platform.value));
+ document.addEventListener('drydock:workspace-ready',()=>renderSavedProfile(platform.value));
+ // The card reflects only checks done in this session, not a prior connection.
  form.addEventListener('input',inputsChanged);
  platform.addEventListener('change',()=>{renderSavedProfile(platform.value);refreshSavedProfile(platform.value);});
  box.addEventListener('toggle',()=>{if(box.open)refreshSavedProfile(platform.value);});
@@ -188,7 +200,7 @@ function showSSHKeyLoadingGuide(parent){
    const list=add('ol','',panels,'ssh-steps');
    function step(title,note,command){
     const row=add('li','',list);add('strong',title,row);add('p',note,row);
-    if(command)appendCodeBlock(row,command,windows?'PowerShell on this computer':'Terminal on this computer',false);
+    if(command)appendCodeBlock(row,command,windows?'PowerShell on this computer':'Terminal on this computer',command.includes('StrictHostKeyChecking'));
     return row;
    }
    const first=step('Check the OpenSSH client','If ssh is not found, install or enable your operating system’s OpenSSH Client feature before continuing.','ssh -V');
@@ -232,15 +244,16 @@ function showSSHKeyLoadingGuide(parent){
     if(hasSaved){
      add('p','Saved profile: '+saved.User+' at '+saved.Host+' (port '+saved.Port+'). Check it directly if it is the server you want.',last,'muted');
     }
-    const opt=add('label','',last,'ssh-replace-option');opt.hidden=!hasSaved;
-    const replace=add('input','',opt);replace.type='checkbox';
-    opt.append('Replace an existing '+targetNames[target]+' profile (only if you intend to switch servers)');
-    const buttons=add('div','',last,'suggested-targets');
-    const test=add('button','Verify and save connection',buttons,'rail-action');test.type='button';
     const status=add('p','',last,'muted');status.setAttribute('role','status');
     if(hasSaved){
-     const check=action(buttons,'Check saved connection',()=>runConnection(target,saved,status,null,check));
+     const check=action(last,'Check saved connection',()=>runConnection(target,saved,status,null,check));
     }
+    const options=hasSaved?add('details','',last,'ssh-replace-details'):last;
+    if(hasSaved)add('summary','Saving different connection settings?',options);
+    const opt=add('label','',options,'ssh-replace-option');opt.hidden=!hasSaved;
+    const replace=add('input','',opt);replace.type='checkbox';
+    opt.append('Replace saved '+targetNames[target]+' profile');
+    const test=add('button','Verify and save connection',options,'rail-action');test.type='button';
     test.addEventListener('click',async()=>{
      if(testing||project.pending)return;
      const key=path?.value.trim()||'';

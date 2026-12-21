@@ -254,8 +254,14 @@ function offerCloudAccounts(provider='',card=null){
  setupChoice(group,'Connect an existing Linux server','Use SSH instead',()=>offerServerTypes());
  card.scrollIntoView({block:'nearest'});
 }
+function optionalChatSuggestions(card){
+ const disclosure=add('details','',card,'chat-option-disclosure');
+ add('summary','Suggestions (optional)',disclosure);
+ return add('div','',disclosure,'suggested-targets');
+}
 function suggestTargets(card,likely='',onSelect=null){
- const group=add('div','',card,'suggested-targets setup-choice-group');
+ const group=optionalChatSuggestions(card);
+ group.classList.add('setup-choice-group');
  const options={
   local:['Use this computer','Build or run here',()=>onSelect?onSelect('local'):chooseTarget('local')],
   server:['Connect an existing Linux server','Connect over SSH to a machine you already have',()=>offerServerTypes(null,onSelect)],
@@ -371,6 +377,7 @@ targetForm.addEventListener('submit',async e=>{
  }
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
+ if(window.drydockWorkflow?.acceptTypedChoice(msg))return;
  if(/\b(?:aws|ec2)\b.*\b(?:security|secure|firewall|iam)\b|\b(?:security|secure|firewall|iam)\b.*\b(?:aws|ec2)\b/i.test(msg)){
   showMessage(thread,'user',msg);document.dispatchEvent(new CustomEvent('drydock:aws-security'));return;
  }

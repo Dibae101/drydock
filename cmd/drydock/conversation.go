@@ -59,7 +59,7 @@ var secretPattern = regexp.MustCompile("(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|\
 var repoSegment = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 var conversationSlots = make(chan struct{}, 4)
 
-const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Answer deployment questions directly. Then, if helpful, point back to the current workflow phase without repeating setup already completed. Do not invent step numbers, record choices, or advance the plan; the app handles that. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
+const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Answer deployment questions directly. Accept the user's own wording and treat suggestions as optional; if they prefer a different approach, explain that route and its limits. Then, if helpful, point back to the current workflow phase without repeating setup already completed. Do not invent step numbers, record choices, or advance the plan; the app handles that. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
 
 // Only app-defined phase IDs are accepted. Never interpolate arbitrary client text.
 var deploymentPhase = map[string]string{
@@ -80,7 +80,7 @@ var planDecisionLabels = []struct {
 }{
 	{"infrastructure", "Infrastructure", map[string]string{"existing": "Use existing infrastructure", "pulumi": "Pulumi", "opentofu": "OpenTofu", "terraform": "Terraform", "ansible": "Ansible host setup"}},
 	{"build", "CI and build", map[string]string{"github-actions": "GitHub Actions", "jenkins": "Jenkins", "gitlab-runner": "GitLab CI", "manual": "Use a manually verified artifact"}},
-	{"delivery", "Delivery", map[string]string{"docker": "Docker & Compose", "argocd": "Argo CD", "flux": "Flux", "native": "Native service or existing CD"}},
+	{"delivery", "Delivery", map[string]string{"docker": "Docker & Compose", "kubernetes": "Kubernetes", "argocd": "Argo CD", "flux": "Flux", "native": "Native service or existing CD"}},
 	{"monitoring", "Monitoring", map[string]string{"prometheus": "Prometheus", "grafana": "Grafana", "otel": "OpenTelemetry", "existing": "Use existing monitoring"}},
 }
 
