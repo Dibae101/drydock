@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"drydock/internal/inventory"
 	"drydock/internal/parcel"
 	"drydock/internal/workflow"
 )
@@ -49,8 +50,21 @@ func demo() error {
 	return enc.Encode(out)
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "inspect" {
+		result, err := inventory.Inspect(os.Args[2])
+		if err == nil {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			err = enc.Encode(result)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 2 || os.Args[1] != "demo" && os.Args[1] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: drydock demo|serve")
+		fmt.Fprintln(os.Stderr, "usage: drydock demo | serve | inspect DIRECTORY")
 		os.Exit(2)
 	}
 	run := demo
