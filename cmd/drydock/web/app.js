@@ -103,10 +103,10 @@ async function checkTarget(selected) {
   const s=await r.json();
   showWaterfall(selected,s);
   state.className=s.ready?'passed':'pending';
-  state.textContent=s.reachable?(s.ready?'Initial checks passed':'Connected; review blockers'):'Not verified';
+  state.textContent=s.reachable?(s.ready?'Capacity checks passed':'Connected; review capacity'):'Not verified';
   if(s.reachable){
    add('p',s.os+' / '+s.architecture+' · '+s.cpu+' CPUs · '+s.ramGiB.toFixed(1)+' GiB RAM · '+s.diskGiB.toFixed(1)+' GiB free disk',card);
-   add('p',['docker','python3','java','jenkins'].map(k=>k+': '+(s.tools[k]?'found':'not found')).join(' · '),card,'muted');
+   add('p','Choose a deployment method to see only its required tools.',card,'muted');
   }
   for(const gap of s.gaps) add('p',gap,card);
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
@@ -291,7 +291,7 @@ function showWaterfall(target, report, pending = false) {
  };
  if(pending){
   stage('Connection','Checking','Running the read-only readiness probe.','pending');
-  for(const name of ['Capacity','Docker & Compose','Deployment']) stage(name,'Waiting','No result yet.','');
+  for(const name of ['Capacity',...(project.method==='docker'?['Docker & Compose']:[]),'Deployment']) stage(name,'Waiting','No result yet.','');
   return;
  }
  const r=report;
@@ -302,8 +302,8 @@ function showWaterfall(target, report, pending = false) {
        r?.reachable?r.cpu+' CPUs · '+r.ramGiB.toFixed(1)+' GiB RAM · '+r.diskGiB.toFixed(1)+' GiB free disk.'+
        (r.gaps.length?' '+r.gaps.join(' '):''):'Connect to the target first.',r?.ready?'passed':'pending');
  const docker=r?.dockerVersion;
- stage('Docker & Compose',docker?'Installed':(r?.tools?.docker?'CLI found':'Not verified'),
+ if (project.method==='docker') stage('Docker & Compose',docker&&r?.composeVersion?'Installed':(r?.tools?.docker?'CLI found':r?.reachable?'Not detected':'Not verified'),
        docker?'Docker '+docker+' · Compose '+(r.composeVersion||'not reported')+' · service '+(r.dockerService||'not checked')+
        '. These are read-only observations, not a new installation.':'No Docker version was reported by this check.',docker?'passed':'pending');
- stage('Deployment','Not started','No plan has been approved or applied.','');
+ stage('Deployment','Not started','No installation or deployment has been approved or applied.','');
 }

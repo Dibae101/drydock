@@ -5,7 +5,7 @@ const titleProject=document.getElementById('project-title'), stagesProject=docum
 const listTools=document.getElementById('tool-list');
 const stateKey='drydock.project.v1';
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
-const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false};
+const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null};
 function loadProject(){
  try{
   const saved=JSON.parse(localStorage.getItem(stateKey)||'null');
@@ -36,44 +36,91 @@ function renderProject(){
   add('small',note,li);
  }
 }
-const toolsCatalog=[
- {id:'docker',name:'Docker & Compose',icon:'◫',desc:'Container runtime and stack orchestration.'},
- {id:'jenkins',name:'Jenkins',icon:'⌘',desc:'CI pipelines and build automation.'},
- {id:'java',name:'Java',icon:'◇',desc:'Runtime prerequisite for many Java workloads.'}
-];
-function toolObservation(tool){
+const toolsCatalog={
+ docker:['Docker & Compose','◫','Container runtime for this deployment.'],
+ python3:['Python','Py','Python runtime.'],node:['Node.js','JS','JavaScript and TypeScript runtime.'],
+ go:['Go','Go','Go compiler and toolchain.'],Rscript:['R','R','R runtime for scripts and packages.'],
+ cc:['C compiler','C','C compiler toolchain.'],'c++':['C++ compiler','C+','C++ compiler toolchain.'],
+ make:['Make','M','Builds the repository’s Makefile.'],cmake:['CMake','CM','Build configuration for C and C++.'],
+ java:['Java','J','Java runtime.'],cargo:['Rust / Cargo','Rs','Rust build tooling.'],dotnet:['.NET','N','Microsoft .NET toolchain.']
+};
+function toolObservation(id){
  const r=project.probe;
- if(!r?.reachable)return 'Not checked';
- if(tool.id==='docker'&&r.dockerVersion)return 'Installed · '+r.dockerVersion;
- return r.tools?.[tool.id]?'Found on server':'Not detected on server';
+ if(project.pending)return 'Checking…';
+ if(!r?.reachable)return 'Target not verified';
+ if(id==='docker'){
+  if(r.dockerVersion&&r.composeVersion)return 'Installed · Docker '+r.dockerVersion+' · Compose '+r.composeVersion+(r.dockerService?' · service '+r.dockerService:' · daemon not checked');
+  if(r.tools?.docker)return 'Docker CLI found · Compose not verified';
+ }
+ return r.tools?.[id]?'Found on server':'Not detected on server';
+}
+function relevantTools(){
+ if(project.method==='docker')return ['docker'];
+ if(project.method==='native')return (project.facts?.NativeTools||[]).filter(id=>Object.hasOwn(toolsCatalog,id)&&id!=='docker');
+ return [];
 }
 function showTool(id){
- if(id==='docker'){showDockerReview();return;}
- const tool=toolsCatalog.find(v=>v.id===id);if(!tool)return;
+ const tool=toolsCatalog[id];if(!tool)return;
  selectWorkspaceTab('chat');
- const card=showMessage(thread,'assistant','Tool review · '+tool.name);
- add('p',tool.desc,card);
- add('p','Target: '+(project.target?targetNames[project.target]:'none selected')+' · '+toolObservation(tool),card);
- add('p',id==='jenkins'?'Before an install can be approved, Drydock needs a compatible Java runtime, a pinned Jenkins source, and a locally validated installer.':'Select the runtime version and target OS before drafting an install.',card);
- add('small','Install unavailable · no validated recipe or dry run. No changes made.',card,'muted');
+ const status=toolObservation(id), verified=project.probe?.reachable&&!project.pending;
+ if(id==='docker'&&verified&&!project.probe.tools?.docker){showDockerReview();return;}
+ const card=showMessage(thread,'assistant','Target tools · '+tool[0]);
+ add('p',status,card);
+ if(id==='docker'&&verified&&project.probe.dockerVersion&&project.probe.composeVersion)
+  add('small','Docker and Compose are already installed. No install was requested.',card,'muted');
+ else if(!verified) add('small','Check the selected server before preparing an install.',card,'muted');
+ else add('small','No validated installer for this tool is connected. Nothing was downloaded or installed.',card,'muted');
+ if(project.target){
+  const b=add('button','Recheck target tools',card,'rail-action');
+  b.type='button';b.addEventListener('click',()=>checkTarget(project.target));
+ }else suggestTargets(card,'');
  card.scrollIntoView({block:'nearest'});
 }
 function renderTools(){
  listTools.replaceChildren();
- for(const tool of toolsCatalog){
-  const item=add('article','',listTools,'catalog-card');
-  const icon=add('span',tool.icon,item,'catalog-icon');icon.setAttribute('aria-hidden','true');
+ const relevant=relevantTools();
+ if(!relevant.length){
+  add('p',project.method==='native'?'No native runtime confirmed. Review the repository’s build instructions.':'Choose a deployment method to see its tools.',listTools,'muted');
+  return;
+ }
+ for(const id of relevant){
+  const tool=toolsCatalog[id],item=add('article','',listTools,'catalog-card');
+  const icon=add('span',tool[1],item,'catalog-icon');icon.setAttribute('aria-hidden','true');
   const body=add('div','',item,'catalog-body');
-  add('strong',tool.name,body);
-  add('small',toolObservation(tool),body,'catalog-status');
-  add('small',tool.id==='docker'?'Draft available':'Install not wired',body,'muted');
-  const btn=add('button',tool.id==='docker'?'Review draft':'View requirements',body,'rail-action');
-  btn.type='button';btn.setAttribute('aria-label',(tool.id==='docker'?'Review Docker draft':'View '+tool.name+' requirements'));
-  btn.addEventListener('click',()=>showTool(tool.id));
+  add('strong',tool[0],body);
+  add('small',toolObservation(id),body,'catalog-status');
+  const absent=project.probe?.reachable&&!project.probe.tools?.[id]&&!project.pending;
+  const btn=add('button',absent&&id==='docker'?'Prepare install review':'View tool status',body,'rail-action');
+  btn.type='button';
+  btn.setAttribute('aria-label',absent&&id==='docker'?'Prepare Docker install review':'View '+tool[0]+' status');
+  btn.addEventListener('click',()=>showTool(id));
+ }
+}
+function chooseMethod(method){
+ if(project.method!==method)project.draft=false;
+ project.method=method;renderTools();renderProject();
+ if(project.target)showWaterfall(project.target,project.probe,project.pending);
+ const tools=relevantTools();
+ const card=showMessage(thread,'assistant',method==='docker'?'Deploy with Docker':'Deploy natively');
+ if(method==='docker'&&project.facts&&!project.facts.DockerConfig)add('p','No Docker build file found in the scanned paths. A container plan may need a new Dockerfile.',card);
+ for(const id of tools){
+  add('p',toolsCatalog[id][0]+' · '+toolObservation(id),card);
+  const absent=project.probe?.reachable&&!project.probe.tools?.[id]&&!project.pending;
+  const b=add('button',absent&&id==='docker'?'Prepare Docker install review':'View '+toolsCatalog[id][0]+' status',card,'rail-action');
+  b.type='button';b.addEventListener('click',()=>showTool(id));
+ }
+ if(!tools.length)add('p','I couldn’t confirm a runtime from the scanned files. Share the build instructions or identify the app folder before installing anything.',card);
+ card.scrollIntoView({block:'nearest'});
+}
+function offerMethods(card){
+ const options=add('div','',card,'suggested-targets');
+ for(const [id,label] of [['docker','Use Docker'],['native','Run natively']]){
+  const b=add('button',label,options,'rail-action');b.type='button';b.addEventListener('click',()=>chooseMethod(id));
  }
 }
 function enterProject(resume=false){
  entryPage.hidden=true;workspacePage.hidden=false;selectWorkspaceTab('chat');
+ if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);
  if(resume&&project.repo&&!project.repoFresh)pendingRepo='https://github.com/'+project.repo;
  if(resume&&(project.target||project.repo)&&!checkedTarget){
   const card=showMessage(thread,'assistant','Your project is saved. Let’s recheck the target before continuing'+(project.repo?' with '+project.repo:'')+'.');
@@ -83,21 +130,24 @@ function enterProject(resume=false){
 }
 document.getElementById('start-project').addEventListener('click',()=>enterProject());
 resumeProject.addEventListener('click',()=>enterProject(true));
-document.getElementById('return-entry').addEventListener('click',()=>{showSide(false);workspacePage.hidden=true;entryPage.hidden=false;(resumeProject.hidden?document.getElementById('start-project'):resumeProject).focus();});
+document.getElementById('return-entry').addEventListener('click',()=>{location.hash='home';showSide(false);workspacePage.hidden=true;entryPage.hidden=false;(resumeProject.hidden?document.getElementById('start-project'):resumeProject).focus();});
 for(const btn of document.querySelectorAll('[data-starter]'))btn.addEventListener('click',()=>{promptInput.value=btn.dataset.starter;promptInput.focus();});
 document.getElementById('starter-tools').addEventListener('click',()=>{const first=listTools.querySelector('button');first?.scrollIntoView({block:'nearest'});first?.focus();});
 document.addEventListener('drydock:target',({detail})=>{
  if(project.target!==detail.target)project.draft=false;
- Object.assign(project,{target:detail.target,probe:detail.report,pending:detail.pending});
+ if(!detail.pending&&detail.report?.reachable)project.probe=detail.report;
+ else if(project.target!==detail.target||!detail.pending)project.probe=null;
+ Object.assign(project,{target:detail.target,pending:detail.pending});
  saveProject();renderProject();renderTools();
 });
 document.addEventListener('drydock:repo',({detail})=>{
  if(!safeName.test(detail.Repo))return;
  if(project.repo!==detail.Repo)project.draft=false;
- project.repo=detail.Repo;project.repoFresh=true;
- saveProject();renderProject();
+ project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
+ saveProject();renderProject();renderTools();
 });
 document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject();});
-document.addEventListener('drydock:tool',({detail})=>showTool(detail));
+document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});
 loadProject();saveProject();renderProject();renderTools();
-if(location.hash==='#workspace')enterProject();
+if(location.hash!=='#home')enterProject();
+window.addEventListener('hashchange',()=>{if(location.hash==='#home'){showSide(false);workspacePage.hidden=true;entryPage.hidden=false;}else enterProject();});

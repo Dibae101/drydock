@@ -55,10 +55,21 @@ func TestRepoPreviewOnlyFetchesFixedPublicGitHubListing(t *testing.T) {
 	hits := 0
 	client := &http.Client{Transport: conversationTransport(func(r *http.Request) (*http.Response, error) {
 		hits++
-		if r.URL.String() != "https://api.github.com/repos/dibae101/drydock/contents" || r.Header.Get("Authorization") != "" {
+		if r.URL.Host != "api.github.com" || r.Method != "GET" || r.Header.Get("Authorization") != "" {
 			t.Fatal("Unexpected upstream request")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[{"name":"go.mod","type":"file"},{"name":".env","type":"file"}]`))}, nil
+		var body string
+		switch r.URL.RequestURI() {
+		case "/repos/dibae101/drydock/contents":
+			body = `[{"name":"go.mod","type":"file"},{"name":".env","type":"file"}]`
+		case "/repos/dibae101/drydock":
+			body = `{"description":"Deployment rehearsal tool","language":"Go","default_branch":"main"}`
+		case "/repos/dibae101/drydock/git/trees/HEAD?recursive=1":
+			body = `{"tree":[{"path":"backend/Dockerfile","type":"blob"},{"path":"backend/examples/pom.xml","type":"blob"}]}`
+		default:
+			t.Fatalf("Unexpected upstream URL: %s", r.URL.RequestURI())
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
 	registerConversation(mux, nil, client)
 	for _, tt := range []struct {
@@ -76,11 +87,28 @@ func TestRepoPreviewOnlyFetchesFixedPublicGitHubListing(t *testing.T) {
 		if w.Code != tt.want {
 			t.Fatalf("status %d; want %d: %s", w.Code, tt.want, w.Body.String())
 		}
-		if w.Code == 200 && (!strings.Contains(w.Body.String(), "Go module") || strings.Contains(w.Body.String(), ".env")) {
+		if w.Code == 200 && (!strings.Contains(w.Body.String(), "Go module") || strings.Contains(w.Body.String(), ".env") || strings.Contains(w.Body.String(), "Maven") || !strings.Contains(w.Body.String(), "Deployment rehearsal tool") || !strings.Contains(w.Body.String(), "Dockerfile")) {
 			t.Fatal("Unexpected preview output")
 		}
 	}
-	if hits != 1 {
+	if hits != 3 {
 		t.Fatalf("GitHub called %d times", hits)
+	}
+}
+
+func TestNativeToolEvidenceDoesNotGuessUnrelatedRuntime(t *testing.T) {
+	for _, q := range []struct {
+		lang  string
+		files []repoEntry
+		want  string
+	}{
+		{"Java", []repoEntry{{"pyproject.toml", "file"}, {"Dockerfile", "file"}}, "python3"},
+		{"R", []repoEntry{{"renv.lock", "file"}}, "Rscript"},
+		{"C", []repoEntry{{"Makefile", "file"}}, "cc,make"},
+	} {
+		_, tools, _ := repoFacts(q.files, q.lang)
+		if strings.Join(tools, ",") != q.want {
+			t.Errorf("got %v; want %s", tools, q.want)
+		}
 	}
 }

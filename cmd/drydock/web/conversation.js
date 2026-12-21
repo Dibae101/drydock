@@ -95,10 +95,13 @@ async function scanRepo(url){
   hasRepo=true;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
+  if(r.Description)add('p',r.Description,card);
+  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?'Default branch: '+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
-  if(!r.Signals.length)add('li','No common stack markers found at the repository root.',signals);
-  add('small',r.Partial?'GitHub capped the root listing; results may be incomplete.':'Root filenames only. No file contents were fetched and no code ran.',card,'muted');
+  if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
+  add('small',r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
+  add('p','How would you like to deploy it?',card);offerMethods(card);
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -115,7 +118,8 @@ targetForm.addEventListener('submit',async e=>{
   else if(side[1])sideInput.value=side[1];
   return;
  }
- if(/^\s*review docker(?: change)?\s*$/i.test(msg)){showDockerReview();return;}
+ if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
+ if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
  if(/^\s*(?:review|install)\s+(?:jenkins|java)\s*$/i.test(msg)){
   document.dispatchEvent(new CustomEvent('drydock:tool',{detail:msg.trim().split(/\s+/).at(-1).toLowerCase()}));return;
  }

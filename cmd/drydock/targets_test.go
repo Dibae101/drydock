@@ -35,7 +35,7 @@ func TestReadinessCapacityIsNotConnectivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	assessCaps(&s)
-	if !s.Reachable || s.Ready || len(s.Gaps) != 4 {
+	if !s.Reachable || s.Ready || len(s.Gaps) != 3 {
 		t.Fatal(s)
 	}
 }

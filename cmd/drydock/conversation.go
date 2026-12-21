@@ -2,13 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -23,9 +26,18 @@ type chatRequest struct {
 	Messages []chatTurn
 }
 type repoReport struct {
-	Repo    string
-	Signals []string
-	Partial bool
+	Repo         string
+	Description  string
+	Language     string
+	Branch       string
+	Signals      []string
+	NativeTools  []string
+	Partial      bool
+	DockerConfig bool
+}
+type repoEntry struct {
+	Name string
+	Type string
 }
 type textChat func(*http.Request, []chatTurn) (string, error)
 
@@ -106,32 +118,12 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Use a public GitHub repository URL.", 400)
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), "GET", "https://api.github.com/repos/"+repo+"/contents", nil)
+		data, err := inspectPublicRepo(r, github, repo)
 		if err != nil {
-			http.Error(w, "Invalid repository.", 400)
-			return
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("User-Agent", "Drydock-public-repo-preview")
-		resp, err := github.Do(req)
-		if err != nil {
-			http.Error(w, "GitHub is unavailable.", 502)
-			return
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != 200 {
 			http.Error(w, "Repository unavailable: check that it exists and is public, or try again later.", 422)
 			return
 		}
-		var entries []struct {
-			Name string
-			Type string
-		}
-		if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&entries) != nil {
-			http.Error(w, "GitHub returned an unreadable or oversized listing.", 502)
-			return
-		}
-		conversationJSON(w, repoReport{repo, repoSignals(entries), len(entries) >= 1000})
+		conversationJSON(w, data)
 	})
 }
 func parsePublicRepo(raw string) (string, bool) {
@@ -149,34 +141,137 @@ func parsePublicRepo(raw string) (string, bool) {
 	}
 	return strings.Join(seg, "/"), true
 }
-func repoSignals(entries []struct {
-	Name string
-	Type string
-}) []string {
-	out := []string{}
-	markers := map[string]string{
-		"Dockerfile": "Dockerfile", "compose.yaml": "Docker Compose", "compose.yml": "Docker Compose", "docker-compose.yml": "Docker Compose", "docker-compose.yaml": "Docker Compose",
-		"package.json": "Node.js package manifest", "pyproject.toml": "Python project manifest", "requirements.txt": "Python requirements",
-		"go.mod": "Go module", "pom.xml": "Java / Maven manifest", "build.gradle": "Gradle build", "build.gradle.kts": "Gradle build", "Cargo.toml": "Rust manifest", "Jenkinsfile": "Jenkins configuration",
+func getGitHub(r *http.Request, client *http.Client, route string, out any) error {
+	req, err := http.NewRequestWithContext(r.Context(), "GET", "https://api.github.com/repos/"+route, nil)
+	if err != nil {
+		return err
 	}
-	seen := map[string]bool{}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Drydock-public-repo-preview")
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("GitHub response %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(out)
+}
+func inspectPublicRepo(r *http.Request, client *http.Client, repo string) (repoReport, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	r = r.WithContext(ctx)
+	var entries []repoEntry
+	if err := getGitHub(r, client, repo+"/contents", &entries); err != nil {
+		return repoReport{}, err
+	}
+	var meta struct {
+		Description   string
+		Language      string
+		DefaultBranch string `json:"default_branch"`
+	}
+	result := repoReport{Repo: repo, Partial: len(entries) >= 1000}
+	if getGitHub(r, client, repo, &meta) == nil {
+		result.Description = strings.Join(strings.Fields(meta.Description), " ")
+		if chars := []rune(result.Description); len(chars) > 300 {
+			result.Description = string(chars[:300]) + "…"
+		}
+		result.Branch = meta.DefaultBranch
+		result.Language = meta.Language
+	}
+	var tree struct {
+		Tree []struct {
+			Path string
+			Type string
+		}
+		Truncated bool
+	}
+	if getGitHub(r, client, repo+"/git/trees/HEAD?recursive=1", &tree) == nil {
+		result.Partial = result.Partial || tree.Truncated
+		for _, node := range tree.Tree {
+			parts := strings.Split(node.Path, "/")
+			if node.Type != "blob" || len(parts) < 2 || len(parts) > 4 {
+				continue
+			}
+			switch parts[0] {
+			case "app", "apps", "api", "backend", "frontend", "server", "services", "web":
+			default:
+				continue
+			}
+			skip := false
+			for _, dir := range parts[:len(parts)-1] {
+				switch dir {
+				case "test", "tests", "examples", "vendor", "node_modules", "fixtures", "docs":
+					skip = true
+				}
+			}
+			if !skip {
+				entries = append(entries, repoEntry{Name: parts[len(parts)-1], Type: "file"})
+			}
+		}
+	} else {
+		result.Partial = true
+	}
+	result.Signals, result.NativeTools, result.DockerConfig = repoFacts(entries, result.Language)
+	return result, nil
+}
+func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) {
+	signals, tools := []string{}, []string{}
+	type manifest struct{ label, tool string }
+	markers := map[string]manifest{
+		"Dockerfile": {"Dockerfile", "docker"}, "Containerfile": {"Containerfile", "docker"},
+		"compose.yaml": {"Docker Compose", "docker"}, "compose.yml": {"Docker Compose", "docker"}, "docker-compose.yml": {"Docker Compose", "docker"}, "docker-compose.yaml": {"Docker Compose", "docker"},
+		"package.json": {"Node.js package manifest", "node"}, "pyproject.toml": {"Python project manifest", "python3"}, "requirements.txt": {"Python requirements", "python3"}, "Pipfile": {"Python Pipfile", "python3"},
+		"go.mod": {"Go module", "go"}, "pom.xml": {"Java / Maven manifest", "java"}, "build.gradle": {"Gradle build", "java"}, "build.gradle.kts": {"Gradle build", "java"},
+		"renv.lock": {"R environment lockfile", "Rscript"}, "Cargo.toml": {"Rust manifest", "cargo"}, "Jenkinsfile": {"Jenkins pipeline definition", ""},
+		"Makefile": {"Make build file", ""}, "CMakeLists.txt": {"CMake build file", ""},
+	}
+	used, observed := map[string]bool{}, map[string]bool{}
+	addTool := func(t string) {
+		if t != "" && t != "docker" && !used[t] {
+			tools = append(tools, t)
+			used[t] = true
+		}
+	}
+	docker := false
 	for _, e := range entries {
-		label := ""
+		m := manifest{}
 		if e.Type == "file" {
-			label = markers[e.Name]
-			if label == "" && path.Ext(e.Name) == ".csproj" {
-				label = ".NET project"
+			m = markers[e.Name]
+			switch path.Ext(e.Name) {
+			case ".csproj":
+				m = manifest{".NET project", "dotnet"}
+			case ".Rproj":
+				m = manifest{"R project", "Rscript"}
 			}
 		}
 		if e.Type == "dir" && e.Name == ".github" {
-			label = "GitHub configuration directory"
+			m = manifest{"GitHub configuration directory", ""}
 		}
-		if label != "" && !seen[label] {
-			out = append(out, label)
-			seen[label] = true
+		if m.label == "" || observed[m.label] {
+			continue
+		}
+		signals = append(signals, m.label)
+		observed[m.label] = true
+		if m.tool == "docker" {
+			docker = true
+		} else {
+			addTool(m.tool)
 		}
 	}
-	return out
+	if len(tools) == 0 {
+		addTool(map[string]string{"Python": "python3", "Go": "go", "R": "Rscript", "C": "cc", "C++": "c++", "Java": "java", "JavaScript": "node", "TypeScript": "node", "Rust": "cargo", "C#": "dotnet"}[language])
+	}
+	if observed["Make build file"] && (used["cc"] || used["c++"]) {
+		addTool("make")
+	}
+	if observed["CMake build file"] && (used["cc"] || used["c++"]) {
+		addTool("cmake")
+	}
+	sort.Strings(signals)
+	sort.Strings(tools)
+	return signals, tools, docker
 }
 func fixedClient(timeout time.Duration) *http.Client {
 	return &http.Client{Transport: &http.Transport{}, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

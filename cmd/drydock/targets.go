@@ -45,7 +45,7 @@ uname -m
 getconf _NPROCESSORS_ONLN
 awk '$1=="MemTotal:" {print $2*1024}' /proc/meminfo
 df -Pk . | awk 'END {printf "%.0f\n",$4*1024}'
-for t in docker python3 java jenkins; do if command -v "$t" >/dev/null; then echo "$t"; fi; done
+for t in docker python3 java jenkins node go Rscript cc c++ make cmake cargo dotnet; do if command -v "$t" >/dev/null; then echo "$t"; fi; done
 if command -v docker >/dev/null; then
   docker --version 2>/dev/null | awk '{gsub(/,/, "", $3); if ($3 != "") print "docker_version=" $3}'
   docker compose version 2>/dev/null | awk '{if ($4 != "") print "compose_version=" $4}'
@@ -61,9 +61,6 @@ func assessCaps(s *targetCheck) {
 	}
 	if s.DiskGiB < 20 {
 		s.Gaps = append(s.Gaps, "This rehearsal needs at least 20 GiB of free workspace disk.")
-	}
-	if !s.Tools["docker"] {
-		s.Gaps = append(s.Gaps, "Docker CLI not found. Review an install plan before continuing.")
 	}
 	s.Ready = s.Reachable && len(s.Gaps) == 0
 }
@@ -94,7 +91,7 @@ func parseLinux(s *targetCheck, output string) error {
 			s.DockerService = value
 		}
 		switch v {
-		case "docker", "python3", "java", "jenkins":
+		case "docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet":
 			s.Tools[v] = true
 		}
 	}
@@ -135,9 +132,27 @@ func localCheck(ctx context.Context, s *targetCheck) error {
 	}
 	s.OS, s.Architecture, s.CPU, s.RAMGiB, s.DiskGiB = "macOS", runtime.GOARCH, runtime.NumCPU(), float64(ram)/(1<<30), float64(disk)/(1<<20)
 	s.Tools = map[string]bool{}
-	for _, v := range []string{"docker", "python3", "java", "jenkins"} {
+	for _, v := range []string{"docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet"} {
 		_, err := exec.LookPath(v)
 		s.Tools[v] = err == nil
+	}
+	if s.Tools["docker"] {
+		if b, err := exec.CommandContext(ctx, "docker", "--version").Output(); err == nil {
+			f := strings.Fields(string(b))
+			if len(f) > 2 {
+				v := strings.TrimSuffix(f[2], ",")
+				if toolVersion.MatchString(v) {
+					s.DockerVersion = v
+				}
+			}
+		}
+		if b, err := exec.CommandContext(ctx, "docker", "compose", "version").Output(); err == nil {
+			f := strings.Fields(string(b))
+			if len(f) > 3 && toolVersion.MatchString(f[3]) {
+				s.ComposeVersion = f[3]
+			}
+		}
+		// Do not use the user's current Docker context: it could be remote.
 	}
 	s.Reachable = true
 	return nil
