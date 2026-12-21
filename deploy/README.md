@@ -38,3 +38,26 @@ After approval, Drydock revalidates the target binding, reruns the exact package
 simulation, applies only the selected versions with no removals, and independently
 checks Docker/Compose. Plans are short-lived and approval is single-use. A timed
 out or unverified install can have partial changes; check the target before retrying.
+
+## Preview a private GitHub checkout locally
+
+Use your normal Git sign-in to clone the private repository and check out the branch you want to preview. From the Drydock checkout, create the ignored file `.drydock/local-repo-preview.json` with mode `0600`:
+
+```json
+{
+  "Repo": "your-org/your-repo",
+  "Checkout": "/absolute/path/to/your/local/checkout",
+  "Branch": "your-test-branch",
+  "AppDir": "optional-path-to-app"
+}
+```
+
+Leave `AppDir` empty for an app at the repository root. Paste the repository’s GitHub URL in deployment chat. You can do this before or after choosing a deployment target. Drydock verifies the local origin and branch and classifies **committed filenames** at the current commit. It does not fetch, inspect file contents, run build scripts, send repository data to the model, or collect GitHub credentials. To preview a newer revision, update the checkout using your own Git workflow.
+
+## SSH profiles and diagnostics
+
+From **Cloud Platforms → SSH connection setup**, enter the host, username, and port. Use a local SSH agent or a local private-key path. Verify the host fingerprint through a trusted source before saving. Drydock does not ask for the key contents or password; a passing connection check is not approval to install anything.
+
+Existing environment-based profiles accept `DRYDOCK_AWS_SSH_HOST`, `DRYDOCK_AWS_SSH_USER`, `DRYDOCK_AWS_SSH_KEY` (absolute local path), and `DRYDOCK_AWS_KNOWN_HOSTS` (absolute path to a verified host record), or the equivalent `AZURE` variables. Tool discovery is not a service health check.
+
+Use `go run ./cmd/drydock inspect /path/to/project` for a read-only manifest filename inventory. Offline demo evidence is saved in `.drydock/runs`. Neither check runs project code.
