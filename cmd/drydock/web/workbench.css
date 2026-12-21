@@ -1,0 +1,45 @@
+/* One workbench, one accessory panel. The chat is the main surface. */
+#project-workspace{
+ --workbench-bar-height:40px;
+ position:relative;display:grid;height:100dvh;min-height:0;overflow:hidden;
+ grid-template-rows:var(--workbench-bar-height) minmax(0,1fr);
+ grid-template-columns:minmax(0,1fr) var(--right-rail-width,286px);
+}
+#project-workspace.sidebar-closed{grid-template-columns:minmax(0,1fr)}
+.workbench-bar{
+ grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;
+ min-width:0;padding:0 8px 0 14px;background:var(--surface);border-bottom:1px solid var(--border)
+}
+.workbench-brand{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:13px;font-weight:700}
+.workbench-brand span{color:var(--accent);font-size:18px}
+.workbench-actions{display:flex;align-items:stretch;gap:2px;height:100%}
+.workbench-actions button{
+ display:grid;place-items:center;position:relative;width:35px;padding:0;border:0;
+ background:transparent;color:var(--secondary);cursor:pointer
+}
+.workbench-actions button:hover{background:var(--hover);color:var(--ink)}
+.workbench-actions button[aria-expanded=true]{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 -2px var(--accent)}
+.workbench-actions button:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
+.workbench-actions svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.workbench-actions circle{fill:var(--surface)}
+#overview{grid-column:1;grid-row:2;width:100%;max-width:none;height:100%;min-height:0;margin:0}
+#overview .conversation{min-height:0}
+#right-rail{
+ grid-column:2;grid-row:2;min-height:0;max-height:none;overflow:auto;padding:15px 12px;
+ border:0;border-left:1px solid var(--border);background:var(--rail);overscroll-behavior:contain
+}
+.workbench-panel h2{margin:0 0 8px;font-size:14px}
+.workbench-panel .server-file-heading h2{margin:0}
+.workbench-panel>.target-section{padding:5px 0 8px}
+.workbench-panel .server-waterfall,.workbench-panel .project-tracker,.workbench-panel .tool-catalog{margin-top:0;padding-top:0;border-top:0}
+#project-workspace .rail-splitter[data-rail=right]{top:var(--workbench-bar-height);right:calc(var(--right-rail-width,286px) - 6px)}
+@media(min-width:761px){#project-workspace .rail-splitter[data-rail=right]{display:block}}
+@media(max-width:760px){
+ #project-workspace,#project-workspace.sidebar-closed{grid-template-columns:minmax(0,1fr)}
+ #right-rail{
+  position:absolute;z-index:5;top:var(--workbench-bar-height);bottom:0;right:0;
+  width:min(286px,calc(100% - 58px));
+  box-shadow:-6px 0 18px color-mix(in srgb,var(--ink) 12%,transparent)
+ }
+ #project-workspace .rail-splitter[data-rail=right]{display:none}
+}

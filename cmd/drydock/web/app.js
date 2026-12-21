@@ -211,6 +211,7 @@ const waterfall = document.getElementById('server-status');
 const waterfallSummary = document.getElementById('waterfall-summary');
 const waterfallStages = document.getElementById('waterfall-stages');
 document.getElementById('show-server-status').addEventListener('click', () => {
+ document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}));
  waterfall.open=true;
  waterfall.scrollIntoView({block:'nearest'});
  waterfallSummary.focus({preventScroll:true});

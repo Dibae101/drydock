@@ -245,23 +245,8 @@ function offerMethods(card){
   const b=add('button',label,options,'rail-action');b.type='button';b.addEventListener('click',()=>chooseMethod(id));
  }
 }
-for(const shortcut of document.querySelectorAll('[data-workspace-view]')){
- shortcut.addEventListener('click',()=>{
-  const action=shortcut.dataset.workspaceView;
-  if(action==='chat'){selectWorkspaceTab('chat');promptInput.focus();}
-  if(action==='files'){
-   const files=document.getElementById('workspace-tree');
-   files.scrollIntoView({block:'nearest'});files.querySelector('summary,button')?.focus({preventScroll:true});
-  }
-  if(action==='status')document.getElementById('show-server-status').click();
-  if(action==='settings'){
-   const settings=document.querySelector('.appearance-settings');
-   settings.open=true;settings.querySelector('summary').focus();
-  }
- });
-}
 for(const btn of document.querySelectorAll('[data-starter]'))btn.addEventListener('click',()=>{promptInput.value=btn.dataset.starter;promptInput.focus();});
-document.getElementById('starter-tools').addEventListener('click',()=>{const first=listTools.querySelector('button');first?.scrollIntoView({block:'nearest'});first?.focus();});
+document.getElementById('starter-tools').addEventListener('click',()=>{document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));});
 document.addEventListener('drydock:target',({detail})=>{
  if(project.target!==detail.target){project.draft=false;project.dockerPreflight=null;}
  if(!detail.pending&&detail.report?.reachable)project.probe=detail.report;

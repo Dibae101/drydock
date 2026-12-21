@@ -1,77 +1,51 @@
 'use strict';
 {
- const desktop=matchMedia('(min-width:821px)');
- const compact=matchMedia('(max-width:1050px)');
+ const desktop=matchMedia('(min-width:761px)');
  const workspace=document.getElementById('project-workspace');
+ const handle=workspace.querySelector('[data-rail=right]');
  const storage='drydock.panel-widths.v1';
- const handles=Object.fromEntries([...workspace.querySelectorAll('[data-rail]')].map(el=>[el.dataset.rail,el]));
- const min={left:164,right:180}, center=320, limit=700;
- const desired={left:null,right:null};
- let actual={left:204,right:260};
+ const min=224, center=320, limit=700, defaultWidth=286;
+ let desired=null, actual=defaultWidth, drag=null;
  try{
   const data=JSON.parse(localStorage.getItem(storage)||'{}');
-  for(const side in desired)if(Number.isFinite(data[side])&&data[side]>=min[side]&&data[side]<=limit)desired[side]=data[side];
+  if(Number.isFinite(data.right)&&data.right>=180&&data.right<=limit)desired=Math.max(min,data.right);
  }catch(_){}
- const defaults=()=>compact.matches?{left:174,right:208}:{left:204,right:260};
- const other=side=>side==='left'?'right':'left';
- const available=()=>Math.max(min.left+min.right,workspace.clientWidth-center);
- const saved=()=>{try{localStorage.setItem(storage,JSON.stringify(desired));}catch(_){}};
- const max=(side,pair)=>Math.min(limit,available()-pair[other(side)]);
+ const max=()=>Math.max(min,Math.min(limit,workspace.clientWidth-center));
+ const save=()=>{try{localStorage.setItem(storage,JSON.stringify({right:desired}));}catch(_){}};
  function paint(){
-  if(!desktop.matches||!workspace.clientWidth)return;
-  const base=defaults(), a=available();
-  const proposed={left:desired.left??base.left,right:desired.right??base.right};
-  const extra=Math.max(0,proposed.left+proposed.right-a);
-  const room=proposed.left+proposed.right-min.left-min.right;
-  const left=proposed.left-(room>0?Math.ceil(extra*(proposed.left-min.left)/room):0);
-  actual={left,right:proposed.right-extra+(proposed.left-left)};
-  for(const side in handles){
-   workspace.style.setProperty('--'+side+'-rail-width',actual[side]+'px');
-   handles[side].setAttribute('aria-valuemin',min[side]);
-   handles[side].setAttribute('aria-valuemax',max(side,actual));
-   handles[side].setAttribute('aria-valuenow',actual[side]);
-   handles[side].setAttribute('aria-valuetext',actual[side]+' pixels wide');
-  }
+  actual=Math.min(max(),desired??defaultWidth);
+  workspace.style.setProperty('--right-rail-width',actual+'px');
+  handle.setAttribute('aria-valuemin',min);
+  handle.setAttribute('aria-valuemax',max());
+  handle.setAttribute('aria-valuenow',actual);
+  handle.setAttribute('aria-valuetext',actual+' pixels wide');
  }
- function apply(side,width){
-  // Snapshot the opposite rail only if its preferred size would squeeze the chat.
-  const opposite=other(side);
-  const preferred=desired[opposite]??defaults()[opposite];
-  if(preferred!==actual[opposite])desired[opposite]=actual[opposite];
-  desired[side]=Math.round(Math.max(min[side],Math.min(max(side,actual),width)));
-  paint();
- }
- for(const [side,handle] of Object.entries(handles)){
-  let drag=null;
-  handle.addEventListener('pointerdown',e=>{
-   if(e.button!==0||!desktop.matches||drag)return;
-   e.preventDefault();handle.focus();
-   drag={id:e.pointerId,x:e.clientX,width:actual[side]};
-   handle.setPointerCapture(e.pointerId);
-   handle.setAttribute('data-dragging','');
-   document.documentElement.classList.add('rail-resizing');
-  });
-  handle.addEventListener('pointermove',e=>{
-   if(drag?.id!==e.pointerId)return;
-   apply(side,drag.width+(e.clientX-drag.x)*(side==='left'?1:-1));
-  });
-  handle.addEventListener('lostpointercapture',()=>{
-   if(!drag)return;
-   drag=null;handle.removeAttribute('data-dragging');document.documentElement.classList.remove('rail-resizing');saved();
-  });
-  handle.addEventListener('dblclick',()=>{desired[side]=null;paint();saved();});
-  handle.addEventListener('keydown',e=>{
-   const step=e.shiftKey?48:16;
-   const delta=((e.key==='ArrowRight')?step:-step)*(side==='left'?1:-1);
-   if(e.key==='Home')apply(side,min[side]);
-   else if(e.key==='End')apply(side,max(side,actual));
-   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')apply(side,actual[side]+delta);
-   else return;
-   e.preventDefault();saved();
-  });
- }
+ function apply(width){desired=Math.round(Math.max(min,Math.min(max(),width)));paint();}
+ handle.addEventListener('pointerdown',event=>{
+  if(event.button!==0||!desktop.matches||drag)return;
+  event.preventDefault();handle.focus();
+  drag={id:event.pointerId,x:event.clientX,width:actual};
+  handle.setPointerCapture(event.pointerId);
+  handle.setAttribute('data-dragging','');
+  document.documentElement.classList.add('rail-resizing');
+ });
+ handle.addEventListener('pointermove',event=>{
+  if(drag?.id===event.pointerId)apply(drag.width+drag.x-event.clientX);
+ });
+ handle.addEventListener('lostpointercapture',()=>{
+  if(!drag)return;
+  drag=null;handle.removeAttribute('data-dragging');document.documentElement.classList.remove('rail-resizing');save();
+ });
+ handle.addEventListener('dblclick',()=>{desired=null;paint();save();});
+ handle.addEventListener('keydown',event=>{
+  const step=event.shiftKey?48:16;
+  if(event.key==='Home')apply(min);
+  else if(event.key==='End')apply(max());
+  else if(event.key==='ArrowLeft')apply(actual+step);
+  else if(event.key==='ArrowRight')apply(actual-step);
+  else return;
+  event.preventDefault();save();
+ });
  new ResizeObserver(paint).observe(workspace);
- desktop.addEventListener('change',paint);
- compact.addEventListener('change',paint);
  paint();
 }
