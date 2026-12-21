@@ -1,6 +1,7 @@
 .product-mark img,.welcome-mark img{display:block;width:100%;height:100%}
 .product-mark{width:27px;height:27px;flex:none}
-#overview .chat-welcome .welcome-mark{background:none;border:0;box-shadow:0 6px 16px #142c5040}
+.workbench-bar .workbench-brand .product-name{color:var(--nav-ink);font-size:17px;font-weight:760;letter-spacing:-.025em}
+#overview .chat-welcome .welcome-mark{background:none;border:0;box-shadow:none}
 #panel-tools{--integration-blue:#1a62bf;--integration-violet:#6445bd;--integration-green:#0d755d;--integration-amber:#8f500c;--integration-pink:#aa3466;--integration-cyan:#087888}
 :root[data-theme=dark] #panel-tools{--integration-blue:#8abaff;--integration-violet:#bda5ff;--integration-green:#81dfbe;--integration-amber:#ffc67c;--integration-pink:#fda2cc;--integration-cyan:#82dde7}
 .integration-hero{padding:14px 13px 13px;border:1px solid #4b6687;border-radius:11px;color:#f7faff;background:radial-gradient(ellipse at 101% 0%,#356083 0%,transparent 68%),linear-gradient(140deg,#263c5b,#14243b)}
