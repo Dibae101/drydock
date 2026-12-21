@@ -2,7 +2,7 @@
 
 Drydock is a local-first DevOps workbench for rehearsing a change and exporting a patch with evidence.
 
-This initial milestone implements a deterministic offline workflow and an independent static check of the bundled Parcel fixture. The demo detects a bad database service name, proposes one bounded correction, and rechecks the corrected fixture in memory. It does not launch containers, run project code, contact a model, or mutate a source repository.
+The bundled Parcel demo uses a deterministic offline workflow and an independent static check. The demo detects a bad database service name, proposes one bounded correction, and rechecks the corrected fixture in memory. It does not launch containers, run project code, contact a model, or mutate a source repository.
 
 Requires Go 1.23+. From this directory:
 
@@ -22,4 +22,15 @@ The report detects known manifest filenames and notes traversal limits. It does 
 
 The dashboard starts with a read-only target check for local, AWS, or Azure. For cloud checks, configure `DRYDOCK_AWS_SSH_HOST`, `DRYDOCK_AWS_SSH_USER`, `DRYDOCK_AWS_SSH_KEY` (absolute local path), and `DRYDOCK_AWS_KNOWN_HOSTS` (absolute path to a verified host record) in the local server process. Use the same variables with `AZURE` instead of `AWS` for Azure. Never paste private key contents into the UI. No install or deploy action is enabled by a passing check. Tool availability here is based on command discovery, not live service health.
 
-Server setup is a guided chat. Type local, AWS, or Azure to request the read-only check. Voice dictation is optional and only starts when the browser can process speech on-device; it drafts text and never auto-sends. This setup preview is deterministic, not a live model conversation.
+Server setup is a guided chat. Type local, AWS, or Azure to request the read-only check. Voice dictation is optional and only starts when the browser can process speech on-device; it drafts text and never auto-sends. The read-only checks and deployment decisions are deterministic. Optional live chat can use a configured local Muse endpoint; it does not approve or execute commands.
+
+### Integration workflow
+
+Drydock keeps target checks, source discovery, infrastructure planning, CI, CD, URL verification, and monitoring distinct. The Tool Library lists both wired actions and guided setup; an entry is not a claim that an installer or deployment exists.
+
+- **Connect and inspect:** choose Local, AWS, or Azure and verify the target. Read-only terminal commands run on the named machine. Public GitHub scans report file-based signals without running repository code.
+- **Choose tools:** repo markers can point to Pulumi, Jenkins, GitLab CI, or GitHub Actions. The optional library also covers infrastructure, runtimes, builds, delivery, registries, and monitoring. Checking for an executable does not verify a service, credentials, or runner enrollment.
+- **Review a package:** supported Ubuntu x86-64 packages use the target's configured APT sources. Drydock resolves the exact version, simulates the transaction, and shows the planned recipe. Applying requires the same transaction in a pinned disposable local rehearsal and explicit approval for the exact recipe and target. Set the trusted local CLI/socket and preloaded Ubuntu image via `DRYDOCK_DOCKER_REHEARSAL_CLI`, `DRYDOCK_DOCKER_REHEARSAL_SOCKET`, and `DRYDOCK_DOCKER_REHEARSAL_IMAGE_ID`. If that fixture is absent or the transaction differs, approval stays locked. An already-present executable does not trigger reinstallation.
+- **Deploy, verify, monitor:** the workflow map describes the remaining stages. External controllers, runner enrollment, deployment execution, and application-specific URL verification are not implied by a package install. The Parcel fixture is offline, and a Docker-ready target is not evidence that an app was deployed.
+
+Server Files are browser-local drafts scoped to the selected server and project, not an SSH file browser.

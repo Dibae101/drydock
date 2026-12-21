@@ -132,6 +132,13 @@ async function scanRepo(url){
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
   add('small',r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
+  const integrationLabels={'github-actions':'GitHub Actions Runner','gitlab-runner':'GitLab Runner',jenkins:'Jenkins',pulumi:'Pulumi'};
+  for(const id of r.IntegrationTools||[]){
+   if(!Object.hasOwn(integrationLabels,id))continue;
+   const action=add('button','Review '+integrationLabels[id],card,'rail-action');
+   action.type='button';
+   action.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
+  }
   add('p','How would you like to deploy it?',card);offerMethods(card);
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}

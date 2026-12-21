@@ -30,6 +30,8 @@ var packageVersion = regexp.MustCompile("^[0-9][A-Za-z0-9.+:~_-]{0,100}$")
 var ubuntuVersion = regexp.MustCompile("^[0-9]{2}\\.[0-9]{2}$")
 var imageDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
+var activePackageInstalls sync.Map
+
 type dockerSpec struct{ Ubuntu, Engine, Compose string }
 type dockerTerminalEvent struct {
 	At   time.Time
@@ -288,12 +290,18 @@ func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
 			http.Error(w, "Local rehearsal and approval must match this plan.", 409)
 			return
 		}
+		if _, busy := activePackageInstalls.LoadOrStore(host, true); busy {
+			mu.Unlock()
+			http.Error(w, "Another package install is active on this target.", 409)
+			return
+		}
 		p.State = "installing"
 		p.Detail = "Approved. Installing only the reviewed Docker packages, then checking the daemon."
 		p.Terminal = append(p.Terminal, dockerTerminalEvent{now, "Approval accepted. Connecting to the reviewed SSH target."})
 		snapshot := *p
 		mu.Unlock()
 		go func() {
+			defer activePackageInstalls.Delete(host)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			emit := func(text string) {
 				mu.Lock()

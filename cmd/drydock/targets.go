@@ -45,7 +45,7 @@ uname -m
 getconf _NPROCESSORS_ONLN
 awk '$1=="MemTotal:" {print $2*1024}' /proc/meminfo
 df -Pk . | awk 'END {printf "%.0f\n",$4*1024}'
-for t in docker python3 java jenkins node go Rscript cc c++ make cmake cargo dotnet; do if command -v "$t" >/dev/null; then echo "$t"; fi; done
+for t in docker python3 java jenkins node go Rscript cc c++ make cmake cargo dotnet ruby php; do if command -v "$t" >/dev/null; then echo "$t"; fi; done
 if command -v docker >/dev/null; then
   docker --version 2>/dev/null | awk '{gsub(/,/, "", $3); if ($3 != "") print "docker_version=" $3}'
   docker compose version 2>/dev/null | awk '{if ($4 != "") print "compose_version=" $4}'
@@ -91,7 +91,7 @@ func parseLinux(s *targetCheck, output string) error {
 			s.DockerService = value
 		}
 		switch v {
-		case "docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet":
+		case "docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet", "ruby", "php":
 			s.Tools[v] = true
 		}
 	}
@@ -132,7 +132,7 @@ func localCheck(ctx context.Context, s *targetCheck) error {
 	}
 	s.OS, s.Architecture, s.CPU, s.RAMGiB, s.DiskGiB = "macOS", runtime.GOARCH, runtime.NumCPU(), float64(ram)/(1<<30), float64(disk)/(1<<20)
 	s.Tools = map[string]bool{}
-	for _, v := range []string{"docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet"} {
+	for _, v := range []string{"docker", "python3", "java", "jenkins", "node", "go", "Rscript", "cc", "c++", "make", "cmake", "cargo", "dotnet", "ruby", "php"} {
 		_, err := exec.LookPath(v)
 		s.Tools[v] = err == nil
 	}

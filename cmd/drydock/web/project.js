@@ -124,7 +124,8 @@ const toolsCatalog={
  go:['Go','Go','Go compiler and toolchain.'],Rscript:['R','R','R runtime for scripts and packages.'],
  cc:['C compiler','C','C compiler toolchain.'],'c++':['C++ compiler','C+','C++ compiler toolchain.'],
  make:['Make','M','Builds the repository’s Makefile.'],cmake:['CMake','CM','Build configuration for C and C++.'],
- java:['Java','J','Java runtime.'],cargo:['Rust / Cargo','Rs','Rust build tooling.'],dotnet:['.NET','N','Microsoft .NET toolchain.']
+ java:['Java','J','Java runtime.'],cargo:['Rust / Cargo','Rs','Rust build tooling.'],dotnet:['.NET','N','Microsoft .NET toolchain.'],
+ ruby:['Ruby','Rb','Ruby runtime.'],php:['PHP CLI','PHP','PHP runtime.']
 };
 function toolObservation(id){
  const r=project.probe;
@@ -153,6 +154,7 @@ function showTool(id){
  else if(!verified) add('small','Check the selected server before preparing an install.',card,'muted');
  else add('small','No validated installer for this tool is connected. Nothing was downloaded or installed.',card,'muted');
  if(id==='docker')appendDockerPreflight(card);
+ else {const review=add('button','Review '+tool[0]+' integration',card,'rail-action');review.type='button';review.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));}
  if(project.target){
   const b=add('button','Recheck target tools',card,'rail-action');
   b.type='button';b.addEventListener('click',()=>checkTarget(project.target));

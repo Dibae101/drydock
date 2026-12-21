@@ -29,14 +29,15 @@ type chatRequest struct {
 	Messages []chatTurn
 }
 type repoReport struct {
-	Repo         string
-	Description  string
-	Language     string
-	Branch       string
-	Signals      []string
-	NativeTools  []string
-	Partial      bool
-	DockerConfig bool
+	Repo             string
+	Description      string
+	Language         string
+	Branch           string
+	Signals          []string
+	NativeTools      []string
+	IntegrationTools []string
+	Partial          bool
+	DockerConfig     bool
 }
 type repoEntry struct {
 	Name string
@@ -201,6 +202,10 @@ func inspectPublicRepo(r *http.Request, client *http.Client, repo string) (repoR
 			if node.Type != "blob" || len(parts) < 2 || len(parts) > 4 {
 				continue
 			}
+			if len(parts) == 3 && parts[0] == ".github" && parts[1] == "workflows" && (path.Ext(parts[2]) == ".yml" || path.Ext(parts[2]) == ".yaml") {
+				entries = append(entries, repoEntry{Name: ".github/workflows", Type: "file"})
+				continue
+			}
 			switch parts[0] {
 			case "app", "apps", "api", "backend", "frontend", "server", "services", "web":
 			default:
@@ -221,7 +226,33 @@ func inspectPublicRepo(r *http.Request, client *http.Client, repo string) (repoR
 		result.Partial = true
 	}
 	result.Signals, result.NativeTools, result.DockerConfig = repoFacts(entries, result.Language)
+	result.IntegrationTools = repoIntegrations(entries)
 	return result, nil
+}
+func repoIntegrations(entries []repoEntry) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Type != "file" {
+			continue
+		}
+		var id string
+		switch entry.Name {
+		case ".github/workflows":
+			id = "github-actions"
+		case ".gitlab-ci.yml", ".gitlab-ci.yaml":
+			id = "gitlab-runner"
+		case "Jenkinsfile":
+			id = "jenkins"
+		case "Pulumi.yaml", "Pulumi.yml":
+			id = "pulumi"
+		}
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
 }
 func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) {
 	signals, tools := []string{}, []string{}
@@ -232,7 +263,7 @@ func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) 
 		"package.json": {"Node.js package manifest", "node"}, "pyproject.toml": {"Python project manifest", "python3"}, "requirements.txt": {"Python requirements", "python3"}, "Pipfile": {"Python Pipfile", "python3"},
 		"go.mod": {"Go module", "go"}, "pom.xml": {"Java / Maven manifest", "java"}, "build.gradle": {"Gradle build", "java"}, "build.gradle.kts": {"Gradle build", "java"},
 		"renv.lock": {"R environment lockfile", "Rscript"}, "Cargo.toml": {"Rust manifest", "cargo"}, "Jenkinsfile": {"Jenkins pipeline definition", ""},
-		"Makefile": {"Make build file", ""}, "CMakeLists.txt": {"CMake build file", ""},
+		"Gemfile": {"Ruby dependency manifest", "ruby"}, "composer.json": {"PHP dependency manifest", "php"}, "Makefile": {"Make build file", ""}, "CMakeLists.txt": {"CMake build file", ""},
 	}
 	used, observed := map[string]bool{}, map[string]bool{}
 	addTool := func(t string) {
@@ -268,7 +299,7 @@ func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) 
 		}
 	}
 	if len(tools) == 0 {
-		addTool(map[string]string{"Python": "python3", "Go": "go", "R": "Rscript", "C": "cc", "C++": "c++", "Java": "java", "JavaScript": "node", "TypeScript": "node", "Rust": "cargo", "C#": "dotnet"}[language])
+		addTool(map[string]string{"Python": "python3", "Go": "go", "R": "Rscript", "C": "cc", "C++": "c++", "Java": "java", "JavaScript": "node", "TypeScript": "node", "Rust": "cargo", "C#": "dotnet", "Ruby": "ruby", "PHP": "php"}[language])
 	}
 	if observed["Make build file"] && (used["cc"] || used["c++"]) {
 		addTool("make")

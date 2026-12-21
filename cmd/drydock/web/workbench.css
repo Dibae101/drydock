@@ -138,3 +138,76 @@
 .terminal-run-row select{font:inherit;border:1px solid var(--border);border-radius:5px;padding:4px 7px;background:var(--panel);color:var(--ink);max-width:100%}
 .terminal-run-row button:disabled{opacity:.5;cursor:not-allowed}
 #terminal-command-hint{margin:0;font-size:12px;overflow-wrap:anywhere}
+#integration-library{margin-top:13px}
+.integration-settings{margin-top:12px}
+.integration-library-body{min-width:0}
+#integration-search{width:100%;box-sizing:border-box;padding:6px 7px;border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px}
+.integration-pin-filter{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:5px}
+#integration-target{margin:6px 0;color:var(--secondary)}
+.integration-library-card{margin:8px 0 0;padding:8px;border:1px solid var(--border);border-radius:6px;overflow-wrap:anywhere}
+.integration-library-head{display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:14px}
+.integration-library-card small{display:block;margin-top:3px;color:var(--secondary);font-size:11px}
+.integration-library-card p{margin:6px 0}
+.integration-library-card .rail-action{margin:0}
+.integration-actions{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.integration-actions a{color:var(--accent);font-size:12px;padding:4px}
+.integration-result:empty,.integration-plan:empty{display:none}
+.integration-result{white-space:pre-wrap;max-height:9rem;overflow:auto}
+.integration-plan-fields dt{font-size:11px;color:var(--secondary)}
+.integration-plan-fields dd{margin:0 0 4px;font:11px ui-monospace,monospace;overflow-wrap:anywhere}
+.integration-plan .approval-check{font-size:12px}
+
+/* About: follow the workflow without treating the map as a deployment result. */
+.workbench-actions #about-toggle{color:var(--secondary);margin-top:auto}
+.workbench-actions button[data-panel-toggle=settings]{margin-top:0}
+.about-workflow{width:min(850px,calc(100vw - 26px));max-height:calc(100dvh - 28px);padding:0;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 22px 55px #0004;overflow:auto}
+.about-workflow::backdrop{background:#0b142496}
+.about-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px;background:var(--surface);border-bottom:1px solid var(--border)}
+.about-header h2{margin:1px 0 3px;font-size:21px}
+.about-header p{margin:0;color:var(--secondary);font-size:13px}
+.about-header .chat-kicker{color:var(--accent);font-size:11px}
+#about-close{border:0;background:none;color:var(--ink);font-size:23px;cursor:pointer;line-height:1;padding:4px 7px}
+.about-layout{display:grid;grid-template-columns:minmax(205px,0.85fr) minmax(0,1.75fr);gap:17px;padding:17px 22px}
+#about-stage-list{list-style:none;margin:0;padding:0}
+#about-stage-list li{position:relative}
+#about-stage-list li:not(:last-child)::after{content:'';display:block;height:6px;margin:-4px 0 0 21px;border-left:2px solid var(--border)}
+.about-stage{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:7px;width:100%;padding:7px;text-align:left;border:1px solid var(--border);border-radius:7px;color:var(--ink);background:var(--surface);font:inherit;cursor:pointer}
+.about-stage.is-preview{border-color:var(--accent);background:var(--accent-soft)}
+.about-stage-index{display:grid;place-items:center;min-height:27px;border-radius:6px;background:var(--panel);border:1px solid var(--border);color:var(--accent);font:700 11px ui-monospace,monospace}
+.about-stage-label strong,.about-stage-label small{display:block}
+.about-stage-label strong{font-size:13px}
+.about-stage-label small{font-size:11px;color:var(--secondary)}
+#about-stage-detail{min-width:0;min-height:340px;padding:13px;border:1px solid var(--border);border-radius:9px;background:var(--surface);overflow-wrap:anywhere}
+#about-stage-detail h3{margin:2px 0 3px;font-size:19px}
+#about-stage-detail p{margin:4px 0;font-size:13px}
+#about-stage-detail .chat-kicker{font-size:10px}
+.about-evidence{margin:10px 0}
+.about-evidence dt{font-size:12px;font-weight:700}
+.about-evidence dd{margin:1px 0 7px;color:var(--secondary);font-size:12px}
+.about-monitoring{padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--accent-soft);font-size:12px}
+#about-tools h4{margin:9px 0 3px;font-size:13px}
+.about-tool-hierarchy,.about-tool-hierarchy ul{list-style:none;margin:0;padding:0}
+.about-tool-hierarchy ul{margin:2px 0 6px;padding-left:8px;border-left:1px solid var(--border)}
+.about-tool-hierarchy li{font-size:12px}
+.about-tool-category{color:var(--secondary);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.about-tool-mode{display:block;color:var(--accent);font-size:11px}
+.about-footer{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 22px;border-top:1px solid var(--border)}
+.about-footer p{font-size:12px;color:var(--secondary);margin:0}
+@media(max-width:620px){
+ .about-header,.about-footer{padding:11px 13px}
+ .about-layout{display:block;padding:11px 13px}
+ #about-stage-list{display:flex;gap:5px;overflow:auto;padding:2px 2px 6px}
+ #about-stage-list li{flex:0 0 146px}
+ #about-stage-list li::after{display:none!important}
+ #about-stage-detail{min-height:0}
+}
+.about-tool-review{color:var(--accent);background:none;border:0;padding:3px 0;font:inherit;font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+/* A stage with a long tool list must not reposition the stage controls on hover. */
+.about-workflow[open]{display:flex;flex-direction:column;height:min(680px,calc(100dvh - 28px));overflow:hidden}
+.about-header,.about-footer{flex:none}
+.about-layout{flex:1;min-height:0;overflow:hidden}
+.about-layout>nav{overflow:auto;min-height:0}
+#about-stage-detail{min-height:0;overflow:auto;overscroll-behavior:contain}
+@media(max-width:620px){
+ .about-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:7px}
+}

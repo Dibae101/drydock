@@ -45,6 +45,7 @@
  const query=document.getElementById('view-query');
  const results=document.getElementById('view-results');
  const options=buttons.map(button=>[button.getAttribute('aria-label'),()=>show(button.dataset.panelToggle)]);
+ options.push(['About Drydock',()=>document.getElementById('about-toggle').click()]);
  options.push(['Chat',()=>{selectWorkspaceTab('chat');document.getElementById('target-prompt').focus();}],['Terminal',()=>setDrydockTerminal(true)]);
  function populate(){
   const filter=query.value.trim().toLowerCase();
