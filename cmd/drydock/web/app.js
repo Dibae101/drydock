@@ -40,6 +40,7 @@ function show(result) {
    first ||= button;
   }
   first.click();
+  openWorkspaceTab("parcel", "Parcel evidence");
   const last = result.stages.at(-1);
   status.textContent = last.stage === 'verified' && last.latestObservation.passed ? 'Verified' : 'Not verified';
   summary.textContent = 'Static result only; no live service ran';
@@ -97,8 +98,10 @@ const pickTarget = text => {
 };
 targetForm.addEventListener('submit', async e => {
  e.preventDefault();
- const selected = pickTarget(promptInput.value);
+ const message = promptInput.value;
+ const selected = pickTarget(message);
  promptInput.value='';
+ if (/^\s*review docker(?: change)?\s*$/i.test(message)) {showDockerReview();return;}
  if (!selected) {
   add('p','I can check one target at a time. Type local, AWS, or Azure. Don’t paste SSH keys or tokens into chat.',add('div','',thread,'bubble'));
   return;
@@ -157,6 +160,85 @@ mic.addEventListener('click',async()=>{
 const tree=document.getElementById('workspace-tree');
 const fileCode=document.getElementById('workspace-source');
 const fileTitle=document.getElementById('workspace-path');
+const tabs=document.getElementById('workspace-tabs');
+const selectedServer=document.getElementById('selected-server');
+const connectionState=document.getElementById('connection-state');
+const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane'),parcel:document.getElementById('parcel-pane')};
+const openTabs=new Map();
+const deploymentFiles=new Map();
+let activeTab='chat', checkedTarget='', checkingTarget=false;
+function selectWorkspaceTab(key){
+ activeTab=key;
+ const pane=key==='chat'?'chat':key==='parcel'?'parcel':'file';
+ for(const [name,element] of Object.entries(panes)) element.hidden=name!==pane;
+ if(key==='chat') document.getElementById('chat-tab').setAttribute('aria-current','true');
+ else document.getElementById('chat-tab').removeAttribute('aria-current');
+ for(const [path,entry] of openTabs) {
+  if(path===key) entry.button.setAttribute('aria-current','true');
+  else entry.button.removeAttribute('aria-current');
+ }
+ for(const control of tree.querySelectorAll('button[data-file]')){
+  if(control.dataset.file===key) control.setAttribute('aria-current','true');
+  else control.removeAttribute('aria-current');
+ }
+ if(pane==='file'){
+  const file=deploymentFiles.get(key);
+  fileTitle.textContent=file.path+(file.status?' · '+file.status:'');
+  fileCode.textContent=file.content;
+  fileCode.scrollTop=0;
+ }
+}
+function openWorkspaceTab(key,label){
+ if(!openTabs.has(key)){
+  const slot=add('span','',document.getElementById('extra-tabs'),'tab-slot');
+  const button=add('button',label,slot);
+  button.type='button';
+  button.title=key;
+  button.addEventListener('click',()=>selectWorkspaceTab(key));
+  const close=add('button','×',slot,'tab-close');
+  close.type='button';
+  close.setAttribute('aria-label','Close '+label);
+  close.addEventListener('click',()=>{
+   slot.remove();openTabs.delete(key);
+   if(activeTab===key||openTabs.size===0){selectWorkspaceTab('chat');promptInput.focus();}
+   else openTabs.get(activeTab)?.button.focus();
+   tabs.hidden=openTabs.size===0;
+  });
+  openTabs.set(key,{button});
+ }
+ tabs.hidden=false;
+ selectWorkspaceTab(key);
+}
+document.getElementById('chat-tab').addEventListener('click',()=>{selectWorkspaceTab('chat');promptInput.focus();});
+for(const choice of document.querySelectorAll('[data-prompt]')) choice.addEventListener('click',()=>{
+ if(checkingTarget)return;
+ promptInput.value=choice.dataset.prompt;
+ targetForm.requestSubmit();
+});
+function showDockerReview(){
+ selectWorkspaceTab('chat');
+ const card=add('article','',thread,'bubble review-card');
+ const path='deploy/ansible/docker-runner.yaml', file=deploymentFiles.get(path);
+ add('small','CHANGE REVIEW · DRAFT',card,'review-kicker');
+ add('strong','Docker Engine and Compose',card);
+ const rows=add('dl','',card);
+ for(const [label,value] of [
+  ['Target',checkedTarget?targetNames[checkedTarget]+' · '+connectionState.textContent:'None selected'],
+  ['Plan',file ? 'Ansible playbook · review only' : 'Draft file unavailable'],
+  ['Local dry run','Not run for this plan'],
+  ['Approval','Unavailable until validation and dry run pass']
+ ]){
+  add('dt',label,rows);add('dd',value,rows);
+ }
+ if(file){
+  const open=add('button','Open exact playbook',card,'rail-action');
+  open.type='button';
+  open.addEventListener('click',()=>{openWorkspaceTab(path,file.name);fileCode.focus();});
+ }
+ add('small','No install, approval, or server change was triggered.',card,'muted');
+ card.scrollIntoView({block:'nearest'});
+}
+document.getElementById('review-docker').addEventListener('click',showDockerReview);
 async function loadWorkspace(){
  try{
   const response=await fetch('/api/workspace',{headers:{'X-Drydock-Workspace':'tree'},cache:'no-store'});
@@ -170,7 +252,9 @@ async function loadWorkspace(){
     if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),files:[]});
     node=node.dirs.get(part);
    }
-   node.files.push({name:parts.at(-1),path:file.path,content:file.content,status:file.status});
+   const entry={name:parts.at(-1),path:file.path,content:file.content,status:file.status};
+   node.files.push(entry);
+   deploymentFiles.set(entry.path,entry);
   }
   function draw(node,parent,depth){
    const listing=add('ul','',parent,'tree-list');
@@ -184,13 +268,8 @@ async function loadWorkspace(){
    for(const file of node.files){
     const button=add('button',file.name,add('li','',listing),'tree-file');
     button.type='button';
-    button.addEventListener('click',()=>{
-     for(const other of tree.querySelectorAll('button'))other.removeAttribute('aria-current');
-     button.setAttribute('aria-current','true');
-     fileTitle.textContent=file.path + (file.status ? " · " + file.status : "");
-     fileCode.textContent=file.content;
-     fileCode.scrollTop=0;
-    });
+    button.dataset.file=file.path;
+    button.addEventListener('click',()=>{openWorkspaceTab(file.path,file.name);fileCode.focus();});
    }
   }
   tree.replaceChildren();draw(root,tree,0);
@@ -208,6 +287,11 @@ document.getElementById('show-server-status').addEventListener('click', () => {
 });
 function showWaterfall(target, report, pending = false) {
  const title=targetNames[target];
+ checkedTarget=target;
+ checkingTarget=pending;
+ selectedServer.textContent=title;
+ connectionState.textContent=pending?'Checking…':report?.reachable?'Connected · read-only':'Not verified';
+ connectionState.className=report?.reachable?'passed':'pending';
  waterfallSummary.textContent='Server status · '+title;
  waterfallStages.replaceChildren();
  const stage=(name,state,detail,cls)=>{
