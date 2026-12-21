@@ -110,16 +110,25 @@ async function talk(mode,message,where){
  const wait=showMessage(where,'assistant','Drydock is thinking…');
  try{
   const messages=[...desc.history,{role:'user',content:message}].slice(-7);
-  const result=await localPost('/api/conversation',{mode,target:mode==='deployment'?checkedTarget:'',messages});
+  const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
+  const result=await localPost('/api/conversation',{
+   mode,target:mode==='deployment'?checkedTarget:'',...(workflow?{phase:workflow.phase}:{}),messages
+  });
   wait.remove();
   const card=showMessage(where,'assistant',result.reply);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'){
    if(/\/btw\b/i.test(result.reply)){
-    const b=add('button','Open /btw',card,'rail-action');b.type='button';b.addEventListener('click',()=>showSide(true));
+    const b=add('button','Open /btw',card,'rail-action');b.type='button';b.addEventListener('click',()=>showSide(true,{chat:true}));
    }else if(!checkedTarget){
     const likely=targetHint(message);
     if(likely||/\b(?:run|deploy|host|target|server|cloud|where)\b/i.test(message+' '+result.reply))suggestTargets(card,likely);
+   }
+   const current=window.drydockWorkflow?.chatContext();
+   if(current?.label){
+    const resume=add('button','Back to '+current.label,card,'rail-action');
+    resume.type='button';
+    resume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
    }
   }
  }catch(error){

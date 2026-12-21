@@ -112,3 +112,33 @@ func TestNativeToolEvidenceDoesNotGuessUnrelatedRuntime(t *testing.T) {
 		}
 	}
 }
+
+func TestConversationRespectsCurrentPlanningPhase(t *testing.T) {
+	mux := http.NewServeMux()
+	var calls int
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		calls++
+		if !strings.Contains(m[0].Content, "Answer questions about CI") ||
+			!strings.Contains(m[0].Content, "Do not invent step numbers") {
+			t.Fatal("Deployment guidance did not respect the current planning phase")
+		}
+		return "CI runs your build and tests.", nil
+	}, nil)
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"mode":"deployment","phase":"build","messages":[{"role":"user","content":"What is CI?"}]}`, 200},
+		{`{"mode":"deployment","phase":"unknown","messages":[{"role":"user","content":"What is CI?"}]}`, 400},
+		{`{"mode":"side","phase":"build","messages":[{"role":"user","content":"What is CI?"}]}`, 400},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", tc.body))
+		if w.Code != tc.want {
+			t.Fatalf("status %d; want %d: %s", w.Code, tc.want, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("unexpected completions: %d", calls)
+	}
+}

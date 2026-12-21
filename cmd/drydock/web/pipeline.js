@@ -107,7 +107,7 @@
    head.type='button';
    if(state==='active')head.setAttribute('aria-current','step');
    if(state==='locked')head.title='See the prerequisite in deployment chat';
-   add('strong',(i+1)+'. '+stage.title,head);
+   add('strong',(i<2?'':(i-1)+'. ')+stage.title,head);
    add('span',state==='done'?'Done':state==='active'?'Next':'Later',head,'project-chip');
    if(state==='active')add('small',helpFor[stage.id],row);
    if(state==='done'&&choices[stage.id])add('small',stage.choices.find(([v])=>v===choices[stage.id])?.[1]||'',row);
@@ -115,7 +115,12 @@
   }
 
  }
- window.drydockWorkflow={block,wouldBlock,chooseDelivery,render};
+ function chatContext(){
+  const phase=current();
+  const index=rank(phase)-2;
+  return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title};
+ }
+ window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
@@ -158,9 +163,11 @@
   const lines=textByStep.filter(step=>Object.hasOwn(choices,step.id));
   const line=(step)=>step.choices.find(([value])=>value===choices[step.id])?.[1]||'';
   const card=showMessage(thread,'assistant',next?
-   next.title+'\n'+next.question:
+   next.question:
    'Deployment plan ready for review · No deployment has run.');
   activeCard=card;
+  const heading=add('h2',chatContext().label,card,'repo-prompt-heading');
+  card.querySelector('.message-text').before(heading);
   add('small',targetNames[project.target]+' · '+project.repo,card,'muted');
   if(project.target==='aws'&&(next?.id==='infrastructure'||!next))
    action(card,'Review AWS security setup',showAWSSecurity);

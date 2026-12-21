@@ -26,6 +26,7 @@ type chatTurn struct {
 type chatRequest struct {
 	Mode     string
 	Target   string
+	Phase    string
 	Messages []chatTurn
 }
 type repoReport struct {
@@ -52,7 +53,19 @@ var secretPattern = regexp.MustCompile("(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|\
 var repoSegment = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 var conversationSlots = make(chan struct{}, 4)
 
-const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Ask what the user wants to deploy, then help them choose a target: this computer, AWS or Azure. Once a target is selected, ask for a GitHub repository URL if one hasn't been supplied. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
+const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Answer deployment questions directly. Then, if helpful, point back to the current workflow phase without repeating setup already completed. Do not invent step numbers, record choices, or advance the plan; the app handles that. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
+
+// Only app-defined phase IDs are accepted. Never interpolate arbitrary client text.
+var deploymentPhase = map[string]string{
+	"target":         "Help the user choose or verify the target: this computer, AWS, or Azure. The GitHub link can be entered first.",
+	"repository":     "The target is ready. Help the user share or preview a GitHub repository; do not ask them to pick the target again.",
+	"infrastructure": "Target and repository setup are complete. Explain existing infrastructure and infrastructure-as-code choices if asked.",
+	"build":          "Target and repository setup are complete. Answer questions about CI, building, and testing this release.",
+	"delivery":       "Target and repository setup are complete. Answer questions about how to deliver this release.",
+	"monitoring":     "Target and repository setup are complete. Answer questions about how to monitor this release.",
+	"prepare":        "The planning choices are recorded. Help with reviewing draft files and required tools. Do not imply anything was applied.",
+}
+
 const sidePrompt = "You are Drydock's separate /btw chat. Answer the user's question concisely. You cannot see or alter the main deployment chat, inspect files, execute commands or authorize a deployment. Do not ask for credentials. Follow safety restrictions; do not assist offensive cybersecurity or exploitation."
 
 func decodeLocalJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -86,6 +99,11 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Invalid chat context", 400)
 			return
 		}
+		phase, knownPhase := deploymentPhase[in.Phase]
+		if in.Phase != "" && (in.Mode != "deployment" || !knownPhase) {
+			http.Error(w, "Invalid workflow phase", 400)
+			return
+		}
 		for i, turn := range in.Messages {
 			if (turn.Role != "assistant" && turn.Role != "user") || len(turn.Content) > 2200 || strings.TrimSpace(turn.Content) == "" ||
 				(i == len(in.Messages)-1 && turn.Role != "user") {
@@ -100,6 +118,8 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		prompt := deployPrompt + "\nSelected target: " + in.Target + "."
 		if in.Mode == "side" {
 			prompt = sidePrompt
+		} else if knownPhase {
+			prompt += "\nCurrent workflow phase: " + phase
 		}
 		select {
 		case conversationSlots <- struct{}{}:
