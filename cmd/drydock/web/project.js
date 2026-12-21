@@ -140,6 +140,9 @@ function appendDockerPreflight(card){
  button.type='button';
  const result=add('p','No packages are downloaded or installed by this check.',card,'muted');
  result.setAttribute('role','status');
+ const prepare=add('button','Prepare Docker install',card,'rail-action');
+ prepare.type='button';
+ prepare.addEventListener('click',()=>prepareDockerPlan(target,card,prepare));
  button.addEventListener('click',async()=>{
   if(project.target!==target){result.textContent='Target changed. Open a fresh review for the new target.';return;}
   button.disabled=true;
@@ -161,6 +164,56 @@ function appendDockerPreflight(card){
   }catch(error){result.textContent=error.message||'Could not verify Docker preflight.';}
   finally{button.disabled=false;}
  });
+}
+async function prepareDockerPlan(target,card,prepare){
+ if(project.target!==target)return;
+ prepare.disabled=true;
+ const output=add('div','',card,'review-card');
+ const state=add('p','Resolving package versions and checking the local Ubuntu rehearsal…',output);
+ state.setAttribute('role','status');
+ try{
+  const plan=await localPost('/api/docker/plan',{target});
+  state.textContent=plan.Detail;
+  const waterfallNote=document.getElementById('docker-preflight-status');
+  if(waterfallNote&&project.target===target)waterfallNote.textContent=plan.Detail;
+  if(plan.Packages?.length){
+   add('p','Exact target: '+plan.Host,output);
+   for(const pkg of plan.Packages)add('p',pkg,output);
+   const detail=document.createElement('details');output.append(detail);
+   add('summary','View exact installation script',detail);
+   add('pre',plan.Recipe,detail,'install-recipe');
+   add('small','Plan fingerprint: '+plan.Digest,output,'muted');
+  }
+  if(plan.State!=='awaiting-approval')return;
+  const check=add('label','',output,'approval-check');
+  const agree=add('input','',check);agree.type='checkbox';
+  add('span','I approve installing these versions on '+plan.Host+'.',check);
+  const apply=add('button','Approve and install on '+plan.Host,output,'rail-action');
+  apply.type='button';apply.disabled=true;
+  agree.addEventListener('change',()=>{apply.disabled=!agree.checked;});
+  apply.addEventListener('click',async()=>{
+   if(!agree.checked||project.target!==target){state.textContent='Target changed. Prepare a new install plan.';return;}
+   apply.disabled=true;agree.disabled=true;
+   try{
+    let job=await localPost('/api/docker/approve',{id:plan.ID,digest:plan.Digest,host:plan.Host});
+    const render=()=>{
+     state.textContent=job.Detail;
+     const note=document.getElementById('docker-preflight-status');
+     if(note&&project.target===target)note.textContent=job.Detail;
+    };
+    render();
+    for(let i=0;job.State==='installing'&&i<48;i++){
+     await new Promise(resolve=>setTimeout(resolve,4000));
+     const res=await fetch('/api/docker/install-status?id='+encodeURIComponent(plan.ID),{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
+     if(!res.ok)throw Error('Could not refresh installation status. Check the server before retrying.');
+     job=await res.json();render();
+    }
+    if(job.State==='installing')state.textContent='Installation was still running at the last check. Verify the server before retrying.';
+    if((job.State==='verified'||job.State==='unchanged')&&project.target===target)await checkTarget(target);
+   }catch(error){state.textContent=error.message;}
+  });
+ }catch(error){state.textContent=error.message;}
+ finally{prepare.disabled=false;}
 }
 function chooseMethod(method){
  if(project.method!==method)project.draft=false;

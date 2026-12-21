@@ -1,0 +1,289 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"drydock/internal/changegate"
+)
+
+//go:embed preflight/docker-install.sh
+var dockerInstallScript string
+
+//go:embed preflight/docker-versions.sh
+var dockerVersionsScript string
+
+var packageVersion = regexp.MustCompile("^[0-9][A-Za-z0-9.+:~_-]{0,100}$")
+var ubuntuVersion = regexp.MustCompile("^[0-9]{2}\\.[0-9]{2}$")
+var imageDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
+
+type dockerSpec struct{ Ubuntu, Engine, Compose string }
+type dockerInstallation struct {
+	ID, Target, Host, State, Detail, Digest, Recipe string
+	Packages                                        []string
+	spec                                            dockerSpec
+	scope                                           changegate.Scope
+	validated, dryRun                               changegate.Check
+	created                                         time.Time
+}
+type dockerInstallDeps struct {
+	resolve  func(string) ([]string, string, string, error)
+	remote   func(context.Context, []string, string, ...string) (string, error)
+	rehearse func(context.Context, dockerSpec) error
+}
+
+func digestString(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+func boundDockerTarget(target string) ([]string, string, string, error) {
+	args, ok, err := sshProfileArgs(target)
+	if !ok || err != nil {
+		return nil, "", "", fmt.Errorf("SSH target is not configured")
+	}
+	profile := strings.ToUpper(target)
+	trusted, err := os.ReadFile(os.Getenv("DRYDOCK_" + profile + "_KNOWN_HOSTS"))
+	if err != nil || len(trusted) == 0 || len(trusted) > 1<<20 {
+		return nil, "", "", fmt.Errorf("unable to bind the trusted host")
+	}
+	host := os.Getenv("DRYDOCK_" + profile + "_SSH_HOST")
+	return args, host, digestString(strings.Join(args, "\x00") + "\x00" + string(trusted)), nil
+}
+func dockerSSH(ctx context.Context, args []string, script string, params ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(append(append([]string{}, args...), "/bin/sh", "-s", "--"), params...)...)
+	cmd.Stdin = strings.NewReader(script)
+	b, err := cmd.Output()
+	return strings.TrimSpace(string(b)), err
+}
+func parseDockerSpec(out string) (dockerSpec, error) {
+	a := strings.Fields(out)
+	if len(a) != 3 || !ubuntuVersion.MatchString(a[0]) || !packageVersion.MatchString(a[1]) || !packageVersion.MatchString(a[2]) {
+		return dockerSpec{}, fmt.Errorf("Ubuntu package versions were not determined")
+	}
+	return dockerSpec{a[0], a[1], a[2]}, nil
+}
+func (s dockerSpec) packages() []string {
+	return []string{"docker.io=" + s.Engine, "docker-compose-v2=" + s.Compose}
+}
+func localDockerRehearsal(ctx context.Context, s dockerSpec) error {
+	image := os.Getenv("DRYDOCK_DOCKER_REHEARSAL_IMAGE_ID")
+	cli := os.Getenv("DRYDOCK_DOCKER_REHEARSAL_CLI")
+	socket := os.Getenv("DRYDOCK_DOCKER_REHEARSAL_SOCKET")
+	if !imageDigest.MatchString(image) || !filepath.IsAbs(cli) || !filepath.IsAbs(socket) {
+		return fmt.Errorf("No pinned local Ubuntu rehearsal is configured. Install stays locked.")
+	}
+	info, err := os.Stat(socket)
+	if err != nil || info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("The configured local Docker socket is unavailable. Install stays locked.")
+	}
+	// A preloaded image must contain the matching release's exact APT indexes.
+	// No pull, host mounts, credentials, network, or privileged execution.
+	script := "set -eu; . /etc/os-release; [ \"$ID\" = ubuntu ]; [ \"$VERSION_ID\" = \"$1\" ]; [ \"$(uname -m)\" = x86_64 ]; apt-get -s --no-install-recommends --no-remove install \"docker.io=$2\" \"docker-compose-v2=$3\" >/dev/null"
+	cmd := exec.CommandContext(ctx, cli, "--host", "unix://"+socket, "run", "--rm", "--pull=never", "--platform=linux/amd64", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=64", "--memory=256m", "--user=65534:65534", "--entrypoint=/bin/sh", image, "-c", script, "drydock", s.Ubuntu, s.Engine, s.Compose)
+	// A minimal environment prevents picking up the user's Docker context or auth.
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("Local Ubuntu package rehearsal did not pass. Install stays locked.")
+	}
+	return nil
+}
+
+func dockerLocalOrigin(r *http.Request) bool {
+	switch r.Host {
+	case "127.0.0.1:8765", "localhost:8765":
+	default:
+		return false
+	}
+	return r.Header.Get("Origin") == "http://"+r.Host
+}
+func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
+	var mu sync.Mutex
+	plans := map[string]*dockerInstallation{}
+	send := func(w http.ResponseWriter, p *dockerInstallation) { conversationJSON(w, p) }
+	mux.HandleFunc("POST /api/docker/plan", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Target string }
+		if !dockerLocalOrigin(r) {
+			http.Error(w, "Open the local Drydock workspace to plan an install.", 403)
+			return
+		}
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		if in.Target != "aws" && in.Target != "azure" {
+			http.Error(w, "Only a configured Ubuntu SSH target is supported.", 400)
+			return
+		}
+		p := &dockerInstallation{Target: in.Target, State: "blocked"}
+		args, host, binding, err := d.resolve(in.Target)
+		if err != nil {
+			p.Detail = "No verified SSH target is configured."
+			send(w, p)
+			return
+		}
+		p.Host = host
+		ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
+		defer cancel()
+		pre, err := d.remote(ctx, args, dockerPackageProbe)
+		if err != nil {
+			p.Detail = "Could not complete the target preflight."
+			send(w, p)
+			return
+		}
+		state, _, err := parseDockerPreflight(pre)
+		if err != nil {
+			p.Detail = "No trustworthy preflight result."
+			send(w, p)
+			return
+		}
+		if state == "installed" {
+			p.State = "unchanged"
+			p.Detail = "Docker and Compose are already installed and the daemon responded. Nothing to install."
+			send(w, p)
+			return
+		}
+		if state != "simulated" {
+			p.Detail = "Target is unsupported or Ubuntu could not simulate the package install."
+			send(w, p)
+			return
+		}
+		raw, err := d.remote(ctx, args, dockerVersionsScript)
+		if err != nil {
+			p.Detail = "Could not resolve exact Ubuntu package versions."
+			send(w, p)
+			return
+		}
+		spec, err := parseDockerSpec(raw)
+		if err != nil {
+			p.Detail = err.Error()
+			send(w, p)
+			return
+		}
+		p.spec = spec
+		p.Packages = spec.packages()
+		p.Recipe = dockerInstallScript
+		p.Digest = digestString(p.Recipe + "\x00" + strings.Join([]string{spec.Ubuntu, spec.Engine, spec.Compose}, "\x00"))
+		p.scope = changegate.Scope{Revision: digestString(p.Recipe), PlanDigest: p.Digest, TargetID: "ssh:" + binding, Operation: "host.configure"}
+		p.created = time.Now().UTC()
+		p.validated = changegate.Check{Kind: "validate", Scope: p.scope, Passed: true, LocalOnly: true, RecordedAt: p.created}
+		if err := d.rehearse(ctx, spec); err != nil {
+			p.Detail = err.Error()
+			send(w, p)
+			return
+		}
+		p.dryRun = changegate.Check{Kind: "dry_run", Scope: p.scope, Passed: true, LocalOnly: true, RecordedAt: time.Now().UTC()}
+		id := make([]byte, 16)
+		if _, err = rand.Read(id); err != nil {
+			http.Error(w, "Could not seal install plan.", 500)
+			return
+		}
+		p.ID = hex.EncodeToString(id)
+		p.State = "awaiting-approval"
+		p.Detail = "Local Ubuntu package rehearsal passed. Review exact versions and approve the named server."
+		mu.Lock()
+		for key, plan := range plans {
+			if plan.State != "installing" && time.Since(plan.created) > time.Hour {
+				delete(plans, key)
+			}
+		}
+		if len(plans) >= 32 {
+			mu.Unlock()
+			http.Error(w, "Too many install plans; try later.", 429)
+			return
+		}
+		plans[p.ID] = p
+		snapshot := *p
+		mu.Unlock()
+		send(w, &snapshot)
+	})
+	mux.HandleFunc("POST /api/docker/approve", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ ID, Digest, Host string }
+		if !dockerLocalOrigin(r) {
+			http.Error(w, "Open the local Drydock workspace to approve.", 403)
+			return
+		}
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		mu.Lock()
+		p := plans[in.ID]
+		if p == nil || p.State != "awaiting-approval" || p.Digest != in.Digest || p.Host != in.Host || time.Since(p.dryRun.RecordedAt) > 10*time.Minute {
+			mu.Unlock()
+			http.Error(w, "Plan expired, changed, or was already used. Prepare it again.", 409)
+			return
+		}
+		for _, other := range plans {
+			if other.Host == p.Host && other.State == "installing" {
+				mu.Unlock()
+				http.Error(w, "An install is already active for this server.", 409)
+				return
+			}
+		}
+		args, host, binding, err := d.resolve(p.Target)
+		if err != nil || host != p.Host || "ssh:"+binding != p.scope.TargetID {
+			mu.Unlock()
+			http.Error(w, "SSH profile changed. Prepare a new plan.", 409)
+			return
+		}
+		now := time.Now().UTC()
+		approval := changegate.Approval{Scope: p.scope, ApprovedAt: now, ExpiresAt: now.Add(10 * time.Minute)}
+		if changegate.Eligible(now, p.scope, p.validated, p.dryRun, approval) != nil {
+			mu.Unlock()
+			http.Error(w, "Local rehearsal and approval must match this plan.", 409)
+			return
+		}
+		p.State = "installing"
+		p.Detail = "Approved. Installing only the reviewed Docker packages, then checking the daemon."
+		snapshot := *p
+		mu.Unlock()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			output, installErr := d.remote(ctx, args, dockerInstallScript, p.spec.Ubuntu, p.spec.Engine, p.spec.Compose)
+			cancel()
+			verifyCtx, finish := context.WithTimeout(context.Background(), 12*time.Second)
+			after, verifyErr := d.remote(verifyCtx, args, dockerPackageProbe)
+			finish()
+			mu.Lock()
+			defer mu.Unlock()
+			if installErr == nil && verifyErr == nil && after == "installed" && (output == "applied" || output == "unchanged") {
+				p.State = "verified"
+				p.Detail = "Independent check passed: Docker daemon and Compose are responding."
+				if output == "unchanged" {
+					p.State = "unchanged"
+					p.Detail = "Docker was already ready at execution time. No changes were made."
+				}
+			} else {
+				p.State = "unverified"
+				p.Detail = "The install did not return a verified result. Check server status before retrying; partial changes are possible."
+			}
+		}()
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusAccepted)
+		send(w, &snapshot)
+	})
+	mux.HandleFunc("GET /api/docker/install-status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Drydock-Conversation") != "1" || (r.Host != "127.0.0.1:8765" && r.Host != "localhost:8765") {
+			http.Error(w, "Local workspace request required.", 403)
+			return
+		}
+		mu.Lock()
+		p := plans[r.URL.Query().Get("id")]
+		if p == nil {
+			mu.Unlock()
+			http.NotFound(w, r)
+			return
+		}
+		snapshot := *p
+		mu.Unlock()
+		send(w, &snapshot)
+	})
+}

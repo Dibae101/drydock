@@ -1,0 +1,42 @@
+/* Let the scrollport fill the center grid cell; center only what is read. */
+#overview {
+  --reading-width: 704px;
+  --chat-inset: clamp(12px, 2.3vw, 28px);
+  --reading-inset: max(var(--chat-inset), calc((100% - var(--reading-width)) / 2));
+  padding-inline: 0;
+}
+#overview .conversation { max-width: none; }
+#overview .thread {
+  padding: clamp(18px, 4vh, 44px) var(--reading-inset) 18px;
+  gap: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  overscroll-behavior-y: contain;
+}
+#overview #workspace-tabs { margin-inline: 0; padding-inline: var(--chat-inset); }
+#overview .document-pane { padding-inline: var(--chat-inset); }
+#overview .composer {
+  width: min(var(--reading-width), calc(100% - 2 * var(--chat-inset)));
+  justify-self: center;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+#overview .composer:focus-within { border-color: var(--focus); }
+#overview .show-server-status { margin-inline-end: var(--reading-inset); }
+#overview .assistant-message:not(.review-card) {
+  background: none;
+  border-color: transparent;
+  padding: 4px 0;
+}
+#overview .assistant-message .message-label {
+  font-size: 11px;
+  letter-spacing: .025em;
+}
+#overview .thread > .person { max-width: min(88%, 560px); }
+#overview .thread > .bubble { overflow-wrap: anywhere; flex-shrink: 0; }
+#overview .thread:has(.bubble) .chat-welcome { display: none; }
+@media (max-width: 480px) {
+  #overview { --chat-inset: 10px; }
+  #overview .thread { gap: 12px; }
+  #overview .composer input { padding-inline: 5px; }
+}

@@ -18,3 +18,23 @@ The existing AWS test machine is not managed by this repository. Do not import, 
 `ansible/docker-runner.yaml` captures the intended Docker setup as a candidate playbook. It has not been run or validated by Ansible here. A later check-mode against a remote target still requires separate permission; it is not a local rehearsal or proof of a successful apply. The already-installed Docker packages were verified previously, not installed by this playbook.
 
 The workspace file panel renders only the server deployment artifacts in the curated preview. The Docker readiness script records the read-only checks used to verify the existing runner. The earlier AWS checks ran as equivalent diagnostics; the newly saved script has only been syntax-checked so far, and the Ansible playbook has not been applied.
+
+### Docker install card
+
+The existing Ubuntu amd64 SSH target is checked first. If Docker Engine and
+Compose already respond, the card makes no changes. Otherwise it resolves the
+two Ubuntu package candidate versions and shows the versioned install script.
+A local package rehearsal is required before the browser can approve and apply
+that exact plan. Configure `DRYDOCK_DOCKER_REHEARSAL_CLI` (absolute Docker CLI
+path), `DRYDOCK_DOCKER_REHEARSAL_SOCKET` (absolute local Unix socket path), and
+`DRYDOCK_DOCKER_REHEARSAL_IMAGE_ID` (preloaded Ubuntu amd64 image ID as
+`sha256:...`). The image must contain APT indexes for the same Ubuntu release
+and package versions. Use a disposable, trusted local runtime. The rehearsal
+does not pull images, use networking, mount host files, or install packages.
+It checks dependency resolution, not daemon startup. If it cannot run, approval
+stays blocked.
+
+After approval, Drydock revalidates the target binding, reruns the exact package
+simulation, applies only the selected versions with no removals, and independently
+checks Docker/Compose. Plans are short-lived and approval is single-use. A timed
+out or unverified install can have partial changes; check the target before retrying.
