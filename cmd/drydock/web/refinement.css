@@ -169,3 +169,19 @@
 @media(max-width:745px){#ssh-guide-document:has(#ssh-document-chat #setup-panel:not([hidden])) .ssh-document-grid{grid-template-columns:minmax(0,1fr)}#ssh-document-chat:has(#setup-panel:not([hidden])){position:static;grid-row:1;padding:12px}#ssh-document-chat #setup-panel{height:400px}}
 #setup-panel:has(#feature-chat-intro:not([hidden])){grid-template-rows:auto auto minmax(0,1fr) auto auto}
 #setup-panel .btw-thread{min-height:0}
+
+.workflow-welcome{margin-top:13px}
+#starter-pipeline{min-height:36px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:5px 13px;font-weight:700}
+#starter-pipeline:hover{filter:brightness(.94)}
+/* Terminal never takes space out of the composer or lets the welcome area paint into it. */
+#overview:has(#terminal-panel:not([hidden])) #chat-pane{min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr) auto auto}
+#overview:has(#terminal-panel:not([hidden])) #setup-thread{min-height:0;overflow:auto;contain:paint;padding-block:8px 10px;scroll-padding-block:8px}
+#overview:has(#terminal-panel:not([hidden])) #target-check{margin-block:4px 4px;box-shadow:none;align-self:start}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome{padding:1px 0 5px;margin:auto auto 0}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome :is(.welcome-mark,.chat-kicker){display:none}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome h1{font-size:clamp(23px,3.4vw,34px);margin:0 0 4px}
+#overview:has(#terminal-panel:not([hidden])) .chat-welcome>p{font-size:13px;margin:0 auto 5px}
+#overview:has(#terminal-panel:not([hidden])) .workflow-welcome{margin-top:5px}
+#overview:has(#terminal-panel:not([hidden])) #starter-pipeline{min-height:29px}
+#overview #terminal-panel{flex-basis:min(255px,30%)}
+@media(max-height:650px){#overview:has(#terminal-panel:not([hidden])) .chat-welcome>p{display:none}}

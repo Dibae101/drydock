@@ -11,6 +11,7 @@
  let selected='files', remembered='files';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
+  if(panel&&window.drydockWorkflow?.block(panel))return;
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
   if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
@@ -47,6 +48,14 @@
   connectionText.textContent={checking:'Checking…',verified:'Connected',unverified:'Verify connection','no-target':'Choose a target'}[connection];
  }
  document.addEventListener('drydock:target',setConnection);
+ function recheckLockedPanel(){
+  if(window.drydockWorkflow?.wouldBlock(selected))show('project');
+  if(window.drydockWorkflow?.wouldBlock('terminal')&&!document.getElementById('terminal-panel').hidden)setDrydockTerminal(false);
+ }
+ document.addEventListener('drydock:target',recheckLockedPanel);
+ document.addEventListener('drydock:repo',recheckLockedPanel);
+ document.addEventListener('drydock:workflow-changed',recheckLockedPanel);
+
  setConnection();
  const picker=document.getElementById('view-picker');
  const query=document.getElementById('view-query');
@@ -76,7 +85,7 @@
  });
  query.addEventListener('input',populate);
  query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
- show(window.matchMedia('(max-width: 760px)').matches?null:'files');
+ show(window.matchMedia('(max-width: 760px)').matches?null:'project');
 }
 
 const drydockTerminalPanel=document.getElementById('terminal-panel');
@@ -85,6 +94,7 @@ const drydockTerminalOutput=document.getElementById('terminal-output');
 const drydockTerminalTarget=document.getElementById('terminal-target');
 let drydockTerminalSequence=0;
 function setDrydockTerminal(open){
+ if(open&&window.drydockWorkflow?.block('terminal'))return;
  drydockTerminalPanel.hidden=!open;
  drydockTerminalToggle.setAttribute('aria-expanded',String(open));
 }

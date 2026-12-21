@@ -183,6 +183,18 @@
   pick(key);show('open');
   if(question&&!lanes[key].busy)send(question);
  }
+ document.addEventListener('drydock:feature-locked',({detail})=>{
+  const id=detail.feature==='tools'?'integrations':detail.feature;
+  troubleshoot(id);
+  thread.querySelector('.workflow-unlock-note')?.remove();
+  const card=showMessage(thread,'assistant','Locked for now · '+detail.reason);
+  card.classList.add('workflow-unlock-note');
+  const resume=add('button',detail.resumeLabel,card,'rail-action');
+  resume.type='button';resume.addEventListener('click',()=>{
+   show('closed',{focus:false});
+   document.dispatchEvent(new Event('drydock:continue-deployment'));
+  });
+ });
  sidebarHelp.addEventListener('click',()=>{
   const active=document.querySelector('[data-panel-toggle][aria-expanded=true]');
   const scope=panelTopics[active?.dataset.panelToggle];

@@ -296,6 +296,7 @@
  search.addEventListener('input',render);
  pinnedOnly.addEventListener('change',render);
  function openLibrary({category='',onlyPins=false,query=''}={}){
+  if(window.drydockWorkflow?.block('tools'))return;
   group=category;pinnedOnly.checked=onlyPins;search.value=query;library.open=true;
   load();render();
   library.scrollIntoView({block:'start',inline:'nearest'});
@@ -310,12 +311,13 @@
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
  });
  document.getElementById('integration-open-settings').addEventListener('click',()=>{
+  if(window.drydockWorkflow?.block('tools'))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));openLibrary();
  });
  new MutationObserver(()=>{if(!panel.hidden&&!failed)load();}).observe(panel,{attributes:true,attributeFilter:['hidden']});
  renderOverview();syncTarget();
  document.addEventListener('drydock:integration',event=>{
-  if(!isID(event.detail))return;
+  if(!isID(event.detail)||window.drydockWorkflow?.block('tools'))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));
   openLibrary({query:event.detail});
  });

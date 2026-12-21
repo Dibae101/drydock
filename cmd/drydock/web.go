@@ -27,6 +27,7 @@ func webHandler(historyDir string) http.Handler {
 	registerDockerPreflight(mux, readDockerPreflight)
 	registerDockerInstall(mux, dockerInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: localDockerRehearsal, install: dockerSSHInstall})
 	registerWorkspace(mux, historyDir)
+	registerRehearsalHistory(mux, ".drydock/rehearsals/jenkins-rehearsal-evidence.json")
 	complete := museCompletion(fixedClient(museDeadline))
 	registerConversation(mux, complete, fixedClient(7*time.Second))
 	registerCloudSetup(mux, complete)

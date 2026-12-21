@@ -176,10 +176,10 @@ async function chooseTarget(id){
   return;
  }
  if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
- else if(!project.repoFresh)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository or a registered private checkout without running its code.');
  else document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
 }
 async function scanRepo(url){
+ if(!project.probe?.reachable||project.pending){pendingRepo=url;document.dispatchEvent(new Event('drydock:continue-deployment'));return;}
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
  const card=showMessage(thread,'assistant','Checking the repository file listing…');
@@ -196,16 +196,7 @@ async function scanRepo(url){
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
   add('small',r.LocalCheckout?'Committed filenames from this computer only. No code or credentials were sent to the model.':r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
-  const integrationLabels={'github-actions':'GitHub Actions Runner','gitlab-runner':'GitLab Runner',jenkins:'Jenkins',pulumi:'Pulumi'};
-  for(const id of r.IntegrationTools||[]){
-   if(!Object.hasOwn(integrationLabels,id))continue;
-   const action=add('button','Review '+integrationLabels[id],card,'rail-action');
-   action.type='button';
-   action.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
-  }
-  add('p','How would you like to deploy it?',card);offerMethods(card);
-  const plan=add('button','Continue deployment plan',card,'rail-action');plan.type='button';
-  plan.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment')));
+  document.dispatchEvent(new Event('drydock:continue-deployment'));
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -237,6 +228,7 @@ targetForm.addEventListener('submit',async e=>{
  }
  const optional=msg.match(/^(?:review|install|check)\s+(caddy|jenkins|java|pulumi|gitlab runner|github cli)\s*$/i);
  if(optional){
+  if(window.drydockWorkflow?.block('tools'))return;
   const name=optional[1].toLowerCase(), id=({'gitlab runner':'gitlab-runner','github cli':'gh'})[name]||name;
   document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id}));
   document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:optional[1],message:'Tool Library is open for an optional check or install review. No install was requested.'}}));
@@ -247,7 +239,7 @@ targetForm.addEventListener('submit',async e=>{
  if(repos.length===1){
   const repo=repos[0][0];
   showMessage(thread,'user',msg);
-  if(checkedTarget)await scanRepo(repo);
+  if(project.probe?.reachable&&!project.pending)await scanRepo(repo);
   else{
    pendingRepo=repo;
    suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg));
