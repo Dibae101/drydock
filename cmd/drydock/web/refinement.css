@@ -73,10 +73,22 @@
 #overview #target-check #target-prompt{padding:7px 7px 3px;min-height:31px;font-size:15px;outline:none;box-shadow:none}
 #overview #target-check #target-prompt::placeholder{color:var(--secondary);opacity:1}
 #overview #target-check:focus-within{border-color:var(--focus)}
-.composer-actions{display:flex;align-items:center;gap:6px}
-#overview .composer-send{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-left:auto;padding:5px 10px}
+.composer-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+#overview .composer-send{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 10px}
 .composer-send svg{width:16px;height:16px}
-#overview .composer-actions #voice-input,#overview .composer-actions .side-chat-menu>summary{padding:5px 8px;border-radius:8px;font-size:12px}
+#overview .composer-actions #voice-input,#overview .composer-actions .side-chat-menu>summary{
+ display:flex;align-items:center;justify-content:center;min-height:36px;min-width:36px;
+ box-sizing:border-box;padding:5px 8px;border-radius:8px;font-size:12px;
+ color:var(--ink);background:var(--surface);border:1px solid var(--border)
+}
+#overview .composer-actions #voice-input:hover,#overview .composer-actions .side-chat-menu>summary:hover,
+#overview .composer-actions .side-chat-menu[open]>summary{background:var(--hover)}
+#overview .composer-actions #voice-input[data-listening="true"]{color:var(--accent);background:var(--accent-soft);border-color:currentColor}
+#overview .composer-actions #voice-input svg,.side-chat-menu>summary svg{
+ width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round
+}
+#overview #voice-input:not([data-listening="true"]) .voice-stop-icon,#overview #voice-input[data-listening="true"] .voice-mic-icon{display:none}
+#overview .composer-actions .composer-send{min-height:36px}
 #overview .show-server-status{display:none}
 #overview #voice-controls{align-self:center;justify-content:center;text-align:center;min-width:0;margin:3px var(--reading-inset) 5px}
 #overview #voice-status{margin:0;font-size:11px}

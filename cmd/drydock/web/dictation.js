@@ -11,6 +11,12 @@
  const fallback=mac?'Click the message box and use your Mac’s Dictation shortcut (System Settings → Keyboard → Dictation).':'Use your device’s keyboard dictation in the message box, or type instead.';
  let active=null,busy=false;
  function say(msg){notice.textContent=msg;}
+ function setListening(listening){
+  const label=listening?'Stop dictation':'Dictate on this device';
+  mic.setAttribute('data-listening',String(listening));
+  mic.setAttribute('aria-label',label);
+  mic.title=label;
+ }
  function updateBusy(value){busy=value;mic.disabled=value;download.disabled=value;}
  mic.addEventListener('click',async()=>{
   if(busy)return;
@@ -44,7 +50,7 @@
     received=true;input.focus();say('Draft ready. Review it, then press Send.');
    };
    rec.onend=()=>{
-    if(active===rec){active=null;mic.textContent='Mic';mic.setAttribute('aria-label','Dictate on this device');}
+    if(active===rec){active=null;setListening(false);}
     if(!received&&!failed)say('Dictation stopped without text. Click Mic to try again.');
    };
    rec.onerror=event=>{
@@ -54,7 +60,7 @@
     else if(event.error==='no-speech')say('No speech was detected. Click Mic to try again.');
     else say('On-device dictation couldn’t start. '+fallback);
    };
-   rec.start();active=rec;mic.textContent='Stop';mic.setAttribute('aria-label','Stop dictation');
+   rec.start();active=rec;setListening(true);
    say('Listening on this device only…');
   }catch(_){say('This page couldn’t check or start on-device dictation. '+fallback);}
   finally{updateBusy(false);}

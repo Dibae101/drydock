@@ -99,7 +99,12 @@ function renderRecentProjects(){
  recentList.replaceChildren();
  const entries=readRecentProjects();
  savedProjectsStarter.hidden=!entries.length;
- if(!entries.length){add('li','No saved projects yet. Preview a repository to save its workspace.',recentList,'muted');return;}
+ if(!entries.length){
+  const empty=add('li','',recentList,'project-saved-empty');
+  add('strong','No saved projects yet',empty);
+  add('span','Paste a GitHub link in Chat to preview and save a project.',empty);
+  return;
+ }
  for(const entry of entries){
   const li=add('li','',recentList);
   const button=add('button','',li,'project-choice');
