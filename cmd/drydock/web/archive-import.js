@@ -199,5 +199,5 @@
   }
  }
  document.addEventListener('drydock:restore-archive',event=>restoreProject(event.detail));
- restoreProject().finally(()=>delete document.documentElement.dataset.restoringSource);
+ restoreProject().finally(()=>document.dispatchEvent(new Event('drydock:source-startup-ready')));
 }

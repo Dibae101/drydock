@@ -496,10 +496,8 @@ details[open]>summary .explorer-folder-open{display:inline}
 }
 #panel-files .deploy-file-types li{display:inline-flex;gap:5px;align-items:center}
 #source-restoring{
- min-height:104px;place-content:center;margin:auto;width:min(100%,630px);
+ display:grid;min-height:104px;place-content:center;margin:auto;width:min(100%,630px);
  color:var(--secondary);text-align:center;font-size:14px
 }
 
-html[data-restoring-source] #overview #chat-starters{display:none}
-html[data-restoring-source] #overview #source-restoring{display:grid}
-html[data-restoring-source] #overview #active-source-card{display:none}
+#overview #source-restoring[hidden]{display:none}

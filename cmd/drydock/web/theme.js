@@ -3,8 +3,6 @@ const pageTheme = document.documentElement;
 const themes = ['light', 'dark'];
 let chosenTheme = 'light';
 try {
- if(/^project-[0-9]{1,16}$/.test(localStorage.getItem('drydock.saved-archive.v1')||''))
-  pageTheme.dataset.restoringSource='true';
  const previous = localStorage.getItem('drydock.appearance');
  if (themes.includes(previous)) chosenTheme = previous;
 } catch (_) {}

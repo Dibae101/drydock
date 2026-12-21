@@ -143,22 +143,30 @@
   writeGuide();return false;
  }
  const sourceCard=document.getElementById('active-source-card');
+ let sourceStartupReady=false;
+ document.addEventListener('drydock:source-startup-ready',()=>{
+  sourceStartupReady=true;
+  document.getElementById('source-restoring').hidden=true;
+  renderSource(current());
+ },{once:true});
  const sourceContinue=document.getElementById('active-source-continue');
  const sourceFiles=document.getElementById('active-source-files');
  const sourceReplace=document.getElementById('active-source-replace');
  function renderSource(at){
-  const ready=!!(project.repo&&project.repoFresh);
-  const zip=ready&&archiveID.test(project.repo);
-  sourceCard.hidden=!ready;
-  document.getElementById('chat-starters').hidden=ready;
-  if(!ready)return;
+  if(!sourceStartupReady)return;
+  const zip=archiveID.test(project.repo);
+  const selected=!!project.repo&&(!zip||project.repoFresh);
+  sourceCard.hidden=!selected;
+  document.getElementById('chat-starters').hidden=selected;
+  if(!selected)return;
+  const nextLabel=at==='repository'?'Preview saved repository':stepLabels[at];
   document.getElementById('active-source-kind').textContent=zip?'ACTIVE PROJECT · LOCAL ZIP':'ACTIVE PROJECT · GITHUB';
   document.getElementById('active-source-title').textContent=projectSourceLabel();
   const count=zip?project.facts?.Entries?.filter(entry=>!entry.Directory).length:null;
   const status=zip?(count==null?'Source saved locally.':count+' '+(count===1?'file':'files')+' saved locally.'):
-   'Repository preview ready.';
-  document.getElementById('active-source-next').textContent=status+' Next: '+stepLabels[at]+'.';
-  sourceContinue.textContent=stepLabels[at];
+   project.repoFresh?'Repository preview ready.':'Saved GitHub repository. Refresh its preview before planning.';
+  document.getElementById('active-source-next').textContent=status+' Next: '+nextLabel+'.';
+  sourceContinue.textContent=nextLabel;
   sourceFiles.hidden=!zip;
   sourceReplace.textContent=zip?'Replace with GitHub':'Use another GitHub repo';
  }
