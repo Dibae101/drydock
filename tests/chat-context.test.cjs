@@ -36,3 +36,11 @@ test('the conversational window is bounded',()=>{
  assert.equal(m[0].content,'question 5');
  assert.equal(m[1].content.length,900);
 });
+
+test('highlights known SSH and project facts without turning model text into markup',()=>{
+ const {chatEmphasisParts}=require('../cmd/drydock/web/chat-context.js');
+ const parts=chatEmphasisParts('Use ubuntu@192.0.2.33 for KomicKart. Confirm the SSH username. <i>other</i>.',['ubuntu','192.0.2.33','KomicKart','SSH username']);
+ assert.deepEqual(parts.filter(x=>x.strong).map(x=>x.text),['ubuntu','192.0.2.33','KomicKart','SSH username']);
+ assert.ok(parts.some(x=>!x.strong&&x.text.includes('<i>other</i>')));
+ assert.equal(chatEmphasisParts('192x0x2x33',['192.0.2.33']).some(x=>x.strong),false);
+});

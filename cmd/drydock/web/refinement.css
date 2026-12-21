@@ -548,3 +548,22 @@ details[open]>summary .explorer-folder-open{display:inline}
 .ssh-inline-selectors label[hidden],.ssh-inline-content:empty,.ssh-inline-check-status:empty,.ssh-inline-saved:empty,.ssh-client-platforms[hidden]{display:none}
 .ssh-inline-selectors select{min-width:150px;padding:7px 26px 7px 9px;border-radius:7px;border:1px solid var(--border);background-color:var(--panel);color:var(--ink)}
 #overview .ssh-inline-check-status,#overview .ssh-inline-saved p{margin:0;font-size:13px;line-height:1.45}
+
+#overview .ssh-inline-verify{display:grid;gap:7px;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:10px}
+#overview .ssh-inline-verify p{margin:0;font-size:13px;line-height:1.45}
+#overview .ssh-verify-action{justify-self:start;border-color:var(--accent);color:var(--accent);font-weight:700}
+
+/* Local command previews follow the app theme, not the user's remote shell. */
+:root{--ssh-terminal-body:#fff;--ssh-terminal-bar:#f2f4f9;--ssh-terminal-border:#ced5e3;--ssh-terminal-text:#202944;--ssh-terminal-accent:#245c55}
+:root[data-theme=dark]{--ssh-terminal-body:#101114;--ssh-terminal-bar:#1b1d23;--ssh-terminal-border:#3b414b;--ssh-terminal-text:#e4e9f3;--ssh-terminal-accent:#8de0bb}
+:is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code{
+ background:var(--ssh-terminal-body);border:1px solid var(--ssh-terminal-border);border-radius:8px;color:var(--ssh-terminal-text);overflow:hidden
+}
+:is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code :is(.chat-code-toolbar,.chat-code-summary){
+ background:var(--ssh-terminal-bar);color:var(--ssh-terminal-accent);border-color:var(--ssh-terminal-border);font-weight:650
+}
+:is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre{
+ background:var(--ssh-terminal-body);color:var(--ssh-terminal-text);border:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:9px 11px
+}
+:is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre code{color:inherit;background:none}
+#overview .assistant-message .message-text strong{color:var(--accent)}

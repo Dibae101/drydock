@@ -18,4 +18,19 @@ function createProjectConversation(){
   }
  };
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation};
+// Highlight only app-known facts, without treating model text as HTML.
+function chatEmphasisParts(text,known){
+ const terms=[...new Set(known.filter(x=>typeof x==='string'&&x.trim().length>1))].sort((a,b)=>b.length-a.length);
+ if(!terms.length)return [{text,strong:false}];
+ const escaped=terms.map(term=>Array.from(term,c=>'.*+?^$\\{}()|[]'.includes(c)?'\\'+c:c).join(''));
+ const matcher=new RegExp('(?<![A-Za-z0-9_])(`?)(?:'+escaped.join('|')+')(`?)(?![A-Za-z0-9_])','gi');
+ const parts=[];let end=0;
+ for(const match of text.matchAll(matcher)){
+  if(match.index>end)parts.push({text:text.slice(end,match.index),strong:false});
+  parts.push({text:match[0].replace(/^`|`$/g,''),strong:true});
+  end=match.index+match[0].length;
+ }
+ if(end<text.length)parts.push({text:text.slice(end),strong:false});
+ return parts;
+}
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts};

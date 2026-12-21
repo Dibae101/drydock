@@ -252,7 +252,13 @@ function showSSHKeyLoadingGuide(parent){
    }else if(workspaceOS&&clientOS!==workspaceOS){
     step('Save from the computer running Drydock','The SSH guide you selected does not match the computer running this Drydock instance. Switch to that computer’s tab to save a profile there.');
    }else{
-    const last=step('Verify and save in Drydock','This checks that Drydock itself can reach the same Linux server using the trusted fingerprint and selected credential. It saves the settings locally, then reads server basics. Nothing is installed or changed on the server.');
+    const last=inline?document.createElement('section'):step('Verify and save in Drydock','This checks that Drydock itself can reach the same Linux server using the trusted fingerprint and selected credential. It saves the settings locally, then reads server basics. Nothing is installed or changed on the server.');
+    if(inline){
+     last.className='ssh-inline-verify';
+     panels.insertBefore(last,list);
+     add('strong','Verify the connection in Drydock',last);
+     add('p','First, follow the Terminal steps below to confirm the host fingerprint. Then verify here. No software is installed and nothing changes on the server.',last);
+    }
     let path;
     if(!agent){
      const label=add('label','Absolute key path on this computer',last,'ssh-local-path');
@@ -268,15 +274,18 @@ function showSSHKeyLoadingGuide(parent){
     if(hasSaved&&!inline){
      const check=action(last,'Check saved connection',()=>{if(current())runConnection(target,saved,status,null,check,inline);else status.textContent='This setup is no longer active. Ask in Chat for a fresh connection guide.';});
     }
-    const options=hasSaved?add('details','',last,'ssh-replace-details'):last;
-    if(hasSaved)add('summary','Saving different connection settings?',options);
+    const options=hasSaved&&!inline?add('details','',last,'ssh-replace-details'):last;
+    if(hasSaved&&!inline)add('summary','Saving different connection settings?',options);
     const opt=add('label','',options,'ssh-replace-option');opt.hidden=!hasSaved;
     const replace=add('input','',opt);replace.type='checkbox';
     opt.append('Replace saved '+targetNames[target]+' profile');
-    const test=add('button','Verify and save connection',options,'rail-action');test.type='button';
+    const test=add('button','Verify and save connection',options,inline?'rail-action ssh-verify-action':'rail-action');test.type='button';
     test.addEventListener('click',async()=>{
      if(testing||project.pending)return;
      if(!current()){status.textContent='This setup is no longer active. Ask in Chat for a fresh connection guide.';return;}
+     if(inline&&hasSaved&&!savedSSHMatchesDraft(saved,{host:destination,user:login,port:number})&&!replace.checked){
+      status.textContent='To save this different server, explicitly confirm replacement of the old profile.';replace.focus();return;
+     }
      const key=path?.value.trim()||'';
      if(!agent&&!key){status.textContent='Enter the absolute path to your local key.';path.focus();return;}
      last.querySelector('.ssh-back-to-chat')?.remove();
@@ -346,7 +355,7 @@ function showSSHKeyLoadingGuide(parent){
     auth.value=method.value;inputsChanged();
     renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:method.value==='agent',client:selected,inline:true,current});
    }
-   client.addEventListener('change',show);method.addEventListener('change',show);
+   client.addEventListener('change',()=>{details.open=true;show();});method.addEventListener('change',()=>{details.open=true;show();});
    renderSavedShortcut();
    refreshSavedProfile(target).then(()=>{renderSavedShortcut();if(client.value)show();});
   },

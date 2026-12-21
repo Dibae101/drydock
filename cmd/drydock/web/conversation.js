@@ -73,6 +73,17 @@ function sshConversation(message,details=null,{echo=true,provider='',modelReply=
  void presentSSHChat({message,modelReply});
  return true;
 }
+function highlightDeploymentReply(node,draft){
+ if(!node)return;
+ const name=projectSourceLabel();
+ const short=project.repo&&safeName.test(project.repo)?project.repo.split('/')[1]:'';
+ const parts=chatEmphasisParts(node.textContent,[draft?.host,draft?.user,name,short,'SSH username','Linux server']);
+ node.replaceChildren(...parts.map(part=>{
+  if(!part.strong)return document.createTextNode(part.text);
+  const strong=document.createElement('strong');
+  strong.textContent=part.text;return strong;
+ }));
+}
 let sshPromptCard=null;
 function labelModelReply(card){
  const label=card.querySelector('.message-label');
@@ -123,6 +134,7 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
   card.querySelector('.message-label').textContent='Drydock · SSH setup';
   body.textContent=(reply?'':'Model reply unavailable. ')+fallback;
  }
+ highlightDeploymentReply(body,d);
  if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
  else if(d.host){add('small','SSH draft · '+d.host+' · username needed',card,'muted');}
  else if(draftProfiles?.[d.target]&&!d.user&&!d.port){
@@ -290,7 +302,7 @@ async function talk(mode,message,where,{view=''}={}){
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
     sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
   const card=showMessage(where,'assistant',result.reply);labelModelReply(card);
-  if(mode==='deployment')projectConversation.remember(chatEpoch,message,result.reply);
+  if(mode==='deployment'){highlightDeploymentReply(card.querySelector('.message-text'),draft);projectConversation.remember(chatEpoch,message,result.reply);}
   else desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'&&view){
    // The user's explicit view request can open the existing UI; model text is
