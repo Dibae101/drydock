@@ -398,3 +398,33 @@ func TestDeploymentDraftActionIsOnlyOfferedInAuthorizedPreviewContext(t *testing
 		}
 	}
 }
+func TestTaskLinkedDraftIsRestrictedToOneLocalPathAndReturnsContentOnly(t *testing.T) {
+	mux := http.NewServeMux()
+	calls := 0
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		calls++
+		if !strings.Contains(turns[0].Content, "deploy/rollout-review.md") || !strings.Contains(turns[0].Content, "review artifact") {
+			t.Fatal("task draft failed to bind the exact local file")
+		}
+		return "# Rollout review\nRecord health-check evidence.", nil
+	}, nil)
+	for _, c := range []struct {
+		path, phase string
+		want        int
+	}{
+		{"deploy/rollout-review.md", "prepare", 200},
+		{"deploy/../out.md", "prepare", 400},
+		{"deploy/secret.sh", "prepare", 400},
+		{"deploy/rollout-review.md", "target", 400},
+	} {
+		body := fmt.Sprintf("{\"mode\":\"deployment\",\"phase\":%q,\"draftKind\":\"task-file\",\"draftPath\":%q,\"memory\":{\"decisions\":{\"infrastructure\":\"existing\",\"build\":\"jenkins\",\"delivery\":\"docker\"}},\"messages\":[{\"role\":\"user\",\"content\":\"Draft the approved task document\"}]}", c.phase, c.path)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != c.want {
+			t.Fatalf("%s status %d: %s", c.path, w.Code, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("expected one safe draft model call, got %d", calls)
+	}
+}

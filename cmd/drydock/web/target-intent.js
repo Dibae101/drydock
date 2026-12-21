@@ -65,10 +65,10 @@ function sshDraftHost(host){
  return host.length<=253&&(host.includes(':')?/^[a-f\d:.]+$/i.test(host):host.split('.').every(x=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(x)));
 }
 function chatWorkspaceIntent(text){
- const match=text.trim().match(/^(?:(?:please|can you|could you)\s+)?(?:open|show(?: me)?|view)\s+(?:the\s+|my\s+|all\s+my\s+|all\s+|saved\s+)?(projects?|tools?|integrations?|cloud(?: platforms?)?|(?:server )?status|terminal|(?:project |deployment )?files|settings)\s*[.!?]?$/i);
+ const match=text.trim().match(/^(?:(?:please|can you|could you)\s+)?(?:open|show(?: me)?|view)\s+(?:the\s+|my\s+|all\s+my\s+|all\s+|saved\s+)?(projects?|tools?|integrations?|cloud(?: platforms?)?|(?:server )?status|terminal|(?:project |deployment )?files|task map|deployment map|settings)\s*[.!?]?$/i);
  if(!match)return '';
  const key=match[1].toLowerCase();
- return ({project:'project',projects:'project',tool:'tools',tools:'tools',integration:'tools',integrations:'tools',cloud:'cloud','cloud platform':'cloud','cloud platforms':'cloud',status:'status','server status':'status',terminal:'terminal',files:'project-files','project files':'project-files','deployment files':'deployment-files',settings:'settings'})[key];
+ return ({project:'project',projects:'project',tool:'tools',tools:'tools',integration:'tools',integrations:'tools',cloud:'cloud','cloud platform':'cloud','cloud platforms':'cloud',status:'status','server status':'status',terminal:'terminal',files:'project-files','project files':'project-files','deployment files':'deployment-files','task map':'map','deployment map':'map',settings:'settings'})[key];
 }
 
 function sshChatProvider(text){

@@ -106,6 +106,7 @@ function writeServerDraft(path,value){
  else localStorage.removeItem(serverDraftKey);
  serverDraftRaw=next.size?payload:null;
  serverDrafts=next;
+ document.dispatchEvent(new Event('drydock:drafts-changed'));
 }
 function visibleServerDrafts(){
  if(!canWriteServerDrafts())return new Map();

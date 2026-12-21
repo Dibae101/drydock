@@ -264,8 +264,10 @@ function renderDecisionReply(node,reply){
 }
 function workflowConversationFields(workflow,phase=workflow?.phase){
  if(!phase)return {};
+ const mapNote=window.drydockTaskMap?.contextNote();
+ const memory=workflow?.memory&&mapNote?{...workflow.memory,note:[workflow.memory.note,mapNote].filter(Boolean).join('\n').slice(0,1950)}:workflow?.memory;
  const openQuestion=workflow?.question||(!workflow?.task?projectConversation.question(workflow?.scope):'');
- return {phase,...(workflow?.memory?{memory:workflow.memory}:{}),...(workflow?.task?{task:workflow.task}:{}),
+ return {phase,...(memory?{memory}:{}),...(workflow?.task?{task:workflow.task}:{}),
   ...(workflow?.focus?{focus:workflow.focus}:{}),...(openQuestion?{openQuestion}:{})};
 }
 let pendingDeploymentGuidance=null;
@@ -372,7 +374,7 @@ async function talk(mode,message,where,{view=''}={}){
    return;
   }
   if(mode==='deployment'){
-   const labels={project:'Projects',tools:'Tools',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal','project-files':'Project files','deployment-files':'Deployment files',settings:'Settings',ssh:'Set up SSH here'};
+   const labels={project:'Projects',tools:'Tools',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal','project-files':'Project files','deployment-files':'Deployment files',map:'Task map',settings:'Settings',ssh:'Set up SSH here'};
    if(result.action==='draft-preview'&&workflow?.showDraftAction){
     const button=add('button','Preview next deployment draft',card,'rail-action');button.type='button';
     button.addEventListener('click',()=>{if(actionScope()===requestedActionScope)window.drydockWorkflow?.prepareNextDraft();});
@@ -719,6 +721,7 @@ targetForm.addEventListener('submit',async e=>{
   return;
  }
  if(window.drydockWorkflow?.acceptPlanningAnswer(msg))return;
+ if(window.drydockTaskMap?.handleChat(msg))return;
  const view=chatWorkspaceIntent(msg);
  if(view){await talk('deployment',msg,thread,{view});return;}
  const currentDraft=sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;

@@ -78,8 +78,9 @@
   }
   return values;
  }
- function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{},facts=planFacts(key)){
-  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes,facts}));
+ function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{},facts=planFacts(key),answers=sequence(key)?.answers||{}){
+  localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes,facts,answers}));
+  document.dispatchEvent(new Event('drydock:plan-memory-changed'));
  }
  function setupFocus(key,choices){
   const facts=planFacts(key,choices);
@@ -116,7 +117,8 @@
   const tasks=deploymentRecipeTasks(choices,project.facts?.Signals||[]);
   const cut=tasks.findIndex(task=>task.id===invalid);
   const keep=new Set(tasks.slice(0,cut<0?tasks.length:cut).map(task=>task.id));
-  try{writeSequence(key,affected?previous.reviewed.filter(id=>keep.has(id)):previous.reviewed,recordedSequenceNotes(key),{...recorded,...answers});}
+  const evidence={...previous.answers,...Object.fromEntries(Object.keys(answers).map(id=>[id,message.trim().slice(0,220)]))};
+  try{writeSequence(key,affected?previous.reviewed.filter(id=>keep.has(id)):previous.reviewed,recordedSequenceNotes(key),{...recorded,...answers},evidence);}
   catch(_){return false;}
   showMessage(thread,'user',message);
   const summary=Object.entries(answers).map(([id,value])=>factLabels[id]+': '+prettyFact(id,value)).join(' · ');
@@ -169,7 +171,10 @@
   if(changed.includes('build')){delete facts['jenkins-host'];delete facts['jenkins-checkout'];}
   try{
    savePlan(key,next,planNote(key),null);
-   writeSequence(key,existing?.reviewed?.filter(id=>prefix.has(id))||[],Object.fromEntries(Object.entries(existing?.notes||{}).filter(([id])=>prefix.has(id))),facts);
+   const supported=new Set([...Object.keys(next),...Object.keys(facts)]);
+   const evidence=Object.fromEntries(Object.entries(existing?.answers||{}).filter(([id])=>supported.has(id)));
+   if(!maybeCredential.test(input))for(const id of Object.keys(intent.choices))evidence[id]=input.trim().slice(0,220);
+   writeSequence(key,existing?.reviewed?.filter(id=>prefix.has(id))||[],Object.fromEntries(Object.entries(existing?.notes||{}).filter(([id])=>prefix.has(id))),facts,evidence);
   }catch(_){
    showMessage(thread,'assistant','I couldn’t save the deployment plan. Nothing was applied.');return true;
   }
@@ -194,11 +199,11 @@
  }
  const draftsReady=()=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
   !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&!sequenceTask()&&canWriteServerDrafts();
- function prepareNextDraft(message=''){
+ function prepareNextDraft(message='',taskFile=null){
   if(lane.deployment.busy)return false;
   const key=planKey(), choices=planChoices(key);
   if(message)showMessage(thread,'user',message);
-  if(!draftsReady()){
+  if(!draftsReady()||(taskFile&&!taskFile.current())){
    const focus=decisionFocus(key,choices);
    const card=showMessage(thread,'assistant',focus&&decisionQuestions[focus]?
     'One decision is still open. '+decisionQuestions[focus]:
@@ -207,7 +212,9 @@
    action(card,'Review deployment plan',()=>{writeGuide();const overview=activeCard?.querySelector('details.chat-option-disclosure');if(overview)overview.open=true;});return true;
   }
   pendingDeploymentGuidance?.abort();
-  const next=draftArtifacts(choices).find(([, ,path])=>!visibleServerDrafts().has(path));
+  const next=taskFile?['task-file',taskFile.title,taskFile.path]:
+   draftArtifacts(choices).find(([, ,path])=>!visibleServerDrafts().has(path));
+  if(taskFile&&(!validServerDraftPath(taskFile.path)||visibleServerDrafts().has(taskFile.path)))return false;
   if(!next){
    const card=showMessage(thread,'assistant','No additional supported files to draft for this plan. Existing drafts were not overwritten.');
    action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));return true;
@@ -217,14 +224,17 @@
   const status=card.querySelector('.message-text');
   const signature=()=>JSON.stringify([planKey(),chatContext(),project.facts?.Revision||'']);
   const scope=signature();
-  const stillCurrent=()=>card.isConnected&&draftsReady()&&signature()===scope&&!visibleServerDrafts().has(path);
+  const stillCurrent=()=>card.isConnected&&draftsReady()&&signature()===scope&&!visibleServerDrafts().has(path)&&(!taskFile||taskFile.current());
   void (async()=>{
    const laneState=lane.deployment;laneState.busy=true;
    const button=targetForm.querySelector('[type=submit]');button.disabled=true;
    try{
     const result=await localPost('/api/conversation',{mode:'deployment',draftKind,...currentRepoReview(),...projectSourceContext(),
      target:project.target,phase:'prepare',memory:chatContext().memory,
-     messages:[{role:'user',content:'Preview the next requested local deployment file: '+path}]});
+     ...(taskFile?{draftPath:path}:{}),
+     messages:[{role:'user',content:taskFile?
+      'Preview the requested local deployment planning file. Confirmed task: '+JSON.stringify({title:taskFile.title,detail:taskFile.detail,note:taskFile.note}):
+      'Preview the next requested local deployment file: '+path}]});
     if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(result.content))throw Error('Invalid draft');
     status.textContent='Draft for review only. Nothing saved or applied.';
     appendCodeBlock(card,result.content,path,false);
@@ -234,7 +244,8 @@
       writeServerDraft(path,result.content);renderDraftTree();
       status.textContent='Saved in Deployment files. Nothing was run or deployed.';save.disabled=true;
       action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
-      action(card,'Prepare next draft',()=>{if(signature()===scope)prepareNextDraft();});
+      if(taskFile)action(card,'Open task map',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'})));
+      else action(card,'Prepare next draft',()=>{if(signature()===scope)prepareNextDraft();});
      }catch(_){status.textContent='The draft could not be saved. Nothing was applied.';}
     });
    }catch(error){
@@ -242,7 +253,7 @@
      /busy/i.test(error.message)?'The model is busy.':
      'The model didn’t return a usable draft.';
     status.textContent=reason+' No files or server settings changed.';
-    if(stillCurrent())action(card,'Retry draft preview',()=>{if(stillCurrent()&&!lane.deployment.busy){card.remove();prepareNextDraft();}});
+    if(stillCurrent())action(card,'Retry draft preview',()=>{if(stillCurrent()&&!lane.deployment.busy){card.remove();prepareNextDraft('',taskFile);}});
    }
    finally{laneState.busy=false;button.disabled=false;}
   })();
@@ -378,6 +389,7 @@
   if(note.length>500||maybeCredential.test(note)){memoryResult.textContent='Remove secrets or shorten your note.';return;}
   try{
    savePlan(key,planChoices(key),note);
+   document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    memoryResult.textContent=note?' Saved.':' Note cleared.';
   }catch(_){memoryResult.textContent=' Could not save this note.';}
  });
@@ -544,7 +556,36 @@
   return {phase,scope:key?JSON.stringify([key,phase]):'',focus:key&&['infrastructure','build','delivery','monitoring'].includes(phase)?phase:'',label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
    ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
  }
- window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,prepareNextDraft,captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ function taskMapSnapshot(){
+  const key=project.repo?planKey():null, choices=planChoices(key), seq=sequence(key);
+  const facts=planFacts(key,choices), focus=seq?decisionFocus(key,choices):'';
+  const isVerified=!!project.probe?.reachable&&!project.pending;
+  const draftSet=visibleServerDrafts();
+  const taskNotes=recordedSequenceNotes(key);
+  const evidence=id=>{
+   const text=seq?.answers?.[id];return typeof text==='string'&&text.length<=220&&!maybeCredential.test(text)?text:'';
+  };
+  const tools=textByStep.flatMap(step=>{
+   const name=step.choices.find(([id])=>id===choices[step.id])?.[1];
+   return name?[{id:'choice-'+step.id,title:step.title,value:name,evidence:evidence(step.id),status:'confirmed'}]:[];
+  });
+  const memory=Object.entries(facts).map(([id,value])=>({id:'fact-'+id,title:factLabels[id],value:prettyFact(id,value),evidence:evidence(id),status:'confirmed'}));
+  const planReady=!!seq&&!focus&&!sequenceTask();
+  const milestones=seq?deploymentRecipeTasks(choices,project.facts?.Signals||[]).map((task,index,list)=>({
+   ...task,id:'plan-'+task.id,needs:index?['plan-'+list[index-1].id]:['decisions'],
+   value:task.detail,evidence:taskNotes[task.id]||'',status:seq.reviewed.includes(task.id)?'reviewed':isVerified&&!focus&&sequenceTask()?.id===task.id?'next':'planned'
+  })):[];
+  const files=draftArtifacts(choices).map(([,title,path],i,list)=>({
+   id:'file-'+list[i][0],title,path,value:'This is a local draft. Nothing runs or deploys when it is saved.',
+   needs:[i?'file-'+list[i-1][0]:milestones.at(-1)?.id||'decisions'],
+   status:draftSet.has(path)?'saved':planReady&&isVerified&&list.slice(0,i).every(([, ,before])=>draftSet.has(before))?'next':'planned'
+  }));
+  return {key,project:project.repo?projectSourceLabel():'No project selected',repoFresh:project.repoFresh,
+   target:project.target?targetNames[project.target]:'No target selected',isVerified,phase:current(),tools,memory,
+   milestones,files,focus,question:decisionQuestions[focus]||'',planReady,readyFiles:[...draftSet.keys()],
+   note:planNote(key),revision:project.facts?.Revision||''};
+ }
+ window.drydockWorkflow={taskMapSnapshot,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
