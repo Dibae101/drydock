@@ -23,6 +23,65 @@ const sideInput=document.getElementById('btw-input');
 const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 
 let pendingCloud='', pendingTargetActions=null;
+let sshChatDraft=null;
+function sshConversation(message,details=null){
+ const intent=deploymentTargetIntent(message,pendingCloud);
+ if(intent?.action==='cloud')return false;
+ const hint=targetHint(message);
+ const target=(Object.hasOwn(serverNames,hint)?hint:'')||pendingCloud||
+   (sshChatDraft?.repo===project.repo?sshChatDraft.target:'');
+ if(!details){
+  if(!sshChatDraft||sshChatDraft.repo!==project.repo||!target||sshChatDraft.target!==target||
+     !/^(?:(?:please|can you|could you) )?(?:how (?:do|can) i (?:ssh|connect|(?:create|save) (?:an? |the )?(?:ssh )?profile)|(?:show|give) (?:me )?(?:the )?(?:(?:ssh|connection) )?(?:commands|steps)|(?:set up|configure) ssh)\b/i.test(message))return false;
+ }
+ const previous=sshChatDraft?.repo===project.repo?sshChatDraft:null;
+ const base=previous&&(!previous.target||!target||previous.target===target)?previous:{};
+ // Never combine a changed host with a username or port from a different host.
+ const old=details?.host&&base.host&&details.host!==base.host?{}:base;
+ sshChatDraft={...old,...details,repo:project.repo,target};
+ showMessage(thread,'user',message);
+ presentSSHChat();
+ return true;
+}
+function presentSSHChat(){
+ const d=sshChatDraft;
+ if(!d.target){
+  const card=showMessage(thread,'assistant','I have your SSH details. Is this an AWS EC2 instance or an Azure VM?');
+  const options=optionalChatSuggestions(card);
+  for(const [id,label] of Object.entries(serverNames))setupChoice(options,label,'Use the details you shared',()=>{
+   if(sshChatDraft===d){d.target=id;presentSSHChat();}
+  });
+  return;
+ }
+ pendingCloud=d.target;
+ pendingTargetActions?.remove();
+ window.drydockSSHChat?.prefill(d.target,d);
+ if(!d.host||!d.user){
+  window.drydockSSHChat?.clear();
+  showMessage(thread,'assistant',!d.host&&!d.user?'What are the server address and SSH username?':
+   d.host?'I have the server address. What’s your SSH username? For example: username: ubuntu.':
+    'I have the username. What’s the server IP or hostname? For example: host: server.example.com.');
+  return;
+ }
+ const card=showMessage(thread,'assistant','Your SSH details are ready. First, verify the server’s fingerprint from Terminal. Then verify and save the connection here. Don’t paste your PEM key into Chat.');
+ window.drydockSSHChat?.show(card,d.target,d,()=>sshChatDraft===d&&project.repo===d.repo&&pendingCloud===d.target);
+ card.scrollIntoView({block:'nearest'});
+}
+function showWorkspaceFromChat(view,message=''){
+ if(message)showMessage(thread,'user',message);
+ if(view==='status'){
+  const verified=!!(project.probe?.reachable&&!project.pending);
+  const card=showMessage(thread,'assistant',verified?
+   targetNames[project.target]+' is connected. '+[project.probe.os,project.probe.architecture].filter(Boolean).join(' · ')+
+   (project.probe.ready?' · Capacity check passed.':' · Capacity needs review.'):
+   'No verified target yet. Connect a server or choose this computer to see its status.');
+  if(!verified)suggestTargets(card);
+ }
+ if(view==='terminal')setDrydockTerminal(true);
+ else if(view==='project-files'||view==='deployment-files')document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:view==='project-files'?'source':'deploy'}));
+ else document.dispatchEvent(new CustomEvent('drydock:panel',{detail:view}));
+}
+
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
 const sideGuide=document.getElementById('btw-guide');
@@ -160,9 +219,19 @@ async function talk(mode,message,where){
   const card=showMessage(where,'assistant',result.reply);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'){
+   const labels={project:'Projects',tools:'Tools',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal','project-files':'Project files','deployment-files':'Deployment files',settings:'Settings',ssh:'Set up SSH here'};
+   if(Object.hasOwn(labels,result.action)){
+    const click=add('button',result.action==='ssh'?labels.ssh:'Open '+labels[result.action],card,'rail-action');click.type='button';
+    click.addEventListener('click',()=>{
+     if(result.action!=='ssh'){showWorkspaceFromChat(result.action);return;}
+     if(sshChatDraft?.repo===project.repo)presentSSHChat();
+     else if(chosenCloud===pendingCloud&&chosenCloud){sshChatDraft={repo:project.repo,target:chosenCloud};presentSSHChat();}
+     else offerServerTypes();
+    });
+   }
    if(/\/btw\b/i.test(result.reply)){
     const b=add('button','Open /btw',card,'rail-action');b.type='button';b.addEventListener('click',()=>showSide(true,{chat:true}));
-   }else if(chosenCloud){
+   }else if(chosenCloud&&result.action!=='ssh'){
     cloudConnectionActions(card,chosenCloud);
    }else if(!project.probe?.reachable&&/\b(?:which|where|options|target|server)\b/i.test(message)){
     suggestTargets(card,targetHint(message));
@@ -206,7 +275,11 @@ function cloudConnectionActions(card,id){
  const actions=add('div','',card,'suggested-targets');
  pendingTargetActions=actions;
  const setup=add('button','Set up SSH for '+serverNames[id],actions,'rail-action');setup.type='button';
- setup.addEventListener('click',()=>openSSHSetup(id));
+ setup.addEventListener('click',()=>{
+  if(sshChatDraft?.repo===project.repo&&(!sshChatDraft.target||sshChatDraft.target===id))sshChatDraft.target=id;
+  else sshChatDraft={repo:project.repo,target:id};
+  presentSSHChat();
+ });
  if(draftProfiles?.[id]){
   const saved=add('button','Check saved '+serverNames[id]+' connection',actions,'rail-action');saved.type='button';
   saved.addEventListener('click',()=>{if(!checkingTarget&&!lane.deployment.busy)chooseTarget(id);});
@@ -222,6 +295,7 @@ function clearPendingCloud(){
  pendingTargetActions=null;
 }
 function offerOtherTargets(){
+ sshChatDraft=null;window.drydockSSHChat?.clear();
  clearPendingCloud();
  suggestTargets(showMessage(thread,'assistant','Where would you like the app to run?'));
 }
@@ -229,7 +303,11 @@ async function handleTypedTarget(intent){
  if(intent.action==='choose'){offerOtherTargets();return;}
  if(intent.action==='server'){offerServerTypes();return;}
  if(intent.action==='cloud'){offerCloudAccounts(intent.target);return;}
+ if(intent.action!=='check'&&Object.hasOwn(serverNames,intent.target)&&sshChatDraft?.repo===project.repo&&!sshChatDraft.target){
+  sshChatDraft.target=intent.target;presentSSHChat();return;
+ }
  const id=intent.target;
+ if(sshChatDraft?.target&&sshChatDraft.target!==id){sshChatDraft=null;window.drydockSSHChat?.clear();}
  if(id==='local'||(intent.action==='check'&&draftProfiles?.[id])){
   await chooseTarget(id,{echo:false});return;
  }
@@ -408,6 +486,10 @@ targetForm.addEventListener('submit',async e=>{
   else if(side[1])sideInput.value=side[1];
   return;
  }
+ const view=chatWorkspaceIntent(msg);
+ if(view){showWorkspaceFromChat(view,msg);return;}
+ const sshDetails=sshChatDetails(msg);
+ if((sshDetails||sshChatDraft)&&sshConversation(msg,sshDetails))return;
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
  if(window.drydockWorkflow?.acceptTypedChoice(msg))return;

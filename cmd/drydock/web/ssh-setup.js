@@ -34,6 +34,7 @@ function showSSHKeyLoadingGuide(parent){
  const providerHelp=document.getElementById('ssh-provider-help');
  const generate=document.getElementById('ssh-generate');
  const savedCard=document.getElementById('ssh-saved-profile');
+ let chatGuide=null;
  let testing=false,profileSequence=0;
  let savedProfiles=new Map(), profileStatus=new Map(), savedViews=new Map();
  const savedStatus=document.createElement('p');
@@ -85,7 +86,7 @@ function showSSHKeyLoadingGuide(parent){
    renderSavedProfile(target);
   }
  }
- async function runConnection(target,saved,status=null,save=null,trigger=null){
+ async function runConnection(target,saved,status=null,save=null,trigger=null,inline=false){
   if(testing||checkingTarget||project.pending||(!saved?.Saved&&!save))return;
   const tell=message=>{
    profileStatus.set(target,message);
@@ -121,7 +122,7 @@ function showSSHKeyLoadingGuide(parent){
    }
    showMessage(thread,'assistant',targetNames[target]+' Linux server connected. The read-only check passed; no deployment has run.');
    await continueAfterTarget();
-   if(status){
+   if(status&&!inline){
     const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
     back.classList.add('ssh-back-to-chat');
    }
@@ -171,12 +172,13 @@ function showSSHKeyLoadingGuide(parent){
   event.preventDefault();
   if(testing||auth.value==='provider'||!form.reportValidity()) return;
   const destination=host.value.trim(), login=user.value.trim(), number=Number(port.value), target=platform.value;
-  const safeDNS=destination.length<=253&&destination.replace(/\.$/,'').split('.').every(x=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(x));
-  const safeIP6=destination.includes(':')&&/^[a-f\d:.]+$/i.test(destination);
   result.replaceChildren();reopen.hidden=false;openGuide();
-  if((!safeDNS&&!safeIP6)||!/^[a-z_][a-z\d_.-]{0,63}$/i.test(login)||!Number.isInteger(number)||number<1||number>65535){
+  if(!sshDraftHost(destination.replace(/\.$/,''))||!/^[a-z_][a-z\d_.-]{0,63}$/i.test(login)||!Number.isInteger(number)||number<1||number>65535){
    add('p','Enter only the server DNS name or IP, its SSH username, and the port. Don’t paste a full SSH command or any credentials.',result);return;
   }
+  renderSteps(result,{destination,login,number,target,agent:auth.value==='agent'});
+ });
+ function renderSteps(result,{destination,login,number,target,agent,inline=false,current=()=>true}){
   const osOptions=[['darwin','macOS'],['linux','Linux'],['windows','Windows']];
   let clientOS=/windows/i.test(navigator.userAgent)?'windows':/macintosh/i.test(navigator.userAgent)?'darwin':'linux';
   let workspaceOS='';
@@ -190,7 +192,6 @@ function showSSHKeyLoadingGuide(parent){
    button.addEventListener('click',()=>{if(!testing){clientOS=id;renderClientGuide();}});
    return [id,button];
   });
-  const agent=auth.value==='agent';
   function renderClientGuide(){
    if(testing)return;
    for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===clientOS));
@@ -246,7 +247,7 @@ function showSSHKeyLoadingGuide(parent){
     }
     const status=add('p','',last,'muted');status.setAttribute('role','status');
     if(hasSaved){
-     const check=action(last,'Check saved connection',()=>runConnection(target,saved,status,null,check));
+     const check=action(last,'Check saved connection',()=>{if(current())runConnection(target,saved,status,null,check,inline);else status.textContent='This setup is no longer active. Ask in Chat for a fresh connection guide.';});
     }
     const options=hasSaved?add('details','',last,'ssh-replace-details'):last;
     if(hasSaved)add('summary','Saving different connection settings?',options);
@@ -256,10 +257,11 @@ function showSSHKeyLoadingGuide(parent){
     const test=add('button','Verify and save connection',options,'rail-action');test.type='button';
     test.addEventListener('click',async()=>{
      if(testing||project.pending)return;
+     if(!current()){status.textContent='This setup is no longer active. Ask in Chat for a fresh connection guide.';return;}
      const key=path?.value.trim()||'';
      if(!agent&&!key){status.textContent='Enter the absolute path to your local key.';path.focus();return;}
      last.querySelector('.ssh-back-to-chat')?.remove();
-     await runConnection(target,saved,status,{target,host:destination,user:login,port:number,key,agent,replace:hasSaved&&replace.checked},test);
+     await runConnection(target,saved,status,{target,host:destination,user:login,port:number,key,agent,replace:hasSaved&&replace.checked},test,inline);
     });
    }
    const refs=add('p','',panels);
@@ -271,6 +273,38 @@ function showSSHKeyLoadingGuide(parent){
    if(info&&osOptions.some(([id])=>id===info.OS)&&panels.isConnected){workspaceOS=info.OS;if(workspaceOS!==clientOS)renderClientGuide();}
   }).catch(()=>{});
 
- });
+ }
+ window.drydockSSHChat={
+  prefill(target,draft){
+   if(!Object.hasOwn(guides,target))return;
+   platform.value=target;
+   host.value=draft.host||'';user.value=draft.user||'';port.value=draft.port||22;
+   auth.value='agent';inputsChanged();renderSavedProfile(target);refreshSavedProfile(target);
+  },
+  show(parent,target,draft,current){
+   chatGuide?.remove();chatGuide=add('section','',parent,'ssh-inline-guide');
+   const surface=chatGuide;
+   surface.setAttribute('aria-label','SSH setup in Chat');
+   add('strong','Connect '+draft.user+'@'+draft.host+' · port '+(draft.port||22),surface);
+   add('p','The same details are ready in Cloud → SSH connection setup. Keep your private key on this computer.',surface);
+   const choices=add('div','',surface,'suggested-targets');
+   const steps=add('div','',surface);
+   const buttons=[];
+   function show(mode){
+    if(testing)return;
+    auth.value=mode;inputsChanged();
+    for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===mode));
+    steps.replaceChildren();
+    renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:mode==='agent',inline:true,current});
+   }
+   for(const [id,label] of [['agent','Use SSH agent'],['key','Use a local key file']]){
+    buttons.push([id,action(choices,label,()=>show(id))]);
+   }
+   show('agent');
+   // Refresh saved-profile evidence before exposing replacement controls.
+   refreshSavedProfile(target).then(()=>{if(surface.isConnected&&savedProfiles.has(target))show(auth.value==='key'?'key':'agent');});
+  },
+  clear(){chatGuide?.remove();chatGuide=null;}
+ };
  inputsChanged();
 }

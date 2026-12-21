@@ -525,3 +525,6 @@ details[open]>summary .explorer-folder-open{display:inline}
 #overview .chat-option-disclosure[open]{width:100%}
 #overview .chat-option-disclosure>summary{font-size:12px;color:var(--secondary);padding-inline-start:4px}
 #overview .chat-option-disclosure .suggested-targets{margin-top:3px}
+
+.ssh-inline-guide{display:grid;gap:.7rem;margin-top:1rem;padding:1rem;border:1px solid currentColor;border-radius:12px;min-width:0}
+.ssh-inline-guide .ssh-steps{margin-block:.7rem}

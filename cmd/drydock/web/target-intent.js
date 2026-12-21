@@ -35,3 +35,29 @@ function deploymentTargetIntent(text, pending=''){
   return {action:'offer',target:pending};
  return null;
 }
+
+// A chat message can populate a draft, never start a network check or replace a
+// profile. Accept only unambiguous, independently validated address fields.
+function sshChatDetails(text){
+ const msg=text.trim();
+ if(msg.length>420||/[;`<>|&$\\]/.test(msg)||/\b(?:not|don't|instead of|or|example|e\.g\.)\b/i.test(msg))return null;
+ const endpoint=msg.match(/^(?:ssh\s+)?([a-z_][\w.-]{0,63})@([a-z\d.:\[\]-]+)$/i);
+ const hosts=[...msg.matchAll(/\b(?:server\s+(?:address|ip|host(?:name)?)|ip(?:\s+address)?|hostname|host)\s*(?::|=|\bis\b)\s*([a-z\d.:\[\]-]+)/gi)];
+ const users=[...msg.matchAll(/\b(?:ssh\s+)?(?:username|user|login)\s*(?::|=|\bis\b)\s*([a-z_][\w.-]{0,63})/gi)];
+ const ports=[...msg.matchAll(/\bport\s*(?::|=|\bis\b)\s*(\d{1,5})\b/gi)];
+ if([hosts,users,ports].some(values=>values.length>1))return null;
+ const host=(endpoint?.[2]||hosts[0]?.[1]||(/^\d{1,3}(?:\.\d{1,3}){3}$/.test(msg)?msg:'')).replace(/^\[|\]$|\.$/g,'');
+ const user=(endpoint?.[1]||users[0]?.[1]||'').replace(/\.$/,'');
+ const port=ports.length?Number(ports[0][1]):0;
+ if((host&&!sshDraftHost(host))||(user&&!/^[a-z_][\w.-]{0,63}$/i.test(user))||(ports.length&&(port<1||port>65535)))return null;
+ return host||user||port?{...(host?{host}:{}),...(user?{user}:{}),...(port?{port}:{})}:null;
+}
+function sshDraftHost(host){
+ return host.length<=253&&(host.includes(':')?/^[a-f\d:.]+$/i.test(host):host.split('.').every(x=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(x)));
+}
+function chatWorkspaceIntent(text){
+ const match=text.trim().match(/^(?:(?:please|can you|could you)\s+)?(?:open|show(?: me)?|view)\s+(?:the\s+|my\s+)?(projects?|tools?|integrations?|cloud(?: platforms?)?|(?:server )?status|terminal|(?:project |deployment )?files|settings)\s*[.!?]?$/i);
+ if(!match)return '';
+ const key=match[1].toLowerCase();
+ return ({project:'project',projects:'project',tool:'tools',tools:'tools',integration:'tools',integrations:'tools',cloud:'cloud','cloud platform':'cloud','cloud platforms':'cloud',status:'status','server status':'status',terminal:'terminal',files:'project-files','project files':'project-files','deployment files':'deployment-files',settings:'settings'})[key];
+}

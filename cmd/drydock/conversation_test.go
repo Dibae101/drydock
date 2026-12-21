@@ -241,3 +241,18 @@ func TestDeploymentGuidanceStaysOnCurrentTool(t *testing.T) {
 		t.Fatalf("model calls=%d, want 1", calls)
 	}
 }
+
+func TestWorkspaceSuggestionOnlyRecognizesExactFinalNavigation(t *testing.T) {
+	for _, c := range []struct{ input, body, action string }{
+		{"Here are your drafts.\nWorkspace action: deployment-files", "Here are your drafts.", "deployment-files"},
+		{"Let’s connect.\nWorkspace action: ssh", "Let’s connect.", "ssh"},
+		{"Ready.\nWorkspace action: run-shell", "Ready.", ""},
+		{"Workspace action: terminal\nThis is not a final action.", "Workspace action: terminal\nThis is not a final action.", ""},
+		{"Workspace action: terminal", "Workspace action: terminal", ""},
+	} {
+		body, action := workspaceSuggestion(c.input)
+		if body != c.body || action != c.action {
+			t.Errorf("%q: got (%q, %q)", c.input, body, action)
+		}
+	}
+}

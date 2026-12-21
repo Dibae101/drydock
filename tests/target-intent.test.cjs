@@ -32,3 +32,22 @@ test('cloud account and managed service requests are not VM requests',()=>{
  equal('Connect to an existing Linux server',undefined,'server');
  equal('Connect to my AWS server',undefined,'offer','aws');
 });
+
+const drydockIntent=(name)=>vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../cmd/drydock/web/target-intent.js'),'utf8')+'\n'+name);
+test('SSH draft extracts explicitly provided details and never accepts extra command options',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const fields=(s)=>JSON.parse(JSON.stringify(parse(s)));
+ assert.deepEqual(fields('The username is ubuntu and the IP address is 192.0.2.42.'),{host:'192.0.2.42',user:'ubuntu'});
+ assert.deepEqual(fields('ssh ubuntu@192.0.2.42'),{host:'192.0.2.42',user:'ubuntu'});
+ assert.deepEqual(fields('host: [2001:db8::1], port: 2222'),{host:'2001:db8::1',port:2222});
+ assert.deepEqual(fields('SSH username: ubuntu'),{user:'ubuntu'});
+ for(const msg of ['ssh -i key ubuntu@192.0.2.42','host: bad; echo hello','username: ubuntu or admin','host: --test','port: 65536','host: alpha host: beta'])
+  assert.equal(parse(msg),null,msg);
+});
+test('explicit workspace navigation does not interpret execution requests as actions',()=>{
+ const view=drydockIntent('chatWorkspaceIntent');
+ for(const [msg,route] of [['Show me server status','status'],['Open deployment files','deployment-files'],['Open tools','tools'],['Open my project','project'],['Show cloud platforms','cloud'],['Open terminal','terminal']])
+  assert.equal(view(msg),route,msg);
+ for(const msg of ['Run a shell command','Open terminal and run ssh','Should I open tools?'])
+  assert.equal(view(msg),'',msg);
+});

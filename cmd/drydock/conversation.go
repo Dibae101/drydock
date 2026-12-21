@@ -60,13 +60,36 @@ var secretPattern = regexp.MustCompile("(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|\
 var repoSegment = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 var conversationSlots = make(chan struct{}, 4)
 
-const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Answer deployment questions directly. Accept the user's own wording and treat suggestions as optional; if they prefer a different approach, explain that route and its limits. Then, if helpful, point back to the current workflow phase without repeating setup already completed. Do not invent step numbers, record choices, or advance the plan; the app handles that. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
+const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Answer deployment questions directly. Accept the user's own wording and treat suggestions as optional; if they prefer a different approach, explain that route and its limits. Then, if helpful, point back to the current workflow phase without repeating setup already completed. Do not invent step numbers, record choices, or advance the plan; the app handles that. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You cannot run commands, install tools, change settings, or apply deployments. Never provide commands for unrelated or unsafe work."
+
+// Model suggestions are UI navigation only. They are never dispatched automatically.
+func workspaceSuggestion(reply string) (string, string) {
+	reply = strings.TrimSpace(reply)
+	index := strings.LastIndex(reply, "\n")
+	if index < 0 {
+		return reply, ""
+	}
+	body, final := strings.TrimSpace(reply[:index]), strings.TrimSpace(reply[index+1:])
+	if body == "" {
+		return reply, ""
+	}
+	action, ok := strings.CutPrefix(final, "Workspace action: ")
+	if !ok {
+		return reply, ""
+	}
+	switch action {
+	case "project", "tools", "cloud", "status", "terminal", "project-files", "deployment-files", "settings", "ssh":
+		return body, action
+	default:
+		return body, ""
+	}
+}
 
 // Only app-defined phase IDs are accepted. Never interpolate arbitrary client text.
 var deploymentPhase = map[string]string{
 	"target":         "Help the user choose or verify the deployment target: this computer, AWS, or Azure. Do not redirect a server connection question to a repository or another provider.",
-	"connect-aws":    "The user chose AWS and is connecting a Linux server first. Answer their connection question, then point to Set up AWS SSH or a saved AWS connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
-	"connect-azure":  "The user chose Azure and is connecting a Linux server first. Answer their connection question, then point to Set up Azure SSH or a saved Azure connection check if applicable. Do not ask for GitHub or suggest another provider unless asked.",
+	"connect-aws":    "The user chose AWS and is connecting a Linux server first. Answer their connection question, then offer SSH setup directly in Chat or a saved connection check; do not force the user into a sidebar. Do not ask for GitHub or suggest another provider unless asked.",
+	"connect-azure":  "The user chose Azure and is connecting a Linux server first. Answer their connection question, then offer SSH setup directly in Chat or a saved connection check; do not force the user into a sidebar. Do not ask for GitHub or suggest another provider unless asked.",
 	"repository":     "The target is ready. Help the user preview a GitHub repository or import a local ZIP; do not ask them to pick the target again.",
 	"infrastructure": "Target and project-source setup are complete. Explain existing infrastructure and infrastructure-as-code choices if asked.",
 	"build":          "Target and project-source setup are complete. Answer questions about CI, building, and testing this release.",
@@ -182,6 +205,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		} else if knownPhase {
 			prompt += "\nCurrent workflow phase: " + phase
 		}
+		if in.Mode == "deployment" && !knownGuide {
+			prompt += "\nChat is the primary workspace. Answer the current question and ask only for a missing prerequisite. When a view or SSH setup would help with the user's actual request, optionally append exactly one final line: Workspace action: ID. Valid IDs are project, tools, cloud, status, terminal, project-files, deployment-files, settings, ssh. The app may offer a button; do not claim it was opened or ran anything. For SSH, ask for the server address and username only if not already provided; never request the PEM or a password. Do not make up a connection result or skip host fingerprint verification."
+		}
 		if in.Source == "zip" {
 			prompt += "\nThe active source is an already imported local ZIP project. Do not ask for a GitHub URL unless the user wants to replace the source. You cannot see its files."
 		} else if in.Source == "github" {
@@ -216,7 +242,15 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			http.Error(w, "Muse did not return a reply.", 502)
 			return
 		}
-		conversationJSON(w, map[string]string{"reply": reply})
+		result := map[string]string{"reply": reply}
+		if in.Mode == "deployment" && !knownGuide {
+			body, action := workspaceSuggestion(reply)
+			result["reply"] = body
+			if action != "" {
+				result["action"] = action
+			}
+		}
+		conversationJSON(w, result)
 	})
 	mux.HandleFunc("POST /api/repo-preview", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ URL string }
