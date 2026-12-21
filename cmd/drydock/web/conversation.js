@@ -22,7 +22,7 @@ sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
 
 function showMessage(where,role,content){
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
- if(role==='assistant')add('small',where===sideThread?'Muse · Side chat':'Drydock',item,'message-label');
+ if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
  add('p',content,item,'message-text');
  item.scrollIntoView({block:'nearest'});
  return item;
@@ -39,7 +39,7 @@ async function talk(mode,message,where){
  const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
  button.disabled=true;
  showMessage(where,'user',message);
- const wait=showMessage(where,'assistant','Muse is thinking…');
+ const wait=showMessage(where,'assistant','Drydock is thinking…');
  try{
   const messages=[...desc.history,{role:'user',content:message}].slice(-7);
   const result=await localPost('/api/conversation',{mode,target:mode==='deployment'?checkedTarget:'',messages});
@@ -56,7 +56,7 @@ async function talk(mode,message,where){
   }
  }catch(error){
   wait.remove();
-  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':'Muse didn’t reply. Try again in a moment.');
+  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':'Drydock didn’t reply. Try again in a moment.');
   if(mode==='deployment'&&!checkedTarget)suggestTargets(card,targetHint(message));
  }finally{desc.busy=false;button.disabled=false;}
 }
