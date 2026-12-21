@@ -7,7 +7,7 @@
  const panels=new Map(buttons.map(button=>[button.dataset.panelToggle,document.getElementById(button.getAttribute('aria-controls'))]));
  const sidebarToggle=document.getElementById('sidebar-toggle');
  const sidebarTitle=document.getElementById('sidebar-title');
- const title={files:'EXPLORER',project:'PROJECT',tools:'INTEGRATIONS',status:'SERVER STATUS',settings:'SETTINGS'};
+ const title={files:'EXPLORER',project:'PROJECT',tools:'INTEGRATIONS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',settings:'SETTINGS'};
  let selected='files', remembered='files';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;

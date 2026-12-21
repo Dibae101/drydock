@@ -20,6 +20,7 @@ func webHandler(historyDir string) http.Handler {
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
 	registerTargets(mux)
+	registerAWSAccount(mux)
 	registerTerminal(mux, executeTargetCommand)
 	serveIntegrations(mux)
 	registerIntegrationInstaller(mux, integrationInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: rehearseIntegrationPackage})

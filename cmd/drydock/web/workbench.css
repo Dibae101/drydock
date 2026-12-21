@@ -211,3 +211,70 @@
 @media(max-width:620px){
  .about-layout{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:7px}
 }
+
+.workbench-actions button[data-panel-toggle=cloud]{color:#92610f}
+:root[data-theme=dark] .workbench-actions button[data-panel-toggle=cloud]{color:#f4bd62}
+.cloud-panel .cloud-intro{margin:4px 0 10px}
+.cloud-provider summary{display:flex;align-items:center;gap:7px}
+.cloud-provider-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.cloud-aws-dot{background:#dc8400}.cloud-azure-dot{background:#1184dd}.cloud-gcp-dot{background:#25966d}.cloud-local-dot{background:var(--secondary)}
+.cloud-provider p{margin:4px 0 8px}
+.cloud-provider a{display:inline-block;color:var(--accent);font-size:12px;overflow-wrap:anywhere}
+#workspace-sidebar .cloud-section-title{margin:0;color:var(--ink);font-size:13px;font-weight:700}
+.cloud-setup{margin:7px 0}
+.cloud-setup summary{padding:0;color:var(--accent);font-size:12px;cursor:pointer}
+.cloud-setup ol{padding-left:19px;list-style:decimal;font-size:12px}
+.cloud-setup code{font-size:11px;overflow-wrap:anywhere}
+#aws-account-form{display:grid;gap:5px;margin-top:8px;font-size:12px}
+#aws-account-form select,#aws-account-form input{width:100%;box-sizing:border-box;min-width:0;padding:6px;border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--ink);font:inherit}
+#aws-account-form button{justify-self:start}
+.cloud-result{display:grid;gap:3px;margin-top:8px;padding:7px;border:1px solid var(--border);border-radius:5px;background:var(--surface);overflow-wrap:anywhere}
+.cloud-result dt{font-size:11px;font-weight:700}
+.cloud-result dd{margin:0 0 3px;color:var(--secondary);font-size:12px}
+.cloud-ssh{border-top:1px solid var(--border);padding-top:8px;margin-top:8px}
+.cloud-ssh-result:empty{display:none}
+.cloud-provider summary::after{content:'›';margin-inline-start:auto;color:var(--secondary);font-size:15px;line-height:1}
+.cloud-provider[open]>summary::after{transform:rotate(90deg)}
+
+.cloud-panel .cloud-intro{margin:0 0 13px}
+.cloud-intro h2{font-size:20px;letter-spacing:-.025em;margin:2px 0 4px}
+#workspace-sidebar .cloud-intro p:not(.chat-kicker){font-size:13px;line-height:1.45;margin:0}
+.cloud-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.cloud-picker button{display:flex;align-items:center;gap:7px;text-align:left;padding:7px 6px;min-height:54px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--ink);min-width:0;cursor:pointer}
+.cloud-picker button:hover{background:var(--hover)}
+.cloud-picker button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.cloud-picker button strong,.cloud-picker button small{display:block}
+.cloud-picker button strong{font-size:12px}
+.cloud-picker button small{margin-top:2px;color:var(--secondary);font-size:10px;line-height:1.25}
+.cloud-mark{width:24px;height:24px;display:grid;place-items:center;border-radius:6px;flex:none;font:750 12px system-ui;background:var(--surface);color:var(--accent);border:1px solid var(--border)}
+.cloud-mark-aws{background:#fff0d8;color:#774200}
+.cloud-mark-azure{background:#e0f1ff;color:#045390}
+.cloud-mark-gcp{background:#dcf3e8;color:#066849}
+.cloud-card{border:1px solid var(--border);border-radius:9px;padding:10px;background:var(--panel);margin:0 0 8px}
+.cloud-card-head{display:flex;gap:6px;align-items:flex-start;justify-content:space-between}
+.cloud-card-head h3{font-size:15px;letter-spacing:-.015em;margin:2px 0 0;line-height:1.2}
+#workspace-sidebar .cloud-card p{font-size:12px;line-height:1.43;margin:6px 0}
+#workspace-sidebar .cloud-card .chat-kicker{font-size:10px;margin:0;color:var(--accent)}
+.cloud-card a{color:var(--accent);font-size:12px}
+.cloud-badge{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:2px 6px;line-height:1.3;font-size:10px;font-weight:700;color:var(--secondary);white-space:nowrap}
+.cloud-badge[data-state=setup]{color:var(--warn)}
+.cloud-badge[data-state=ready]{color:var(--good)}
+.cloud-card .cloud-setup{background:var(--rail);border-radius:7px;padding:7px 8px;margin:8px 0}
+.cloud-steps{margin:6px 0 9px!important}
+.cloud-steps li{margin-bottom:6px}
+.cloud-steps code{display:block;margin-top:3px;padding:4px 5px;background:var(--code);border:1px solid var(--border);border-radius:4px;color:var(--ink);overflow-wrap:anywhere}
+.cloud-profile-status{padding-top:1px;margin-bottom:7px}
+.cloud-profile-status button{width:100%}
+#aws-account-form .cloud-primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);width:100%;margin-top:4px}
+#aws-account-form .cloud-primary:disabled{opacity:.55;cursor:not-allowed}
+.cloud-footnote{border-top:1px solid var(--border);padding-top:7px}
+@media(max-width:480px){.cloud-picker button{gap:4px}.cloud-mark{width:19px;height:19px;font-size:10px}.cloud-picker button strong{font-size:11px}}
+/* Keep all four starting choices visible alongside a standard-height composer. */
+#overview .chat-welcome{width:min(100%,510px);padding:12px 8px 12px}
+#overview .chat-welcome .welcome-mark{width:42px;height:42px;margin-bottom:8px;border-radius:12px}
+#overview .chat-welcome h1{font-size:clamp(29px,4vw,45px);line-height:1.08;margin:7px 0 10px}
+#overview .chat-welcome>p:not(.chat-kicker){margin:0 auto 6px}
+#overview .chat-welcome .starter-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:13px}
+#overview .chat-welcome .starter-grid button{min-height:56px;padding:7px 9px}
+#overview .chat-welcome .starter-grid small{line-height:1.3}
+@media(max-height:700px){#overview .thread:has(.chat-welcome):not(:has(.bubble)){padding-top:12px;padding-bottom:9px}}
