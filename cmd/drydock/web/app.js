@@ -87,11 +87,11 @@ const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
 const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
-async function checkTarget(selected) {
+async function checkTarget(selected,{quiet=false}={}) {
  if (checkingTarget) return;
- const card=add('div','',thread,'bubble');
- add('strong','Drydock · '+targetNames[selected],card);
- const state=add('p','Checking the selected machine…',card);
+ const card=quiet?null:add('div','',thread,'bubble');
+ if(card)add('strong','Drydock · '+targetNames[selected],card);
+ const state=card?add('p','Checking the selected machine…',card):null;
  showWaterfall(selected,null,true);
  const btn=targetForm.querySelector('[type=submit]');
  btn.disabled=true;
@@ -100,6 +100,7 @@ async function checkTarget(selected) {
   if(!r.ok) throw Error('check');
   const s=await r.json();
   showWaterfall(selected,s);
+  if(!card)return s;
   state.className=s.ready?'passed':'pending';
   state.textContent=s.reachable?(s.ready?'Capacity checks passed':'Connected; review capacity'):'Not verified';
   if(s.reachable){
@@ -107,9 +108,13 @@ async function checkTarget(selected) {
    add('p','Choose a deployment method to see only its required tools.',card,'muted');
   }
   for(const gap of s.gaps) add('p',gap,card);
+  if(selected==='aws'){
+   const security=add('button','Review AWS security setup',card,'rail-action');security.type='button';
+   security.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:aws-security')));
+  }
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
- }catch(_){showWaterfall(selected,null);state.textContent='Could not verify readiness. No server changes were made.';}
- finally{btn.disabled=false;card.scrollIntoView({block:'nearest'});}
+ }catch(_){showWaterfall(selected,null);if(state)state.textContent='Could not verify readiness. No server changes were made.';}
+ finally{btn.disabled=false;card?.scrollIntoView({block:'nearest'});}
 }
 const tree=document.getElementById('workspace-tree');
 const fileCode=document.getElementById('workspace-source');

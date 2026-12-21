@@ -60,7 +60,7 @@ var integrations = []integration{
 	{"azure-monitor", "Azure Monitor", "Monitoring", "guided", "https://learn.microsoft.com/azure/azure-monitor/fundamentals/overview", "Collect metrics, logs, and traces from Azure and connected workloads.", "", ""},
 	{"trivy", "Trivy", "Security & quality", "guided", "https://trivy.dev/latest/getting-started/installation/", "Scan approved images and source inputs for known issues.", "trivy", ""},
 	{"syft", "Syft", "Security & quality", "guided", "https://oss.anchore.com/docs/overview/", "Generate software bills of materials.", "syft", ""},
-	{"caddy", "Caddy", "Edge & networking", "guided", "https://caddyserver.com/docs/install", "Serve HTTP and proxy traffic. DNS, TLS, and ports require reviewed configuration.", "caddy", ""},
+	{"caddy", "Caddy", "Edge & networking", "apt", "https://caddyserver.com/docs/install", "Serve HTTP and proxy traffic. The package may start a service; routing, DNS, and TLS remain separate.", "caddy", "caddy"},
 	{"nginx", "NGINX", "Edge & networking", "guided", "https://nginx.org/en/docs/", "Reverse proxy and static web server. Install is separate from safe exposure.", "nginx", ""},
 	{"ruby", "Ruby", "Runtime", "apt", "https://www.ruby-lang.org/en/documentation/installation/", "Ubuntu’s Ruby runtime; use the project’s locked dependencies.", "ruby", "ruby"},
 	{"php", "PHP CLI", "Runtime", "apt", "https://www.php.net/manual/en/install.unix.php", "Ubuntu’s PHP command-line runtime, not a web server or FPM setup.", "php", "php-cli"},

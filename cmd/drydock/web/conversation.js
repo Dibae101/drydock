@@ -114,8 +114,13 @@ function suggestTargets(card,likely){
 async function chooseTarget(id){
  showMessage(thread,'user','Check '+targetNames[id]);
  await checkTarget(id);
+ if(!project.probe?.reachable){
+  suggestTargets(showMessage(thread,'assistant','That target isn’t verified yet. You can retry or choose another target; nothing was installed.'),'');
+  return;
+ }
  if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
- else if(!hasRepo)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository without running its code.');
+ else if(!project.repoFresh)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository without running its code.');
+ else document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
 }
 async function scanRepo(url){
  const button=targetForm.querySelector('[type=submit]');
@@ -140,6 +145,8 @@ async function scanRepo(url){
    action.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id})));
   }
   add('p','How would you like to deploy it?',card);offerMethods(card);
+  const plan=add('button','Continue deployment plan',card,'rail-action');plan.type='button';
+  plan.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment')));
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -158,8 +165,18 @@ targetForm.addEventListener('submit',async e=>{
  }
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
- if(/^\s*(?:review|install)\s+(?:jenkins|java)\s*$/i.test(msg)){
-  document.dispatchEvent(new CustomEvent('drydock:tool',{detail:msg.trim().split(/\s+/).at(-1).toLowerCase()}));return;
+ if(/\b(?:aws|ec2)\b.*\b(?:security|secure|firewall|iam)\b|\b(?:security|secure|firewall|iam)\b.*\b(?:aws|ec2)\b/i.test(msg)){
+  showMessage(thread,'user',msg);document.dispatchEvent(new CustomEvent('drydock:aws-security'));return;
+ }
+ if(/^(?:continue deployment(?: plan)?|plan deployment|start deployment plan)$/i.test(msg)){
+  document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));return;
+ }
+ const optional=msg.match(/^(?:review|install|check)\s+(caddy|jenkins|java|pulumi|gitlab runner|github cli)\s*$/i);
+ if(optional){
+  const name=optional[1].toLowerCase(), id=({'gitlab runner':'gitlab-runner','github cli':'gh'})[name]||name;
+  document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id}));
+  document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:optional[1],message:'Tool Library is open for an optional check or install review. No install was requested.'}}));
+  return;
  }
  const repos=[...msg.matchAll(/https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?(?=$|[\s),;])/gi)];
  if(repos.length>1){showMessage(thread,'assistant','Which repository should we preview first? Send one GitHub URL.');return;}

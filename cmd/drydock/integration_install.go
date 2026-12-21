@@ -26,6 +26,7 @@ export LC_ALL=C
 type integrationPackage struct{ release, pkg, version, transaction string }
 type integrationPlan struct {
 	ID, Tool, Target, Host, State, Detail, Package, Recipe, Digest string
+	Warning                                                        string
 	Terminal                                                       []dockerTerminalEvent
 	spec                                                           integrationPackage
 	scope                                                          changegate.Scope
@@ -192,6 +193,10 @@ func registerIntegrationInstaller(mux *http.ServeMux, d integrationInstallDeps) 
 		}
 		p.spec = integrationPackage{release: parts[0], pkg: i.pkg, version: parts[1]}
 		p.Package = i.pkg + "=" + parts[1]
+		if i.ID == "caddy" {
+			p.Warning = "The Caddy package may enable or start its HTTP service and listen on the target. This plan does not change firewall rules, DNS, or configure a route for your application."
+		}
+
 		const banner = "No packages were downloaded or installed."
 		simulated, err := d.remote(ctx, args, ubuntuGuard+aptSimulation(p.spec))
 		if err != nil {

@@ -27,6 +27,7 @@ deleteConfirm.addEventListener('click',()=>{
   }
   const remaining=readRecentProjects().filter(entry=>workspaceID(entry)!==workspaceID(project));
   removeDraftScope(deleteDraftSnapshot);
+  if(deleteDraftSnapshot?.key)localStorage.removeItem("drydock.pipeline.v1:"+deleteDraftSnapshot.key);
   writeRecentProjects(remaining);
   localStorage.removeItem(stateKey);
  }catch(error){
@@ -302,6 +303,8 @@ function chooseMethod(method){
   b.type='button';b.addEventListener('click',()=>showTool(id));
  }
  if(!tools.length)add('p','I couldn’t confirm a runtime from the scanned files. Share the build instructions or identify the app folder before installing anything.',card);
+ const next=add('button','Continue deployment plan',card,'rail-action');next.type='button';
+ next.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment')));
  card.scrollIntoView({block:'nearest'});
 }
 function offerMethods(card){
