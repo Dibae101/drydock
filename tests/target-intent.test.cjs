@@ -89,14 +89,17 @@ test('SSH draft preserves corrections, never values from another host, provider 
 });
 test('fresh SSH turns ask for only the missing field, without older facts',()=>{
  const parse=drydockIntent('sshChatDetails');
- const receipt=drydockIntent('sshDraftReceipt');
+ const fits=drydockIntent('sshDraftReplyFits');
  const merge=drydockIntent('mergeSSHDraft');
  const user=merge(null,parse('username Ubuntu'),'project','server');
  assert.equal(user.host,undefined);
- assert.match(receipt(user),/Ubuntu.*What is the server IP/);
+ assert.equal(fits('Got Ubuntu. What is the server IP address?',user),true);
+ assert.equal(fits('What is your SSH username?',user),false);
+ assert.equal(fits('Use 192.0.2.20. What is your IP?',user),false);
  const ip=merge(null,parse('192.0.2.20'),'project','server');
  assert.equal(ip.user,undefined);
- assert.match(receipt(ip),/192\.0\.2\.20.*What is the SSH username/);
+ assert.equal(fits('Got 192.0.2.20. What is the SSH username?',ip),true);
+ assert.equal(fits('What is the hostname?',ip),false);
  assert.equal(parse('ubuntu',true,true).user,'ubuntu');
  assert.equal(parse('ubuntu'),null);
  assert.equal(parse('thanks',true,true),null);

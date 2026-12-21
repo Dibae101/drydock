@@ -77,7 +77,13 @@ function highlightDeploymentReply(node,draft){
 let sshPromptCard=null;
 function labelModelReply(card){
  const label=card.querySelector('.message-label');
- if(label)label.textContent=card.closest('#btw-thread')?'Drydock · Side chat · Model':'Drydock · Model';
+ if(label)label.textContent=card.closest('#btw-thread')?'Drydock · Side chat':'Drydock';
+ card.dataset.origin='model';
+}
+function sshContextFor(draft,target,present=false){
+ return {host:!!draft?.host,user:!!draft?.user,target:target||'',present,
+  ...(draft?.host?{hostValue:draft.host}:{}),...(draft?.user?{userValue:draft.user}:{}),
+  ...(draft?.port?{port:draft.port}:{})};
 }
 async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  const d=sshChatDraft;
@@ -96,31 +102,34 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  const current=()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
  const chatEpoch=activeConversation();
  let reply=modelReply;
- if(!reply){
+ const fits=answer=>answer&&!maybeCredential.test(answer)&&sshDraftReplyFits(answer,d);
+ if(!fits(reply)){
   try{
-   const request=message||'Help me continue the current SSH setup using the fields we already have.';
-   const res=await localPost('/api/conversation',{
-    mode:'deployment',...projectSourceContext(),phase:'connect-'+d.target,sshContext:{host:!!d.host,user:!!d.user,target:d.target,present:true},
+   const request=message||'Help me continue SSH setup with the confirmed fields.';
+   const response=await localPost('/api/conversation',{
+    mode:'deployment',...projectSourceContext(),phase:'connect-'+d.target,
+    sshContext:sshContextFor(d,d.target,true),
     messages:projectConversation.messages(request)
    });
    if(!current()){card.remove();return;}
-   const proposed=message?groundedSSHHint(res.ssh,message)?.details:null;
-   // This may fill missing fields; it cannot override explicit details or start SSH.
+   const proposed=message?groundedSSHHint(response.ssh,message)?.details:null;
    if(proposed)for(const key of ['host','user','port'])if(!d[key]&&proposed[key])d[key]=proposed[key];
-   reply=res.reply;
-  }catch(_){/* The form can still use explicitly parsed fields when the model is unavailable. */}
+   reply=response.reply;
+  }catch(_){reply='';}
  }
  if(!current()){card.remove();return;}
  delete card.dataset.sshPending;
  window.drydockSSHChat?.prefill(d.target,d);
  const ready=!!(d.host&&d.user);
- const fallback=sshDraftReceipt(d);
- if(ready&&reply&&!maybeCredential.test(reply)&&!sshReplyRepeatsSetup(reply)&&!sshReplyNamesAnotherIP(reply,d.host)){
+ if(fits(reply)){
   labelModelReply(card);body.textContent=reply;
   if(message)projectConversation.remember(chatEpoch,message,reply);
  }else{
-  card.querySelector('.message-label').textContent='Drydock · SSH setup';
-  body.textContent=fallback;
+  card.dataset.origin='notice';
+  body.textContent='The next setup reply was unavailable. Your draft is unchanged.';
+  const retry=add('button','Retry guidance',card,'rail-action');
+  retry.type='button';
+  retry.addEventListener('click',()=>{if(current()){retry.remove();void presentSSHChat({message,existing:card});}});
  }
  highlightDeploymentReply(body,d);
  if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
@@ -203,7 +212,7 @@ function appendCodeBlock(parent,source,label='Code',collapse=true){
 }
 function showMessage(where,role,content){
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
- if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat · App':'Drydock · App',item,'message-label');
+ if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
  const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
  const blocks=role==='assistant'?[...content.matchAll(fence)]:[];
  if(!blocks.length)add('p',content,item,'message-text');
@@ -276,9 +285,7 @@ async function talk(mode,message,where,{view=''}={}){
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
-  const sshContext=mode==='deployment'&&!view&&(draft||chosenCloud||workflow?.phase==='target')?{
-   host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud||''
-  }:null;
+  const sshContext=mode==='deployment'&&!view&&(draft||chosenCloud||workflow?.phase==='target')?sshContextFor(draft,draft?.target||chosenCloud):null;
   const result=await localPost('/api/conversation',{
    mode,...(mode==='deployment'?currentRepoReview():{}),
    ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),

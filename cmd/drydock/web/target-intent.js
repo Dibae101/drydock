@@ -109,11 +109,15 @@ function mergeSSHDraft(previous,fields,scope,target){
  const replacing=fields?.host&&previous?.host&&fields.host!==previous.host;
  return {...(same&&!replacing?previous:{}),...fields,scope,target};
 }
-function sshDraftReceipt(draft){
- if(draft.host&&draft.user)return 'Your SSH details are ready. Compare the host fingerprint from a trusted source before verifying and saving.';
- if(draft.host)return 'I have the server address '+draft.host+'. What is the SSH username?';
- if(draft.user)return 'I have the SSH username '+draft.user+'. What is the server IP address or hostname?';
- return 'What is the server IP address or hostname, and what SSH username should I use?';
+function sshDraftReplyFits(reply,draft){
+ if(sshReplyNamesAnotherIP(reply,draft.host))return false;
+ const questions=reply.match(/[^!?.]+[?]/g)||[];
+ const asksHost=questions.some(q=>/\b(?:ip(?: address)?|host(?:name| address| key)?|server address)\b/i.test(q)&&!/\b(?:fingerprint|host key)\b/i.test(q));
+ const asksUser=questions.some(q=>/\b(?:user(?:name)?|login name|ssh login)\b/i.test(q));
+ if(draft.host&&draft.user)return !asksHost&&!asksUser&&!sshReplyRepeatsSetup(reply);
+ if(draft.host)return asksUser&&!asksHost;
+ if(draft.user)return asksHost&&!asksUser;
+ return asksHost&&asksUser;
 }
 function sshReplyNamesAnotherIP(reply,host){
  return [...reply.matchAll(/(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)/g)].some(x=>x[0]!==host);
