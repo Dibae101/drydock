@@ -11,7 +11,6 @@
  let selected='files', remembered='files';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
-  if(panel&&window.drydockWorkflow?.block(panel))return;
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
   if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
@@ -48,13 +47,6 @@
   connectionText.textContent={checking:project.target==='local'?'Checking readiness…':'Checking SSH…',verified:project.target==='local'?'Local target selected':'Connected',unverified:project.target==='local'?'Readiness check unavailable':'Verify SSH','no-target':'Choose where to deploy'}[connection];
  }
  document.addEventListener('drydock:target',setConnection);
- function recheckLockedPanel(){
-  if(window.drydockWorkflow?.wouldBlock(selected))show('project');
-  if(window.drydockWorkflow?.wouldBlock('terminal')&&!document.getElementById('terminal-panel').hidden)setDrydockTerminal(false);
- }
- document.addEventListener('drydock:target',recheckLockedPanel);
- document.addEventListener('drydock:repo',recheckLockedPanel);
- document.addEventListener('drydock:workflow-changed',recheckLockedPanel);
 
  setConnection();
  const picker=document.getElementById('view-picker');
@@ -94,7 +86,6 @@ const drydockTerminalOutput=document.getElementById('terminal-output');
 const drydockTerminalTarget=document.getElementById('terminal-target');
 let drydockTerminalSequence=0;
 function setDrydockTerminal(open){
- if(open&&window.drydockWorkflow?.block('terminal'))return;
  drydockTerminalPanel.hidden=!open;
  drydockTerminalToggle.setAttribute('aria-expanded',String(open));
 }
@@ -140,7 +131,15 @@ function writeDrydockTerminal(id,text,at,command=false){
  const hint=document.getElementById('terminal-command-hint');
  const available=new Map();
  let busy=false, loading=false;
- const verified=()=>server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ const locked=()=>window.drydockWorkflow?.wouldBlock('terminal');
+ const verified=()=>!locked()&&server.value&&server.value===project.target&&project.probe?.reachable&&!project.pending;
+ function refreshGate(){
+  if(locked()){
+   controls.hidden=true;
+   menu.setAttribute('aria-expanded','false');
+  }
+  sync();
+ }
  function sync(){
   const connected=verified();
   form.hidden=!connected;guide.hidden=!!connected;
@@ -167,6 +166,7 @@ function writeDrydockTerminal(id,text,at,command=false){
   finally{loading=false;sync();}
  }
  menu.addEventListener('click',()=>{
+  if(locked())return;
   controls.hidden=!controls.hidden;
   menu.setAttribute('aria-expanded',String(!controls.hidden));
   if(controls.hidden)return;
@@ -176,7 +176,7 @@ function writeDrydockTerminal(id,text,at,command=false){
  server.addEventListener('change',sync);
  command.addEventListener('change',sync);
  connect.addEventListener('click',async()=>{
-  if(!server.value||busy||project.pending)return;
+  if(locked()||!server.value||busy||project.pending)return;
   const target=server.value;
   const id=beginDrydockTerminal(targetNames[target],'Checking connection · read-only');
   busy=true;sync();
@@ -192,6 +192,8 @@ function writeDrydockTerminal(id,text,at,command=false){
   if(controls.hidden||!busy)server.value=event.detail.target;
   sync();
  });
+ document.addEventListener('drydock:repo',refreshGate);
+ document.addEventListener('drydock:workflow-changed',refreshGate);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const item=available.get(command.value);

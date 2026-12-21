@@ -170,7 +170,7 @@ function renderDraftTree(note=editorFetchNote){
  }
  tree.replaceChildren();
  if(files.size)draw(root,tree,'',0);
- else if(!note)add('p',!currentDraftTarget?'Choose and verify a target to open Server Files.':serverDraftKey?!canWriteServerDrafts()?'Saved drafts stay hidden until you verify this target.':'No deployment files for this workspace.':draftProfiles?'No configured workspace for this server.':'Checking workspace configuration…',tree,'muted');
+ else if(!note&&canWriteServerDrafts())add('p','No deployment files for this workspace.',tree,'muted');
 }
 function updateEditorPosition(){
  const lineCount=fileCode.value.split('\n').length;

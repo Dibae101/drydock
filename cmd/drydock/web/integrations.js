@@ -89,7 +89,7 @@
   if(pinnedOnly.checked)render();else renderOverview();
  }
  async function detect(tool,buttonEl,result){
-  if(buttonEl.disabled)return;
+  if(buttonEl.disabled||window.drydockWorkflow?.block('tools'))return;
   if(!verified()){guideTarget(tool,'check');return;}
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();card.checkBusy=true;
@@ -173,7 +173,7 @@
   checkbox.addEventListener('change',()=>{apply.disabled=!checkbox.checked||!sameTarget(stamp)||!verified();});
  }
  async function prepare(tool,control,box){
-  if(control.disabled)return;
+  if(control.disabled||window.drydockWorkflow?.block('tools'))return;
   if(!verified()){guideTarget(tool,'prepare');return;}
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();
@@ -296,7 +296,6 @@
  search.addEventListener('input',render);
  pinnedOnly.addEventListener('change',render);
  function openLibrary({category='',onlyPins=false,query=''}={}){
-  if(window.drydockWorkflow?.block('tools'))return;
   group=category;pinnedOnly.checked=onlyPins;search.value=query;library.open=true;
   load();render();
   library.scrollIntoView({block:'start',inline:'nearest'});
@@ -311,13 +310,12 @@
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
  });
  document.getElementById('integration-open-settings').addEventListener('click',()=>{
-  if(window.drydockWorkflow?.block('tools'))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));openLibrary();
  });
  new MutationObserver(()=>{if(!panel.hidden&&!failed)load();}).observe(panel,{attributes:true,attributeFilter:['hidden']});
  renderOverview();syncTarget();
  document.addEventListener('drydock:integration',event=>{
-  if(!isID(event.detail)||window.drydockWorkflow?.block('tools'))return;
+  if(!isID(event.detail))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));
   openLibrary({query:event.detail});
  });

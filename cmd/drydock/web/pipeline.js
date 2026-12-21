@@ -52,21 +52,33 @@
   return textByStep.find(step=>!Object.hasOwn(choices,step.id))?.id||'prepare';
  }
  function rank(id){return releaseSteps.findIndex(stage=>stage.id===id);}
- function showGate(feature,stage){
-  document.dispatchEvent(new CustomEvent('drydock:feature-locked',{detail:{
-   feature,reason:helpFor[stage],resumeLabel:stage==='approval'||stage==='deploy'?'Open release plan':'Go to the next step'
-  }}));
+ const requiredStage={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository',deployment:'prepare'};
+ const stepLabels={
+  target:'Choose a deployment target',repository:'Add a GitHub repository',
+  infrastructure:'Choose infrastructure',build:'Choose CI and build',
+  delivery:'Choose delivery',monitoring:'Choose monitoring',prepare:'Review deployment plan',
+  approval:'Review the dry-run requirements',deploy:'Review deployment requirements'
+ };
+ function showGate(feature,stage){writeGuide(stage);}
+ function wouldBlock(feature){
+  return Object.hasOwn(requiredStage,feature)&&rank(current())<rank(requiredStage[feature]);
  }
  function block(feature){
-  const required={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository',deployment:'prepare'}[feature];
-  if(!required)return false;
-  const stage=current();
-  if(rank(stage)>=rank(required))return false;
-  showGate(feature,stage);return true;
+  if(!wouldBlock(feature))return false;
+  showGate(feature,current());return true;
  }
- function wouldBlock(feature){
-  const required={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository'}[feature];
-  return !!required&&rank(current())<rank(required);
+ function renderPanelGuidance(at){
+  const terminalLocked=wouldBlock('terminal');
+  const toolsLocked=wouldBlock('tools');
+  document.getElementById('terminal-gate').hidden=!terminalLocked;
+  document.getElementById('terminal-run-menu').hidden=terminalLocked;
+  document.getElementById('terminal-gate-description').textContent='Choose and verify a target in main chat to run read-only commands.';
+  document.getElementById('tools-gate').hidden=!toolsLocked;
+  document.getElementById('tools-gate-description').textContent='Browse tools now. To check or install them, finish setup in main chat. Next: '+stepLabels[at]+'.';
+  document.getElementById('files-gate-title').textContent=wouldBlock('files')?stepLabels[at]:'Set up your draft workspace';
+  document.getElementById('files-gate-description').textContent=wouldBlock('files')?
+   'Choose a target and finish the deployment plan in main chat. Your drafts will appear here.':
+   'Drydock needs a configured draft workspace before you can create files.';
  }
  function chooseDelivery(method){
   const at=current();
@@ -84,8 +96,9 @@
  }
  function render(){
   const at=current(), atIndex=rank(at), choices=planChoices(planKey());
-  nextButton.textContent=at==='target'?'Start workflow':at==='prepare'?'Review deployment plan':'Continue: '+releaseSteps[atIndex].title;
-  document.getElementById('starter-pipeline').textContent=at==='target'?'Start workflow':'Continue workflow';
+  nextButton.textContent=stepLabels[at];
+  document.getElementById('starter-pipeline').textContent=!project.target?'Guide me through setup':stepLabels[at];
+  renderPanelGuidance(at);
   stagesProject.replaceChildren();
   for(const [i,stage] of releaseSteps.entries()){
    const state=i<atIndex?'done':i===atIndex?'active':'locked';
@@ -93,34 +106,39 @@
    const head=add('button','',row,'project-stage-row project-stage-button');
    head.type='button';
    if(state==='active')head.setAttribute('aria-current','step');
-   if(state==='locked')head.title='Locked · Open troubleshooting';
+   if(state==='locked')head.title='See the prerequisite in deployment chat';
    add('strong',(i+1)+'. '+stage.title,head);
-   add('span',state==='done'?'Done':state==='active'?'Next':'Locked',head,'project-chip');
+   add('span',state==='done'?'Done':state==='active'?'Next':'Later',head,'project-chip');
    if(state==='active')add('small',helpFor[stage.id],row);
    if(state==='done'&&choices[stage.id])add('small',stage.choices.find(([v])=>v===choices[stage.id])?.[1]||'',row);
    head.addEventListener('click',()=>state==='locked'?showGate('deployment',at==='prepare'&&i===atIndex+1?'approval':at==='prepare'?'deploy':at):writeGuide());
   }
-  document.querySelectorAll('[data-panel-toggle],#terminal-toggle').forEach(button=>{
-   button.classList.toggle('workflow-locked',wouldBlock(button.dataset.panelToggle||'terminal'));
-   const original=button.dataset.workflowOriginalTitle||(button.dataset.workflowOriginalTitle=button.title);
-   button.title=button.classList.contains('workflow-locked')?'Locked · '+original+' · click for help':original;
-  });
+
  }
  window.drydockWorkflow={block,wouldBlock,chooseDelivery,render};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
- function writeGuide(){
+ function writeGuide(stage=current()){
   focusChat();activeCard?.remove();
+  if(stage==='approval'||stage==='deploy'){
+   activeCard=showMessage(thread,'assistant',helpFor[stage]);
+   action(activeCard,'Review deployment plan',()=>writeGuide());
+   activeCard.scrollIntoView({block:'nearest'});
+   return;
+  }
   if(!project.target||!project.probe?.reachable||project.pending){
    const card=showMessage(thread,'assistant','Step 1 · Choose and verify the server you want to deploy to.');
    activeCard=card;suggestTargets(card,project.target&&draftProfiles?.[project.target]?project.target:'');
    add('p','Connection checks are read-only. We’ll choose tools together after seeing what the project needs.',card,'muted');
+   card.scrollIntoView({block:'nearest'});
    return;
   }
-  if(!project.repoFresh){
+  if(!project.repoFresh||!project.repo){
    const card=showMessage(thread,'assistant','Step 2 · Share the GitHub URL so we can check the project’s stack. Private repositories need a registered local checkout.');
    activeCard=card;
    if(project.repo)action(card,'Preview '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
+   action(card,'Enter GitHub URL',focusComposer);
+   card.scrollIntoView({block:'nearest'});
    return;
   }
   const key=planKey();
@@ -196,19 +214,36 @@
    const link=add('a',label,docs,'rail-action');link.href=url;link.target='_blank';link.rel='noopener noreferrer';
   }
   add('p','This is guidance. Drydock has not audited your AWS account, VPC, or IAM settings, and nothing was changed.',card,'muted');
-  action(card,'Continue deployment plan',writeGuide);
+  action(card,'Continue deployment plan',()=>writeGuide());
   card.scrollIntoView({block:'nearest'});
  }
  render();
  document.dispatchEvent(new Event('drydock:workflow-changed'));
  document.addEventListener('drydock:aws-security',showAWSSecurity);
- document.addEventListener('drydock:continue-deployment',writeGuide);
- document.getElementById('starter-pipeline').addEventListener('click',writeGuide);
+ document.addEventListener('drydock:continue-deployment',()=>writeGuide());
+ function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
+ for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
+  document.getElementById(id).addEventListener('click',()=>writeGuide());
+ }
+ document.getElementById('starter-local').addEventListener('click',()=>{
+  if(!checkingTarget&&!lane.deployment.busy)chooseTarget('local');
+ });
+ document.getElementById('starter-cloud').addEventListener('click',()=>{
+  focusChat();activeCard?.remove();
+  activeCard=showMessage(thread,'assistant','Where should this app run? Choose a server to open its SSH connection guide. No changes will run.');
+  for(const id of ['aws','azure'])action(activeCard,'Set up '+targetNames[id],()=>openSSHSetup(id));
+  activeCard.scrollIntoView({block:'nearest'});
+ });
+ document.getElementById('starter-repo').addEventListener('click',()=>{
+  focusChat();activeCard?.remove();
+  activeCard=showMessage(thread,'assistant',project.probe?.reachable?'Paste your GitHub repository URL to preview the project.':'Paste your GitHub repository URL. We’ll keep it for this chat and ask you to choose a target before scanning.');
+  activeCard.scrollIntoView({block:'nearest'});focusComposer();
+ });
  document.addEventListener('drydock:optional-tool',event=>{
   const {label,message}=event.detail||{};
   if(typeof label!=='string'||typeof message!=='string')return;
   const card=showMessage(thread,'assistant',label+' · Optional tool setup\n'+message);
-  action(card,'Continue deployment plan',writeGuide);
+  action(card,'Continue deployment plan',()=>writeGuide());
   add('p','You can set this up now or leave it for later. We’ll walk through the project together in the main chat and check each tool when we need it.',card,'muted');
  });
 }

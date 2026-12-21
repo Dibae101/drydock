@@ -24,31 +24,35 @@ const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
 let pendingRepo='', hasRepo=false;
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
-function showSide(open){
+const sideGuide=document.getElementById('btw-guide');
+const sideMode=document.getElementById('btw-chat-mode');
+let sideChatActive=false;
+function setSideMode(chat){
+ sideChatActive=chat;
+ sideGuide.hidden=chat;sideThread.hidden=!chat;sideForm.hidden=!chat;
+ sideMode.textContent=chat?'Back to the guide':'Ask in side chat';
+ document.getElementById('btw-heading').textContent=chat?'Help side chat':'Help guide';
+ (chat?sideInput:sideGuide).focus();
+}
+function showSide(open,{chat=false}={}){
  if(open&&sidePanel.hidden)helpReturn=document.activeElement;
  sidePanel.hidden=!open;
  sideToggle.setAttribute('aria-expanded',String(open));
  helpLauncher.setAttribute('aria-expanded',String(open));
- helpLauncher.setAttribute('aria-label',open?'Close Help side chat':'Open Help side chat');
- if(open){sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));sideInput.focus();}
- else{
+ helpLauncher.setAttribute('aria-label',open?'Close Help':'Open Help guide');
+ if(open){
+  sideChatMenu.open=false;document.dispatchEvent(new Event('drydock:close-setup'));setSideMode(chat);
+ }else{
   if(helpReturn instanceof HTMLElement&&!helpReturn.closest('[hidden],#side-chat-menu'))helpReturn.focus();
   else helpLauncher.focus();
   helpReturn=null;
  }
 }
-sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
+sideMode.addEventListener('click',()=>setSideMode(!sideChatActive));
+sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden,{chat:true}));
 helpLauncher.addEventListener('click',()=>showSide(sidePanel.hidden));
-sideThread.addEventListener('click',event=>{
- const id=event.target.closest('[data-general-help]')?.dataset.generalHelp;
- if(!id)return;
- const isTarget=id==='target';
- showMessage(sideThread,'user',isTarget?'How do I choose a target?':'Where do I start?');
- const reply=showMessage(sideThread,'assistant',isTarget?
-  'Choose This computer if the app should run on the machine hosting Drydock. It’ll run a read-only capacity check automatically. If you’re deploying to AWS or Azure, choose that server and verify SSH first. Running Drydock here doesn’t select a deployment target by itself.':
-  'Use Start workflow in the main chat. Choose where the app will run, then paste the GitHub URL. Drydock will prompt for one decision at a time. This Help side chat doesn’t change those decisions.');
- const go=add('button','Open deployment workflow',reply,'rail-action');
- go.type='button';go.addEventListener('click',()=>{showSide(false);document.dispatchEvent(new Event('drydock:continue-deployment'));});
+document.getElementById('btw-next').addEventListener('click',()=>{
+ showSide(false);document.dispatchEvent(new Event('drydock:continue-deployment'));
 });
 sideClose.addEventListener('click',()=>showSide(false));
 sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
@@ -234,7 +238,7 @@ targetForm.addEventListener('submit',async e=>{
  }
  const side=msg.match(/^\/btw(?:\s+([\s\S]+))?$/i);
  if(side){
-  showSide(true);
+  showSide(true,{chat:true});
   if(side[1]&&!lane.side.busy)await talk('side',side[1],sideThread);
   else if(side[1])sideInput.value=side[1];
   return;
