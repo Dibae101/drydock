@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"strings"
 	"time"
 )
+
+const museDeadline = 35 * time.Second
 
 type chatTurn struct {
 	Role    string `json:"role"`
@@ -102,6 +105,10 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		reply, err := complete(r, append([]chatTurn{{Role: "system", Content: prompt}}, in.Messages...))
+		if errors.Is(err, context.DeadlineExceeded) {
+			http.Error(w, "The model did not finish before the timeout. Try again when it is ready.", http.StatusGatewayTimeout)
+			return
+		}
 		if err != nil || strings.TrimSpace(reply) == "" {
 			http.Error(w, "Muse did not return a reply.", 502)
 			return
@@ -304,6 +311,7 @@ func museCompletion(client *http.Client) textChat {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("x-muse-timeout-ms", "26000")
 		resp, err := client.Do(req)
 		if err != nil {
 			return "", err

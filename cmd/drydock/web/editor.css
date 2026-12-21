@@ -1,0 +1,19 @@
+.server-file-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.server-file-heading h2{margin:0}
+.editor-shell{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel)}
+.editor-toolbar,.editor-footer{display:flex;gap:12px;justify-content:space-between;background:var(--surface);padding:10px 12px}
+.editor-toolbar{align-items:center;border-bottom:1px solid var(--border)}
+.editor-toolbar p{margin:0}
+.editor-toolbar strong{font:600 14px ui-monospace,monospace;overflow-wrap:anywhere}
+.editor-toolbar .muted,.editor-footer{font-size:12px}
+.editor-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+.editor-actions .project-delete{margin:0}
+.editor-code{display:grid;grid-template-columns:auto minmax(0,1fr);background:var(--code);height:clamp(230px,57vh,620px);overflow:hidden}
+.editor-code #workspace-source,.editor-code #workspace-line-numbers{box-sizing:border-box;margin:0;border:0;border-radius:0;padding:11px 12px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;max-height:none}
+.editor-code #workspace-line-numbers{overflow:hidden;text-align:right;color:var(--secondary);background:var(--surface);border-inline-end:1px solid var(--border);min-width:3.2em;user-select:none}
+.editor-code #workspace-source{display:block;width:100%;height:100%;min-width:0;resize:none;background:var(--code);color:var(--ink);white-space:pre;overflow:auto}
+.editor-code #workspace-source:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.editor-footer{border-top:1px solid var(--border);color:var(--secondary)}
+#workspace-new-label input{box-sizing:border-box;width:100%;margin:4px 0 8px;padding:8px;border:1px solid var(--border);border-radius:5px;display:block;background:var(--canvas);color:var(--ink);font:13px ui-monospace,monospace}
+#workspace-dialog-error{color:var(--bad)}
+@media(max-width:540px){.editor-toolbar{flex-wrap:wrap}.editor-actions{justify-content:flex-start}.editor-code #workspace-source,.editor-code #workspace-line-numbers{padding-inline:7px}}

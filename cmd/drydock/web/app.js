@@ -135,12 +135,7 @@ function selectWorkspaceTab(key){
   if(control.dataset.file===key) control.setAttribute('aria-current','true');
   else control.removeAttribute('aria-current');
  }
- if(pane==='file'){
-  const file=deploymentFiles.get(key);
-  fileTitle.textContent=file.path+(file.status?' · '+file.status:'');
-  fileCode.textContent=file.content;
-  fileCode.scrollTop=0;
- }
+ if(pane==='file') showDraftEditor(key);
 }
 function openWorkspaceTab(key,label){
  if(!openTabs.has(key)){
@@ -158,7 +153,7 @@ function openWorkspaceTab(key,label){
    else openTabs.get(activeTab)?.button.focus();
    tabs.hidden=openTabs.size===0;
   });
-  openTabs.set(key,{button});
+  openTabs.set(key,{button,slot});
  }
  tabs.hidden=false;
  selectWorkspaceTab(key);
@@ -185,9 +180,12 @@ function showDockerReview(){
   add('dt',label,rows);add('dd',value,rows);
  }
  if(file){
+  const preview=document.createElement('details');card.append(preview);
+  add('summary','View exact playbook in chat',preview);
+  appendCodeBlock(preview,file.content,'Ansible YAML · versioned install draft',false);
   const open=add('button','Open exact playbook',card,'rail-action');
   open.type='button';
-  open.addEventListener('click',()=>{openWorkspaceTab(path,file.name);fileCode.focus();});
+  open.addEventListener('click',()=>{openWorkspaceTab('original:'+path,file.name);fileCode.focus();});
  }
  appendDockerPreflight(card);
  add('small','No install, approval, or server change was triggered.',card,'muted');
@@ -200,36 +198,12 @@ async function loadWorkspace(){
   const response=await fetch('/api/workspace',{headers:{'X-Drydock-Workspace':'tree'},cache:'no-store'});
   if(!response.ok)throw Error('workspace');
   const files=await response.json();
-  const root={dirs:new Map(),files:[]};
   for(const file of files){
-   const parts=file.path.split('/');
-   let node=root;
-   for(const part of parts.slice(0,-1)){
-    if(!node.dirs.has(part))node.dirs.set(part,{dirs:new Map(),files:[]});
-    node=node.dirs.get(part);
-   }
-   const entry={name:parts.at(-1),path:file.path,content:file.content,status:file.status};
-   node.files.push(entry);
+   const entry={name:file.path.split('/').at(-1),path:file.path,content:file.content,status:file.status};
    deploymentFiles.set(entry.path,entry);
   }
-  function draw(node,parent,depth){
-   const listing=add('ul','',parent,'tree-list');
-   for(const [name,child] of node.dirs){
-    const folder=document.createElement('details');
-    folder.open=depth===0;
-    add('li','',listing).append(folder);
-    add('summary','▱ '+name,folder);
-    draw(child,folder,depth+1);
-   }
-   for(const file of node.files){
-    const button=add('button',file.name,add('li','',listing),'tree-file');
-    button.type='button';
-    button.dataset.file=file.path;
-    button.addEventListener('click',()=>{openWorkspaceTab(file.path,file.name);fileCode.focus();});
-   }
-  }
-  tree.replaceChildren();draw(root,tree,0);
- }catch(_){tree.textContent='The source preview is not available.';}
+  renderDraftTree();
+ }catch(_){renderDraftTree('The built-in preview is not available.');}
 }
 loadWorkspace();
 

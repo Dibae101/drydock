@@ -1,6 +1,4 @@
 'use strict';
-const entryPage=document.getElementById('project-entry'), workspacePage=document.getElementById('project-workspace');
-const resumeProject=document.getElementById('resume-project');
 const titleProject=document.getElementById('project-title'), stagesProject=document.getElementById('project-stages');
 const listTools=document.getElementById('tool-list');
 const deleteProject=document.getElementById('delete-project');
@@ -27,6 +25,7 @@ deleteConfirm.addEventListener('click',()=>{
    deleteError.textContent='The saved project changed while this card was open. Close this card and verify the project before retrying.';
    deleteError.hidden=false;return;
   }
+  localStorage.removeItem('drydock.server-drafts.v1');
   localStorage.removeItem(stateKey);
  }catch(_){
   deleteError.textContent='Drydock couldn’t clear the saved project. Nothing was reset.';
@@ -48,8 +47,6 @@ function loadProject(){
 }
 function saveProject(){
  try{localStorage.setItem(stateKey,JSON.stringify({target:project.target,repo:project.repo}));}catch(_){}
- resumeProject.hidden=!project.target&&!project.repo;
- document.getElementById('start-project').hidden=!resumeProject.hidden;
 }
 function renderProject(){
  titleProject.textContent=project.repo||'Deployment plan';
@@ -138,6 +135,17 @@ function appendDockerPreflight(card){
  }
  const button=add('button','Run read-only Docker preflight',card,'rail-action');
  button.type='button';
+ const script=document.createElement('details');card.append(script);
+ add('summary','View exact preflight script',script);
+ script.addEventListener('toggle',async()=>{
+  if(!script.open||script.dataset.loaded)return;
+  script.dataset.loaded='true';
+  try{
+   const r=await fetch('/api/docker/preflight-script',{headers:{'X-Drydock-Conversation':'1'}});
+   if(!r.ok)throw Error();
+   appendCodeBlock(script,(await r.json()).script,'Shell · read-only preflight',false);
+  }catch(_){add('p','The preflight script preview is unavailable.',script,'muted');}
+ });
  const result=add('p','No packages are downloaded or installed by this check.',card,'muted');
  result.setAttribute('role','status');
  const prepare=add('button','Prepare Docker install',card,'rail-action');
@@ -181,7 +189,7 @@ async function prepareDockerPlan(target,card,prepare){
    for(const pkg of plan.Packages)add('p',pkg,output);
    const detail=document.createElement('details');output.append(detail);
    add('summary','View exact installation script',detail);
-   add('pre',plan.Recipe,detail,'install-recipe');
+   appendCodeBlock(detail,plan.Recipe,'Shell · exact install script',false);
    add('small','Plan fingerprint: '+plan.Digest,output,'muted');
   }
   if(plan.State!=='awaiting-approval')return;
@@ -237,19 +245,21 @@ function offerMethods(card){
   const b=add('button',label,options,'rail-action');b.type='button';b.addEventListener('click',()=>chooseMethod(id));
  }
 }
-function enterProject(resume=false){
- entryPage.hidden=true;workspacePage.hidden=false;selectWorkspaceTab('chat');
- if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);
- if(resume&&project.repo&&!project.repoFresh)pendingRepo='https://github.com/'+project.repo;
- if(resume&&(project.target||project.repo)&&!checkedTarget){
-  const card=showMessage(thread,'assistant','Your project is saved. Let’s recheck the target before continuing'+(project.repo?' with '+project.repo:'')+'.');
-  suggestTargets(card,project.target);
- }
- promptInput.focus();
+for(const shortcut of document.querySelectorAll('[data-workspace-view]')){
+ shortcut.addEventListener('click',()=>{
+  const action=shortcut.dataset.workspaceView;
+  if(action==='chat'){selectWorkspaceTab('chat');promptInput.focus();}
+  if(action==='files'){
+   const files=document.getElementById('workspace-tree');
+   files.scrollIntoView({block:'nearest'});files.querySelector('summary,button')?.focus({preventScroll:true});
+  }
+  if(action==='status')document.getElementById('show-server-status').click();
+  if(action==='settings'){
+   const settings=document.querySelector('.appearance-settings');
+   settings.open=true;settings.querySelector('summary').focus();
+  }
+ });
 }
-document.getElementById('start-project').addEventListener('click',()=>enterProject());
-resumeProject.addEventListener('click',()=>enterProject(true));
-document.getElementById('return-entry').addEventListener('click',()=>{location.hash='home';showSide(false);workspacePage.hidden=true;entryPage.hidden=false;(resumeProject.hidden?document.getElementById('start-project'):resumeProject).focus();});
 for(const btn of document.querySelectorAll('[data-starter]'))btn.addEventListener('click',()=>{promptInput.value=btn.dataset.starter;promptInput.focus();});
 document.getElementById('starter-tools').addEventListener('click',()=>{const first=listTools.querySelector('button');first?.scrollIntoView({block:'nearest'});first?.focus();});
 document.addEventListener('drydock:target',({detail})=>{
@@ -267,6 +277,5 @@ document.addEventListener('drydock:repo',({detail})=>{
 });
 document.addEventListener('drydock:draft',()=>{project.draft=true;renderProject();});
 document.addEventListener('drydock:tool',({detail})=>{if(detail==='docker')chooseMethod('docker');else if(relevantTools().includes(detail))showTool(detail);else showMessage(thread,'assistant','That tool is not required by the selected deployment method.');});
-loadProject();saveProject();renderProject();renderTools();
-if(location.hash!=='#home')enterProject();
-window.addEventListener('hashchange',()=>{if(location.hash==='#home'){showSide(false);workspacePage.hidden=true;entryPage.hidden=false;}else enterProject();});
+loadProject();renderProject();renderTools();
+if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);

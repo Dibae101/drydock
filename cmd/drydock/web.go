@@ -23,7 +23,7 @@ func webHandler(historyDir string) http.Handler {
 	registerDockerPreflight(mux, readDockerPreflight)
 	registerDockerInstall(mux, dockerInstallDeps{boundDockerTarget, dockerSSH, localDockerRehearsal})
 	registerWorkspace(mux, historyDir)
-	registerConversation(mux, museCompletion(fixedClient(18*time.Second)), fixedClient(7*time.Second))
+	registerConversation(mux, museCompletion(fixedClient(museDeadline)), fixedClient(7*time.Second))
 	mux.Handle("GET /", http.FileServer(http.FS(ui)))
 	mux.HandleFunc("GET /api/demo", func(w http.ResponseWriter, r *http.Request) {
 		result, err := fixtureResult()
@@ -48,6 +48,6 @@ func serve() error {
 	const addr = "127.0.0.1:8765"
 	log.Printf("Drydock preview: http://%s", addr)
 	srv := http.Server{Addr: addr, Handler: webHandler(".drydock/runs"), ReadHeaderTimeout: 3 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+		ReadTimeout: 5 * time.Second, WriteTimeout: museDeadline + 8*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.ListenAndServe()
 }

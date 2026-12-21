@@ -50,6 +50,13 @@ func parseDockerPreflight(raw string) (string, int, error) {
 	return "", 0, fmt.Errorf("unexpected preflight response")
 }
 func registerDockerPreflight(mux *http.ServeMux, run dockerPreflightRunner) {
+	mux.HandleFunc("GET /api/docker/preflight-script", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Drydock-Conversation") != "1" {
+			http.Error(w, "Local workspace request required", 403)
+			return
+		}
+		conversationJSON(w, map[string]string{"script": dockerPackageProbe})
+	})
 	mux.HandleFunc("POST /api/docker/preflight", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Target string }
 		if !decodeLocalJSON(w, r, &in) {

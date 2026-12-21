@@ -20,10 +20,41 @@ sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden));
 sideClose.addEventListener('click',()=>showSide(false));
 sidePanel.addEventListener('keydown',e=>{if(e.key==='Escape')showSide(false);});
 
+function appendCodeBlock(parent,source,label='Code',collapse=true){
+ const box=add(collapse?'details':'figure','',parent,'chat-code');
+ if(collapse){
+  const summary=add('summary','',box,'chat-code-summary');
+  add('span',label,summary);
+  add('small',source.trimEnd().split('\n').length+' lines',summary,'muted');
+ }
+ const toolbar=add('div',collapse?'':label,box,'chat-code-toolbar');
+ const copy=add('button','Copy code',toolbar,'rail-action');
+ copy.type='button';
+ copy.addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(source);copy.textContent='Copied';}
+  catch(_){copy.textContent='Select code to copy';}
+ });
+ const pre=add('pre','',box);pre.tabIndex=0;
+ pre.setAttribute('aria-label',label+' preview');
+ add('code',source,pre);
+ return box;
+}
 function showMessage(where,role,content){
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
  if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
- add('p',content,item,'message-text');
+ const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
+ const blocks=role==='assistant'?[...content.matchAll(fence)]:[];
+ if(!blocks.length)add('p',content,item,'message-text');
+ else{
+  let offset=0;
+  for(const block of blocks){
+   const before=content.slice(offset,block.index).trim();
+   if(before)add('p',before,item,'message-text');
+   appendCodeBlock(item,block[2].trimEnd(),block[1]||'Code');
+   offset=block.index+block[0].length;
+  }
+  if(content.slice(offset).trim())add('p',content.slice(offset).trim(),item,'message-text');
+ }
  item.scrollIntoView({block:'nearest'});
  return item;
 }
@@ -56,7 +87,7 @@ async function talk(mode,message,where){
   }
  }catch(error){
   wait.remove();
-  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':'Drydock didn’t reply. Try again in a moment.');
+  const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.');
   if(mode==='deployment'&&!checkedTarget)suggestTargets(card,targetHint(message));
  }finally{desc.busy=false;button.disabled=false;}
 }

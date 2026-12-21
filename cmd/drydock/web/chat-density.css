@@ -40,3 +40,19 @@
   #overview .thread { gap: 12px; }
   #overview .composer input { padding-inline: 5px; }
 }
+#overview .conversation-item{min-width:0}
+.chat-code{margin:8px 0;max-width:100%;min-width:0;background:var(--code);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.chat-code figcaption{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--border);color:var(--secondary);font:600 11px ui-monospace,monospace}
+.chat-code pre{margin:0;padding:12px;overflow:auto;max-height:50vh;white-space:pre;font:12px/1.55 ui-monospace,monospace}
+.chat-code button{padding:3px 7px;font-size:11px}
+.chat-code-summary,.chat-code-toolbar{display:flex;align-items:center;gap:9px;min-height:32px;padding:5px 10px;color:var(--secondary);font:600 11px ui-monospace,monospace}
+.chat-code-summary{cursor:pointer;list-style:none}
+.chat-code-summary::-webkit-details-marker{display:none}
+.chat-code-summary::before{content:"›";font-size:17px;line-height:1;flex:none;color:var(--accent)}
+.chat-code[open] .chat-code-summary::before{content:"⌄"}
+.chat-code-summary small{margin-inline-start:auto}
+.chat-code-toolbar{justify-content:space-between;border-bottom:1px solid var(--border)}
+.chat-code-toolbar button{margin-left:auto}
+.chat-code pre{max-height:min(54vh,440px);overscroll-behavior:contain;tab-size:2}
+.review-card>details{margin:9px 0}
+.review-card>details>summary{cursor:pointer;color:var(--accent);font-size:13px}
