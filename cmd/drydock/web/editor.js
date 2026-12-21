@@ -132,6 +132,27 @@ exportLegacyDrafts.addEventListener('click',()=>{
  }catch(_){}
 });
 // Built-in, dependency-free icons shared by project and deployment trees.
+function explorerIcon(type,glyph=''){
+ const shapes={
+  folder:['M2 6h6l2 2h8v8H2Z','M2 16V6h5l2 2h7v2m-14 6h14l2-6H5Z'],
+  image:['M2 3h16v14H2Zm0 11 5-5 4 4 3-2 4 4m-5-8h.01'],
+  container:['m10 2 7 4v8l-7 4-7-4V6Zm0 8v8M3 6l7 4 7-4'],
+  file:['M4 2h7l5 5v11H4Zm7 0v5h5']
+ };
+ const icon=document.createElement('span');
+ icon.className='explorer-file-icon';icon.dataset.icon=type;icon.setAttribute('aria-hidden','true');
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('focusable','false');
+ for(const [i,shape] of (shapes[type]||shapes.file).entries()){
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',shape);
+  if(type==='folder')path.setAttribute('class',i?'explorer-folder-open':'explorer-folder-closed');
+  svg.append(path);
+ }
+ icon.append(svg);
+ if(glyph){const tag=document.createElement('span');tag.className='explorer-type-tag';tag.textContent=glyph;icon.append(tag);}
+ return icon;
+}
 function decorateTreeRow(row,label,folder=false){
  const types={
   js:['script','JS'],mjs:['script','JS'],jsx:['script','JS'],ts:['script','TS'],tsx:['script','TS'],
@@ -146,8 +167,7 @@ function decorateTreeRow(row,label,folder=false){
  const [type,glyph]=folder?['folder','']:lower==='dockerfile'||lower.startsWith('dockerfile.')?['container','']:
   (Object.hasOwn(types,lower.split('.').at(-1))?types[lower.split('.').at(-1)]:['file','']);
  row.classList.add('explorer-tree-row');
- const icon=document.createElement('span');
- icon.className='explorer-file-icon';icon.dataset.icon=type;icon.setAttribute('aria-hidden','true');icon.textContent=glyph;
+ const icon=explorerIcon(type,glyph);
  const caption=document.createElement('span');caption.className='explorer-tree-label';caption.textContent=label;
  row.replaceChildren(icon,caption);row.title=label;
 }
@@ -306,6 +326,9 @@ editorDialogConfirm.addEventListener('click',()=>{
 editorSave.addEventListener('click',saveVisibleServerDraft);
 editorPath.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();editorDialogConfirm.click();}});
 document.addEventListener('DOMContentLoaded',()=>{
+ for(const [id,type,glyph] of [['deploy-compose-sample','container',''],['deploy-docker-sample','container',''],['deploy-ansible-sample','config','A']]){
+  document.getElementById(id).prepend(explorerIcon(type,glyph));
+ }
  const input=document.getElementById('workspace-source');
  input.addEventListener('input',()=>{
   if(input.readOnly)return;
