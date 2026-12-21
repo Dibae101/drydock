@@ -86,6 +86,9 @@ function switchWorkspace(entry){
  }catch(_){switchNote.textContent='Could not switch workspaces.';switchNote.hidden=false;return;}
  window.location.replace(window.location.pathname+window.location.search);
 }
+document.getElementById('project-start-chat').addEventListener('click',()=>{
+ selectWorkspaceTab('chat');promptInput.focus();
+});
 document.getElementById('new-project').addEventListener('click',()=>switchWorkspace(null));
 function renderRecentProjects(){
  recentList.replaceChildren();
@@ -105,7 +108,10 @@ function renderRecentProjects(){
 function renderProject(){
  renderRecentProjects();
  titleProject.textContent=project.repo||'Deployment plan';
- deleteProject.hidden=!(project.repo||project.target||project.method||project.draft);
+ const named=!!project.repo;
+ document.getElementById('project-active').hidden=!named;
+ document.getElementById('project-empty').hidden=named;
+ deleteProject.hidden=!named;
  if(window.drydockWorkflow)window.drydockWorkflow.render();
 }
 const toolsCatalog={
@@ -325,19 +331,4 @@ loadProject();
 // A saved workspace remembers a preferred target, not a live connection.
 if(localStorageReadable(recentKey))writeRecentProjects(readRecentProjects());
 renderProject();renderTools();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);loadDraftProfiles();
-async function showVerifiedRehearsal(){
- const slot=document.getElementById('verified-rehearsal');
- try{
-  const response=await fetch('/api/workspace/rehearsal',{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
-  const r=response.ok?await response.json():null;
-  if(!r||!Array.isArray(r.Builds)||r.Builds.length!==2)return;
-  const icon=add('span','✓',slot,'catalog-icon');icon.setAttribute('aria-hidden','true');
-  const body=add('div','',slot,'catalog-body');
-  add('strong','Verified AWS rehearsal',body);
-  add('small','Jenkins '+r.Builds.map(n=>'#'+n).join(' and ')+' · '+r.Baseline.slice(0,7)+' → '+r.Revision.slice(0,7),body,'catalog-status');
-  add('small','External test evidence, separate from this project’s plan.',body,'catalog-status');
-  slot.hidden=false;
- }catch(_){}
-}
-showVerifiedRehearsal();
 if(location.hash==='#home')history.replaceState(null,'',location.pathname+location.search);

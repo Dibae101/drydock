@@ -103,6 +103,10 @@ async function localPost(endpoint,body){
 async function talk(mode,message,where){
  const desc=lane[mode];
  if(desc.busy)return;
+ const workflowScope=mode==='deployment'?window.drydockWorkflow?.memoryScope():null;
+ if(mode==='deployment'&&desc.scope!==workflowScope){
+  desc.scope=workflowScope;desc.history=[];
+ }
  desc.busy=true;
  const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
  button.disabled=true;
@@ -112,9 +116,10 @@ async function talk(mode,message,where){
   const messages=[...desc.history,{role:'user',content:message}].slice(-7);
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
   const result=await localPost('/api/conversation',{
-   mode,target:mode==='deployment'?checkedTarget:'',...(workflow?{phase:workflow.phase}:{}),messages
+   mode,target:mode==='deployment'?checkedTarget:'',...(workflow?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
   });
   wait.remove();
+  if(mode==='deployment'&&window.drydockWorkflow?.memoryScope()!==workflowScope)return;
   const card=showMessage(where,'assistant',result.reply);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'){

@@ -19,6 +19,54 @@
    return Object.fromEntries(textByStep.filter(step=>step.choices.some(([value])=>value===raw?.[step.id])).map(step=>[step.id,raw[step.id]]));
   }catch(_){return {};}
  }
+ function planNote(key){
+  try{
+   const note=key?JSON.parse(localStorage.getItem(key)||'{}')?.note:'';
+   return typeof note==='string'&&note.length<=500&&!maybeCredential.test(note)?note:'';
+  }catch(_){return '';}
+ }
+ function savePlan(key,choices,note=planNote(key)){
+  localStorage.setItem(key,JSON.stringify({...choices,...(note?{note}:{})}));
+ }
+ const memorySummary=document.getElementById('project-memory-summary');
+ const memoryForm=document.getElementById('project-memory-form');
+ const memoryNote=document.getElementById('project-memory-note');
+ const memoryResult=document.getElementById('project-memory-result');
+ let displayedMemoryKey=null;
+ function renderMemory(at,choices){
+  const key=project.repo?planKey():null;
+  if(key!==displayedMemoryKey){
+   displayedMemoryKey=key;
+   memoryNote.value=planNote(key);
+   memoryResult.textContent='';
+  }
+  memorySummary.replaceChildren();
+  const row=(label,value)=>{
+   const line=add('p','',memorySummary,'memory-row');
+   add('strong',label,line);
+   add('span',value,line);
+  };
+  row('Recorded',Object.keys(choices).length?
+   textByStep.filter(step=>choices[step.id]).map(step=>step.title+': '+step.choices.find(([id])=>id===choices[step.id])[1]).join(' · '):
+   'No planning decisions yet.');
+  row('Current',stepLabels[at]);
+  const next=releaseSteps[rank(at)+1];
+  row('Next',next?.title||'Review verification evidence');
+  add('p','These are planning decisions, not proof that anything was installed or deployed.',memorySummary,'muted');
+  memoryForm.hidden=!key||rank(at)<rank('infrastructure');
+  if(key&&memoryForm.hidden&&planNote(key))row('Saved handoff note',planNote(key));
+ }
+ memoryForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const key=project.repo?planKey():null;
+  if(!key||key!==displayedMemoryKey||rank(current())<rank('infrastructure'))return;
+  const note=memoryNote.value.trim();
+  if(note.length>500||maybeCredential.test(note)){memoryResult.textContent='Remove secrets or shorten your note.';return;}
+  try{
+   savePlan(key,planChoices(key),note);
+   memoryResult.textContent=note?' Saved.':' Note cleared.';
+  }catch(_){memoryResult.textContent=' Could not save this note.';}
+ });
  function action(card,label,run){
   const button=add('button',label,card,'rail-action');
   button.type='button';button.addEventListener('click',run);return button;
@@ -88,7 +136,7 @@
   const delivery=method==='docker'?'docker':'native';
   if(choices.delivery===delivery)return true;
   if(at!=='delivery'){showGate('deployment','delivery');return false;}
-  try{localStorage.setItem(key,JSON.stringify({...choices,delivery}));}
+  try{savePlan(key,{...choices,delivery});}
   catch(_){return false;}
   project.method=method;project.draft=false;renderTools();render();
   selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);
@@ -99,6 +147,7 @@
   nextButton.textContent=stepLabels[at];
   document.getElementById('starter-pipeline').textContent=!project.target?'Guide me through setup':stepLabels[at];
   renderPanelGuidance(at);
+  renderMemory(at,choices);
   stagesProject.replaceChildren();
   for(const [i,stage] of releaseSteps.entries()){
    const state=i<atIndex?'done':i===atIndex?'active':'locked';
@@ -118,9 +167,11 @@
  function chatContext(){
   const phase=current();
   const index=rank(phase)-2;
-  return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title};
+  const key=index<0?null:planKey();
+  return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
+   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)}}:{})};
  }
- window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext};
+ window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
@@ -181,7 +232,7 @@
    for(const [value,label] of next.choices)action(buttons,label,()=>{
     if(planKey()!==key||!project.probe?.reachable)return;
     if(current()!==next.id)return;
-    try{localStorage.setItem(key,JSON.stringify({...planChoices(key),[next.id]:value}));}
+    try{savePlan(key,{...planChoices(key),[next.id]:value});}
     catch(_){add('p','Could not save that choice; no changes were made.',card,'muted');return;}
     if(next.id==='delivery'){project.method=value==='docker'?'docker':value==='native'?'native':'';project.draft=false;}
     renderTools();
@@ -205,7 +256,7 @@
   }
   if(lines.length)action(card,'Edit choices from the start',()=>{
    if(planKey()!==key)return;
-   try{localStorage.removeItem(key);}catch(_){return;}
+   try{savePlan(key,{});}catch(_){return;}
    project.method='';project.draft=false;renderTools();render();selectDraftScope(project.target,project.repo);
    document.dispatchEvent(new Event('drydock:workflow-changed'));
    writeGuide();

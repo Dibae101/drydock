@@ -142,3 +142,38 @@ func TestConversationRespectsCurrentPlanningPhase(t *testing.T) {
 		t.Fatalf("unexpected completions: %d", calls)
 	}
 }
+
+func TestConversationCarriesPlanDecisionsAndNote(t *testing.T) {
+	mux := http.NewServeMux()
+	var calls int
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		calls++
+		if !strings.Contains(m[0].Content, "Infrastructure: OpenTofu") ||
+			!strings.Contains(m[0].Content, "not executed or approved") ||
+			strings.Contains(m[0].Content, "Keep the pilot private") ||
+			!strings.Contains(m[len(m)-1].Content, "Keep the pilot private") ||
+			!strings.Contains(m[len(m)-1].Content, "What did we choose?") {
+			t.Fatal("Plan choices or user-authored handoff note reached the wrong scope")
+		}
+		return "The plan uses OpenTofu.", nil
+	}, nil)
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"mode":"deployment","phase":"build","memory":{"decisions":{"infrastructure":"opentofu"},"note":"Keep the pilot private"},"messages":[{"role":"user","content":"What did we choose?"}]}`, 200},
+		{`{"mode":"deployment","phase":"build","memory":{"decisions":{"infrastructure":"unknown"}},"messages":[{"role":"user","content":"What did we choose?"}]}`, 400},
+		{`{"mode":"deployment","phase":"build","memory":{"note":"password: fake-example"},"messages":[{"role":"user","content":"What did we choose?"}]}`, 400},
+		{`{"mode":"side","memory":{"note":"Keep the pilot private"},"messages":[{"role":"user","content":"What did we choose?"}]}`, 400},
+		{`{"mode":"deployment","phase":"repository","memory":{"decisions":{"infrastructure":"opentofu"}},"messages":[{"role":"user","content":"What did we choose?"}]}`, 400},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", tc.body))
+		if w.Code != tc.want {
+			t.Fatalf("status %d; want %d: %s", w.Code, tc.want, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("unexpected completions: %d", calls)
+	}
+}

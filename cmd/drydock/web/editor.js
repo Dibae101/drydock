@@ -63,7 +63,6 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
    else unsavedDraftScopes.delete(serverDraftKey);
   }
   for(const [key,entry] of openTabs){
-   if(key==='parcel')continue;
    entry.slot.remove();openTabs.delete(key);
    if(activeTab===key)selectWorkspaceTab('chat');
   }
@@ -89,7 +88,7 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
    if (activeTab===key) selectWorkspaceTab('chat');
   }
  }
- if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat'&&activeTab!=='parcel')showDraftEditor(activeTab);
+ if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat')showDraftEditor(activeTab);
  renderDraftTree();
 }
 function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified&&!(typeof window!=='undefined'&&window.drydockWorkflow?.wouldBlock('files'));}

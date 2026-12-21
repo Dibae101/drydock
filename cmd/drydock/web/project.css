@@ -63,4 +63,18 @@
 .project-stage.locked strong{font-weight:600;color:var(--secondary)}
 #project-next-step{margin-bottom:7px}
 
-#verified-rehearsal[hidden]{display:none}
+
+.project-memory{margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:9px}
+.project-memory summary{cursor:pointer;font-weight:750}
+.project-memory .memory-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin:8px 0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.project-memory .muted{font-size:12px;line-height:1.4}
+#project-memory-form label{display:block;font-size:13px;font-weight:700;margin:6px 0}
+#project-memory-note{width:100%;box-sizing:border-box;resize:vertical;border:1px solid var(--border);background:var(--canvas);color:inherit;border-radius:6px;padding:7px;font:inherit;font-size:13px}
+
+.project-panel-header{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.project-panel-header h2,.project-empty h3,.project-tracker h3{margin:0}
+.project-empty,.project-panel .project-tracker{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:0 0 12px}
+.project-empty p{font-size:13px;color:var(--secondary);line-height:1.45;margin:5px 0 10px}
+.project-panel .project-tracker h3{font-size:16px;overflow-wrap:anywhere;margin-bottom:9px}
+.project-panel .project-milestones{margin:10px 0 0}
+.project-panel .project-saved ol{margin:4px 0 0;padding:0;list-style:none}
