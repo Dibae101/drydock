@@ -41,7 +41,7 @@ function deploymentTargetIntent(text, pending=''){
 
 // A chat message can populate a draft, never start a network check or replace a
 // profile. Accept only unambiguous, independently validated address fields.
-function sshChatDetails(text){
+function sshChatDetails(text,inSetup=false){
  const msg=text.trim();
  if(msg.length>420||/\?\s*$/.test(msg)||/[;`<>|&$\\]/.test(msg)||/\b(?:not|don't|instead of|or|example|e\.g\.)\b/i.test(msg))return null;
  const endpoint=msg.match(/^(?:ssh\s+)?([a-z_][\w.-]{0,63})@([a-z\d.:\[\]-]+)$/i);
@@ -53,7 +53,8 @@ function sshChatDetails(text){
  if(ips.length>1||ips.some(ip=>ip.split('.').some(part=>Number(part)>255)))return null;
  const ip=ips.length===1&&(users.length||/^(?:\d{1,3}\.){3}\d{1,3}\.?$/.test(msg)||/\bip(?: address)?\b/i.test(msg))?ips[0]:'';
  const host=(endpoint?.[2]||hosts[0]?.[1]||ip).replace(/^\[|\]$|\.$/g,'');
- const user=(endpoint?.[1]||users[0]?.[1]||'').replace(/\.$/,'');
+ const shorthand=inSetup&&host?msg.match(/^([a-z_][\w.-]{0,63})\s+(?:and|,\s*)\s*(?:the\s+)?(?:ip(?: address)?|host(?:name)?|server address)\s*(?::|=|\bis\b)/i):null;
+ const user=(endpoint?.[1]||users[0]?.[1]||shorthand?.[1]||'').replace(/\.$/,'');
  const port=ports.length?Number(ports[0][1]):0;
  if((host&&!sshDraftHost(host))||(user&&!/^[a-z_][\w.-]{0,63}$/i.test(user))||(ports.length&&(port<1||port>65535)))return null;
  return host||user||port?{...(host?{host}:{}),...(user?{user}:{}),...(port?{port}:{})}:null;
@@ -152,4 +153,9 @@ function deploymentRecipeTasks(choices,signals=[]){
  if(choices.monitoring&&choices.monitoring!=='existing')tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
  tasks.push({id:'review',title:'Review release, health check and rollback',detail:'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
  return tasks;
+}
+
+// A complete structured draft takes precedence over a model re-asking for it.
+function sshReplyRepeatsSetup(reply){
+ return /(?:what(?:'s|’s| is| are)|(?:please )?(?:provide|share|enter|send|give)|(?:i |we )?need).{0,100}\b(?:host(?:name)?|ip(?: address)?|server address|(?:ssh )?user(?:name)?|login username)\b/i.test(reply);
 }

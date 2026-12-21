@@ -48,7 +48,7 @@ document.addEventListener('drydock:repo',()=>queueMicrotask(()=>{
  if(sshChatDraft&&sshChatDraft.scope!==sshDraftScope()){resetSSHChat();clearPendingCloud();}
 }));
 
-function sshConversation(message,details=null,{echo=true,provider=''}={}){
+function sshConversation(message,details=null,{echo=true,provider='',modelReply=''}={}){
  const intent=deploymentTargetIntent(message,pendingCloud);
  if(intent?.action==='cloud')return false;
  const hint=targetHint(message);
@@ -61,29 +61,67 @@ function sshConversation(message,details=null,{echo=true,provider=''}={}){
  sshChatDraft=mergeSSHDraft(sshChatDraft,details,sshDraftScope(),target);
  rememberSSHChat();
  if(echo)showMessage(thread,'user',message);
- presentSSHChat();
+ void presentSSHChat({message,modelReply});
  return true;
 }
-function presentSSHChat(){
+let sshPromptCard=null;
+function labelModelReply(card){
+ const label=card.querySelector('.message-label');
+ if(label)label.textContent=card.closest('#btw-thread')?'Drydock · Side chat · Model':'Drydock · Model';
+}
+async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  const d=sshChatDraft;
+ if(!d||d.scope!==sshDraftScope())return;
  if(!d.target)d.target='server';
  pendingCloud=d.target;
  pendingTargetActions?.remove();
- window.drydockSSHChat?.prefill(d.target,d);
- if(!d.host||!d.user){
-  window.drydockSSHChat?.clear();
-  showMessage(thread,'assistant',!d.host&&!d.user?'What are the server address and SSH username?':
-   d.host?'I have the server address. What’s your SSH username? For example: username: ubuntu.':
-    'I have the username. What’s the server IP or hostname? For example: host: server.example.com.');
-  return;
+ window.drydockSSHChat?.clear();
+ const superseded=sshPromptCard;
+ const card=existing||showMessage(thread,'assistant','Drydock is reading your SSH details…');
+ if(superseded&&superseded!==card&&superseded.dataset.sshPending==='true')superseded.remove();
+ sshPromptCard=card;
+ const body=card.querySelector('.message-text');
+ body.textContent='Drydock is reading your SSH details…';
+ card.dataset.sshPending='true';
+ const current=()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
+ let reply=modelReply;
+ if(!reply){
+  try{
+   const request=message||'Help me continue the current SSH setup using the fields we already have.';
+   const res=await localPost('/api/conversation',{
+    mode:'deployment',phase:'connect-'+d.target,sshContext:{host:!!d.host,user:!!d.user,target:d.target,present:true},
+    messages:[{role:'user',content:request}]
+   });
+   if(!current()){card.remove();return;}
+   const proposed=message?groundedSSHHint(res.ssh,message)?.details:null;
+   // This may fill missing fields; it cannot override explicit details or start SSH.
+   if(proposed)for(const key of ['host','user','port'])if(!d[key]&&proposed[key])d[key]=proposed[key];
+   reply=res.reply;
+  }catch(_){/* The form can still use explicitly parsed fields when the model is unavailable. */}
  }
- const card=showMessage(thread,'assistant','Your SSH details are ready. First, verify the server’s fingerprint from Terminal. Then verify and save the connection here. Don’t paste your PEM key into Chat.');
- window.drydockSSHChat?.show(card,d.target,d,()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target);
+ if(!current()){card.remove();return;}
+ delete card.dataset.sshPending;
+ rememberSSHChat();window.drydockSSHChat?.prefill(d.target,d);
+ const ready=!!(d.host&&d.user);
+ const fallback=ready?'Your SSH details are ready. Compare the host fingerprint from a trusted source before verifying and saving below.':
+   !d.host&&!d.user?'I still need the server address and SSH username.':
+   d.host?'I have the address. What is the SSH username?':'I have the username. What is the server IP or hostname?';
+ if(reply&&!maybeCredential.test(reply)&&!(ready&&sshReplyRepeatsSetup(reply))){
+  labelModelReply(card);body.textContent=reply;
+ }else{
+  card.querySelector('.message-label').textContent='Drydock · SSH setup';
+  body.textContent=(reply?'':'Model reply unavailable. ')+fallback;
+ }
+ if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
+ else if(draftProfiles?.[d.target]){
+  const saved=add('button','Check saved '+serverNames[d.target]+' connection',card,'rail-action');saved.type='button';
+  saved.addEventListener('click',()=>{if(current()&&!checkingTarget&&!lane.deployment.busy)chooseTarget(d.target);});
+ }
  card.scrollIntoView({block:'nearest'});
 }
-function showWorkspaceFromChat(view,message=''){
+function showWorkspaceFromChat(view,message='',{receipt=true}={}){
  if(message)showMessage(thread,'user',message);
- if(view==='status'){
+ if(view==='status'&&receipt){
   const verified=!!(project.probe?.reachable&&!project.pending);
   const card=showMessage(thread,'assistant',verified?
    targetNames[project.target]+' is connected. '+[project.probe.os,project.probe.architecture].filter(Boolean).join(' · ')+
@@ -153,7 +191,7 @@ function appendCodeBlock(parent,source,label='Code',collapse=true){
 }
 function showMessage(where,role,content){
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
- if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
+ if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat · App':'Drydock · App',item,'message-label');
  const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
  const blocks=role==='assistant'?[...content.matchAll(fence)]:[];
  if(!blocks.length)add('p',content,item,'message-text');
@@ -193,6 +231,7 @@ async function deploymentGuidance(card,kind,request){
    });
    if(!card.isConnected||scope!==JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]))return;
    node.textContent=result.reply;
+   labelModelReply(card.closest('article')||card);
    lane.deployment.guidance={scope,request,reply:result.reply.slice(0,900)};
   }catch(_){
    if(!card.isConnected)return;
@@ -203,7 +242,7 @@ async function deploymentGuidance(card,kind,request){
  retry.addEventListener('click',run);
  await run();
 }
-async function talk(mode,message,where){
+async function talk(mode,message,where,{view=''}={}){
  const desc=lane[mode];
  if(desc.busy)return;
  const conversationScope=()=>mode==='deployment'?
@@ -230,15 +269,23 @@ async function talk(mode,message,where){
    host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud
   }:null;
   const result=await localPost('/api/conversation',{
-   mode,...(mode==='deployment'?currentRepoReview():{}),...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
+   mode,...(mode==='deployment'?currentRepoReview():{}),
+   ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),
+   ...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
   });
   wait.remove();
   if(mode==='deployment'&&conversationScope()!==workflowScope)return;
   const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
-    sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target}))return;
-  const card=showMessage(where,'assistant',result.reply);
+    sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
+  const card=showMessage(where,'assistant',result.reply);labelModelReply(card);
   desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
+  if(mode==='deployment'&&view){
+   // The user's explicit view request can open the existing UI; model text is
+   // not authorization to execute commands or edit files.
+   showWorkspaceFromChat(view,'',{receipt:false});
+   return;
+  }
   if(mode==='deployment'){
    const labels={project:'Projects',tools:'Tools',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal','project-files':'Project files','deployment-files':'Deployment files',settings:'Settings',ssh:'Set up SSH here'};
    if(Object.hasOwn(labels,result.action)){
@@ -272,6 +319,7 @@ async function talk(mode,message,where){
  }catch(error){
   wait.remove();
   const card=showMessage(where,'assistant',error.message.includes('credentials')?'Please remove credentials from the message before sending.':error.message.includes('timeout')?'The model didn’t finish in time. Try again when it’s ready.':'Drydock didn’t reply. Try again in a moment.');
+  if(view){showWorkspaceFromChat(view,'',{receipt:false});return;}
   if(mode==='deployment'&&!project.probe?.reachable){
    if(pendingCloud)cloudConnectionActions(card,pendingCloud);
    else suggestTargets(card,targetHint(message));
@@ -289,12 +337,11 @@ function targetHint(message){
 }
 const serverNames={server:'Linux server',aws:'AWS EC2',azure:'Azure VM'};
 function offerCloudConnection(id,{echo=true,intro=''}={}){
- if(echo)showMessage(thread,'user',id==='server'?'Connect an existing Linux server':'Connect to '+serverNames[id]);
- pendingCloud=id;
- const card=showMessage(thread,'assistant',(intro?intro+' ':'')+'Let’s connect to your '+serverNames[id]+(id==='server'?'':' server')+' first. '+
-  (draftProfiles?.[id]?'Set up SSH for a new server, or check your saved connection.':'Set up SSH with the server address and username. You’ll verify the connection before we move on.'));
- cloudConnectionActions(card,id);
- card.scrollIntoView({block:'nearest'});
+ const message=id==='server'?'Connect an existing Linux server':'Connect to '+serverNames[id];
+ if(echo)showMessage(thread,'user',message);
+ restoreSSHChat();
+ if(sshChatDraft?.scope!==sshDraftScope()||sshChatDraft.target!==id)sshChatDraft={scope:sshDraftScope(),target:id};
+ void presentSSHChat({message:(intro?intro+' ':'')+message});
 }
 function cloudConnectionActions(card,id){
  pendingTargetActions?.remove();
@@ -366,13 +413,11 @@ function setupChoice(group,label,detail,select){
 function offerServerTypes(card=null,onSelect=null){
  const id='server';
  if(onSelect){onSelect(id);return;}
- if(!card)card=showMessage(thread,'assistant','We’ll connect directly over SSH. What are the server’s address and login username?');
- pendingCloud=id;
+ restoreSSHChat();
  if(sshChatDraft?.scope!==sshDraftScope()||sshChatDraft.target!==id){
   sshChatDraft={scope:sshDraftScope(),target:id};rememberSSHChat();
  }
- cloudConnectionActions(card,id);
- card.scrollIntoView({block:'nearest'});
+ void presentSSHChat({existing:card,message:'I have an existing Linux server to deploy to. Help me connect in this chat.'});
 }
 function offerCloudAccounts(provider='',card=null){
  clearPendingCloud();
@@ -484,7 +529,7 @@ async function reviewGitHubSource(url,repoCard,r){
    update.remove();retry.remove();
    const snippet=report.Reply.length<=620?report.Reply:report.Reply.slice(0,320)+' … '+report.Reply.slice(-300);
    if(!maybeCredential.test(snippet))reviewedPublicSource={repo:r.Repo,summary:snippet};
-   const reportCard=showMessage(thread,'assistant',report.Reply);
+   const reportCard=showMessage(thread,'assistant',report.Reply);labelModelReply(reportCard);
    const heading=add('h2','Source review by Drydock',reportCard,'repo-prompt-heading');
    reportCard.querySelector('.message-text').before(heading);
    const evidence=add('details','',reportCard,'chat-option-disclosure');
@@ -559,8 +604,8 @@ targetForm.addEventListener('submit',async e=>{
  }
  restoreSSHChat();
  const view=chatWorkspaceIntent(msg);
- if(view){showWorkspaceFromChat(view,msg);return;}
- const sshDetails=sshChatDetails(msg);
+ if(view){await talk('deployment',msg,thread,{view});return;}
+ const sshDetails=sshChatDetails(msg,!!(pendingCloud||sshChatDraft));
  const confirmation=sshChatDraft?.scope===sshDraftScope()?sshChatProvider(msg):'';
  const confirming=confirmation&&sshChatDraft.target==='server'&&!sshDetails?'server':confirmation;
  if(confirming&&sshConversation(msg,sshDetails||{},{provider:confirming}))return;

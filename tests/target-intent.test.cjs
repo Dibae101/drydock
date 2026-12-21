@@ -122,3 +122,12 @@ test('Django plan uses the connected target and regenerates only changed recipes
  assert.equal(a[3].id,'build-jenkins');
  assert.equal(b[3].id,'build-github-actions');
 });
+
+test('the reported SSH shorthand retains both fields only in a connection conversation',()=>{
+ const parse=drydockIntent('sshChatDetails');
+ const fields=(m,s)=>JSON.parse(JSON.stringify(parse(m,s)));
+ assert.deepEqual(fields('ubuntu and ip is 192.0.2.33',true),{host:'192.0.2.33',user:'ubuntu'});
+ assert.deepEqual(fields('ubuntu and ip is 192.0.2.33',false),{host:'192.0.2.33'});
+ assert.equal(drydockIntent('sshReplyRepeatsSetup')('What’s your SSH username?'),true);
+ assert.equal(drydockIntent('sshReplyRepeatsSetup')('Check the server fingerprint using the inline guide.'),false);
+});

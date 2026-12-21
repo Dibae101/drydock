@@ -32,13 +32,16 @@ type chatRequest struct {
 	Task       string
 	Memory     *planChatMemory
 	SSHContext *sshChatContext
+	View       string
+	Connection string
 	RepoReview string
 	Messages   []chatTurn
 }
 type sshChatContext struct {
-	Host   bool
-	User   bool
-	Target string
+	Host    bool
+	User    bool
+	Target  string
+	Present bool
 }
 type sshChatHint struct {
 	Host   string `json:"host,omitempty"`
@@ -261,6 +264,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		}
 		if c := in.SSHContext; c != nil {
 			prompt += fmt.Sprintf("\nThe current SSH draft already has address: %t; username: %t; provider: %q. Never ask for a field marked present. If the latest user message provides new SSH fields or confirms a provider, add one final line: SSH draft: {\"host\":\"…\",\"user\":\"…\",\"port\":22,\"target\":\"aws\"}. Include only fields explicitly given in that latest message, copy host and user verbatim, and use target aws or azure only if clear. Omit the line for questions or ambiguous details. Do not add a Workspace action line when adding an SSH draft line.", c.Host, c.User, c.Target)
+			if c.Present {
+				prompt += "\nYou are writing the only SSH setup reply for this turn. Interpret natural shorthand such as ‘deployer and the IP is 192.0.2.10’: in this SSH conversation the bare word can be the login name. When the available or newly supplied fields include both address and username, do not ask for either again. Briefly tell the user to check the trusted fingerprint and use the inline verification card. If a field is genuinely missing, ask only for that field. Do not suggest alternate cloud providers, terminal commands, or passwords. The app renders the commands from validated fields."
+			}
 		}
 		if in.RepoReview != "" {
 			if in.Mode != "deployment" || in.Source != "github" || len(in.RepoReview) > 2000 || secretPattern.MatchString(in.RepoReview) {
@@ -271,6 +277,15 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			last := &in.Messages[len(in.Messages)-1].Content
 			summary, _ := json.Marshal(in.RepoReview)
 			*last = "Prior source review: " + string(summary) + "\nCurrent request: " + *last
+		}
+		if in.View != "" || in.Connection != "" {
+			viewNames := map[string]string{"project": "Projects", "tools": "Integrations", "cloud": "Cloud Platforms", "status": "Server Status", "terminal": "Terminal", "project-files": "Project files", "deployment-files": "Deployment files", "settings": "Settings"}
+			label, ok := viewNames[in.View]
+			if !ok || in.Mode != "deployment" || in.Guide != "" || in.Connection != "verified" && in.Connection != "unverified" {
+				http.Error(w, "Invalid workspace view", http.StatusBadRequest)
+				return
+			}
+			prompt += "\nThe user asked to open " + label + ". The app will open that view after your reply. Answer in one short sentence and mention its relevant next action if useful. Target verification: " + in.Connection + ". Do not claim any command was run or that you've seen files, project contents, or settings. Terminal exposes approved read-only checks, not arbitrary command execution."
 		}
 		if in.Source == "zip" {
 			prompt += "\nThe active source is an already imported local ZIP project. Do not ask for a GitHub URL unless the user wants to replace the source. You cannot see its files."
