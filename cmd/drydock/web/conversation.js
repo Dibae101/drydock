@@ -176,24 +176,25 @@ async function chooseTarget(id){
   return;
  }
  if(pendingRepo){const repo=pendingRepo;pendingRepo='';await scanRepo(repo);}
- else if(!project.repoFresh)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository without running its code.');
+ else if(!project.repoFresh)showMessage(thread,'assistant','What’s the GitHub URL for your app? I can preview a public repository or a registered private checkout without running its code.');
  else document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
 }
 async function scanRepo(url){
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
- const card=showMessage(thread,'assistant','Checking the public GitHub file listing…');
+ const card=showMessage(thread,'assistant','Checking the repository file listing…');
  try{
   const r=await localPost('/api/repo-preview',{url});
   hasRepo=true;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   if(r.Description)add('p',r.Description,card);
-  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?'Default branch: '+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
+  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
+  if(r.LocalCheckout)add('small','Commit '+r.Revision.slice(0,12)+(r.AppDir?' · '+r.AppDir:''),card,'muted');
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
-  add('small',r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
+  add('small',r.LocalCheckout?'Committed filenames from this computer only. No code or credentials were sent to the model.':r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
   const integrationLabels={'github-actions':'GitHub Actions Runner','gitlab-runner':'GitLab Runner',jenkins:'Jenkins',pulumi:'Pulumi'};
   for(const id of r.IntegrationTools||[]){
    if(!Object.hasOwn(integrationLabels,id))continue;

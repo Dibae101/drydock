@@ -38,6 +38,9 @@ type repoReport struct {
 	IntegrationTools []string
 	Partial          bool
 	DockerConfig     bool
+	LocalCheckout    bool   `json:",omitempty"`
+	Revision         string `json:",omitempty"`
+	AppDir           string `json:",omitempty"`
 }
 type repoEntry struct {
 	Name string
@@ -49,7 +52,7 @@ var secretPattern = regexp.MustCompile("(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|\
 var repoSegment = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 var conversationSlots = make(chan struct{}, 4)
 
-const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Ask what the user wants to deploy, then help them choose a target: this computer, AWS or Azure. Once a target is selected, ask for a public GitHub repository URL if one hasn't been supplied. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
+const deployPrompt = "You are Drydock, a deployment planning assistant. Chat naturally in 1–3 short sentences. Ask what the user wants to deploy, then help them choose a target: this computer, AWS or Azure. Once a target is selected, ask for a GitHub repository URL if one hasn't been supplied. A private repository needs a locally registered checkout; never ask the user to make it public. Do not claim anything was checked, installed, deployed or approved. Never ask for tokens, private keys or passwords. If the question is unrelated to deployment, briefly suggest /btw so this conversation stays on task. You have no tools. Never provide commands for unrelated or unsafe work."
 const sidePrompt = "You are Drydock's separate /btw chat. Answer the user's question concisely. You cannot see or alter the main deployment chat, inspect files, execute commands or authorize a deployment. Do not ask for credentials. Follow safety restrictions; do not assist offensive cybersecurity or exploitation."
 
 func decodeLocalJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -123,12 +126,28 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		}
 		repo, ok := parsePublicRepo(in.URL)
 		if !ok {
-			http.Error(w, "Use a public GitHub repository URL.", 400)
+			http.Error(w, "Use a GitHub repository URL.", 400)
+			return
+		}
+		if !integrationRead(r) {
+			http.Error(w, "Local workspace request required", http.StatusForbidden)
+			return
+		}
+		if profile, configErr := readLocalRepoProfile(localRepoProfile); configErr == nil && strings.EqualFold(profile.Repo, repo) {
+			local, localErr := previewLocalRepo(r.Context(), profile, repo)
+			if localErr != nil {
+				http.Error(w, "Registered checkout could not be verified. Check that its origin, branch, and project folder still match.", 422)
+				return
+			}
+			conversationJSON(w, local)
+			return
+		} else if configErr != nil && !errors.Is(configErr, errNoLocalRepo) {
+			http.Error(w, "The local repository profile is not readable. Verify its format and local file permissions.", 422)
 			return
 		}
 		data, err := inspectPublicRepo(r, github, repo)
 		if err != nil {
-			http.Error(w, "Repository unavailable: check that it exists and is public, or try again later.", 422)
+			http.Error(w, "Repository unavailable. For a private repo, clone it using your own Git credentials and register the checkout locally. Do not paste credentials into chat.", 422)
 			return
 		}
 		conversationJSON(w, data)

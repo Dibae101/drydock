@@ -33,7 +33,7 @@
    return;
   }
   if(!project.repoFresh){
-   const card=showMessage(thread,'assistant','Step 2 · Share the public GitHub URL so we can check the project’s stack.');
+   const card=showMessage(thread,'assistant','Step 2 · Share the GitHub URL so we can check the project’s stack. Private repositories need a registered local checkout.');
    activeCard=card;
    if(project.repo)action(card,'Preview '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
    return;
