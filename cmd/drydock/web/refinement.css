@@ -392,3 +392,32 @@
 #panel-files .files-view-picker button[aria-selected="true"]{background:var(--panel);border-color:var(--border);color:var(--accent);box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 10%,transparent)}
 #panel-files #archive-import[data-project-open]{background:var(--panel);border:1px solid var(--border);padding:7px}
 #panel-files #archive-tree>details>summary{padding-inline-start:8px;border-radius:6px}
+
+#panel-files .files-view-picker{margin-top:1px}
+#panel-project .project-panel-header{gap:8px;align-items:center;margin:0 0 10px}
+#panel-project .project-panel-header h2{font-size:19px;letter-spacing:-.02em}
+#panel-project .project-empty>strong{font-size:15px;line-height:1.35}
+#panel-project .project-empty .project-file-shortcuts{margin-bottom:0}
+#panel-project #recent-projects .project-choice{padding:8px 7px}
+
+#panel-files .archive-tree-shell{position:relative;min-width:0}
+#panel-files #archive-tree>details>summary{padding-inline-end:53px}
+#panel-files #archive-tree>details>summary::after{inset-inline-end:33px}
+#panel-files #archive-actions{position:absolute;inset-inline-end:2px;inset-block-start:1px;margin:0;z-index:2}
+#project-workspace #archive-actions>summary{
+ display:grid;place-items:center;width:29px;height:29px;min-block-size:29px;padding:0;color:var(--secondary)
+}
+#project-workspace #archive-actions>summary::after{content:none}
+#panel-files #archive-actions>summary svg{stroke:none;fill:currentColor;width:16px;height:16px}
+#panel-files #archive-actions[open]>summary{background:var(--hover);color:var(--ink)}
+#panel-files #archive-actions .archive-action-buttons{
+ position:absolute;inset-inline-end:0;inset-block-start:calc(100% + 4px);
+ width:min(195px,calc(var(--rail-right, 235px) - 28px));box-sizing:border-box;
+ display:grid;gap:2px;padding:5px;border:1px solid var(--border);border-radius:8px;
+ background:var(--panel);box-shadow:0 6px 20px color-mix(in srgb,var(--ink) 17%,transparent)
+}
+#panel-files #archive-actions .archive-action-buttons>button,
+#panel-files #archive-actions #archive-location>summary{
+ width:100%;text-align:start;white-space:normal;overflow-wrap:anywhere;margin:0
+}
+#panel-files #archive-actions #archive-location{margin:0}

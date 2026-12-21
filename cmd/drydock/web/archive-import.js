@@ -7,11 +7,17 @@
  const status=document.getElementById('archive-status');
  const archiveTree=document.getElementById('archive-tree');
  const actions=document.getElementById('archive-actions');
+ const actionTrigger=actions.querySelector(':scope > summary');
+ document.addEventListener('pointerdown',event=>{
+  if(actions.open&&!actions.contains(event.target))actions.open=false;
+ });
+ actions.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!actions.open)return;
+  actions.open=false;event.preventDefault();event.stopPropagation();actionTrigger.focus();
+ });
  const locationBox=document.getElementById('archive-location');
  const localFolder=document.getElementById('archive-location-path');
  const intake=document.getElementById('archive-intake');
- const filesCopy=document.getElementById('files-intro-copy');
- const savedProjectKey='drydock.saved-archive.v1';
  const deploy=document.getElementById('archive-deploy');
  const remove=document.getElementById('archive-remove');
  const dialog=document.getElementById('archive-remove-dialog');
@@ -28,7 +34,7 @@
  function hideImport(){
   active='';importID='';entries.clear();
   locationBox.hidden=true;locationBox.open=false;localFolder.textContent='';archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
-  actions.hidden=true;actions.open=false;intake.hidden=false;filesCopy.hidden=false;
+  actions.hidden=true;actions.open=false;intake.hidden=false;
   widget.removeAttribute('data-project-open');
   chatResume?.remove();chatResume=null;
   closeSourceTabs();
@@ -45,6 +51,7 @@
  }
  function continueDeployment(){
   if(!current())return;
+  actions.open=false;
   document.dispatchEvent(new Event('drydock:close-sidebar'));
   document.dispatchEvent(new Event('drydock:continue-deployment'));
   promptInput.focus({preventScroll:true});
@@ -57,25 +64,29 @@
  remove.addEventListener('click',()=>{
   if(!current()||busy||dialog.open)return;
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
-  removalSource=active;dialog.returnValue='cancel';dialog.showModal();
+  actions.open=false;removalSource=active;dialog.returnValue='cancel';dialog.showModal();
  });
  dialog.addEventListener('close',async()=>{
-  if(dialog.returnValue!=='remove'||active!==removalSource||!current()||busy)return;
+  if(dialog.returnValue!=='remove'||active!==removalSource||!current()||busy){
+   if(current())actionTrigger.focus();
+   return;
+  }
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
-  const id=active;
+  const id=active, savedID=importID;
   busy=true;remove.disabled=true;browse.disabled=true;
   try{
    await removeCopy(importID);
    if(active!==id||!current())return;
    hideImport();
    forgetImport();
+   forgetSavedArchive(savedID);
    document.dispatchEvent(new CustomEvent('drydock:archive-removed',{detail:id}));
    tell('Saved project removed. Your original ZIP and deployment drafts are unchanged.');
   }catch(error){tell(error.message||'Could not remove the unpacked folder.');}
   finally{busy=false;remove.disabled=false;browse.disabled=false;browse.focus({preventScroll:true});}
  });
  function forgetImport(){
-  try{if(localStorage.getItem(savedProjectKey))localStorage.removeItem(savedProjectKey);}catch(_){}
+  try{if(localStorage.getItem(savedArchiveKey))localStorage.removeItem(savedArchiveKey);}catch(_){}
  }
  function showSavedProject(report){
   if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries)||!/^project-[0-9]{1,16}$/.test(report.ImportID)||!report.LocalFolder)
@@ -88,7 +99,7 @@
   localFolder.textContent=report.LocalFolder;locationBox.hidden=false;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
   makeTree(report.ArchiveName);
-  intake.hidden=true;filesCopy.hidden=true;widget.dataset.projectOpen='true';
+  intake.hidden=true;widget.dataset.projectOpen='true';
   actions.hidden=false;
   const count=report.Entries.filter(entry=>!entry.Directory).length;
   tell(count+' file'+(count===1?'':'s')+' saved on this computer.');
@@ -143,7 +154,7 @@
    const report=await response.json();
    if(project.repo!==source||hasUnsavedDrafts()){await removeCopy(report.ImportID);tell('Workspace changed during import. Select the ZIP again to open it here.');return;}
    showSavedProject(report);
-   try{localStorage.setItem(savedProjectKey,report.ImportID);}
+   try{localStorage.setItem(savedArchiveKey,report.ImportID);}
    catch(_){tell('Project is saved on disk, but this browser did not remember it for the next visit.');}
   }catch(error){tell(error.message||'Drydock could not inspect this ZIP.');}
   finally{busy=false;browse.disabled=false;input.value='';}
@@ -160,7 +171,7 @@
  });
  document.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer.types).includes('Files')&&widget.contains(event.target))event.preventDefault();});
  document.addEventListener('drydock:repo',event=>{
-  if(active&&event.detail.Repo!==active){hideImport();forgetImport();}
+  if(active&&!archiveID.test(event.detail.Repo)){hideImport();forgetImport();}
  });
  document.getElementById('archive-repo').addEventListener('click',()=>document.dispatchEvent(new Event('drydock:choose-repository')));
  document.addEventListener('drydock:open-archive',()=>{
@@ -168,15 +179,25 @@
   document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'source'}));
   browse.focus();
  });
- async function restoreProject(){
-  let saved='';
-  try{saved=localStorage.getItem(savedProjectKey)||'';}catch(_){return;}
-  if(!/^project-[0-9]{1,16}$/.test(saved))return;
+ async function restoreProject(requested=''){
+  let saved=requested;
+  try{saved ||= localStorage.getItem(savedArchiveKey)||'';}catch(_){return;}
+  if(!validArchiveSlot(saved)||busy)return;
+  if(importID===saved&&current()){openProjectFolder();return;}
   const original=project.repo;
   try{
    const report=await localPost('/api/archive-load',{ID:saved});
-   if(!busy&&project.repo===original&&localStorage.getItem(savedProjectKey)===saved)showSavedProject(report);
-  }catch(error){tell(error.message||'Could not reopen the saved project.');}
+   if(busy||project.repo!==original||hasUnsavedDrafts())return;
+   if(!requested&&localStorage.getItem(savedArchiveKey)!==saved)return;
+   showSavedProject(report);
+   localStorage.setItem(savedArchiveKey,saved);
+  }catch(error){
+   if(requested){
+    const note=document.getElementById('project-switch-note');
+    note.textContent=error.message||'Could not reopen the saved project.';note.hidden=false;
+   }else tell(error.message||'Could not reopen the saved project.');
+  }
  }
+ document.addEventListener('drydock:restore-archive',event=>restoreProject(event.detail));
  restoreProject();
 }

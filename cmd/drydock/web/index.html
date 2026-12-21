@@ -41,7 +41,6 @@
 </section>
 </main><aside id="workspace-sidebar" class="workspace-rail" aria-label="Workspace sidebar" hidden><div class="explorer-label sidebar-help-header"><span id="sidebar-title">EXPLORER</span><button type="button" class="rail-action" id="feature-help-active" aria-label="Open this panel’s help guide">? Help</button></div>
 <section id="panel-files" class="workbench-panel" aria-label="Files">
-<header class="rail-hero files-panel-intro"><span class="rail-hero-kicker">WORKSPACE EXPLORER</span><h2>Files</h2><p id="files-intro-copy">Browse your source and deployment drafts.</p></header>
 <div id="files-view-picker" class="files-view-picker" role="tablist" aria-label="Explorer file views">
  <button id="project-files-tab" type="button" role="tab" aria-selected="true" aria-controls="archive-import" data-files-view="source">Project files</button>
  <button id="deployment-files-tab" type="button" role="tab" aria-selected="false" aria-controls="deployment-files" data-files-view="deploy" tabindex="-1">Deployment files</button>
@@ -57,10 +56,10 @@
   <button id="archive-browse" class="rail-action" type="button">Choose ZIP</button><input id="archive-input" type="file" accept=".zip,application/zip" hidden>
  </div>
  <button id="archive-repo" class="rail-action" type="button">Use a GitHub link instead <span aria-hidden="true">↗</span></button></div>
- <p id="archive-status" role="status" hidden></p><nav id="archive-tree" aria-label="Imported project files" hidden></nav><details id="archive-actions" hidden><summary>Project actions</summary><div class="archive-action-buttons">
+ <p id="archive-status" role="status" hidden></p><div class="archive-tree-shell"><nav id="archive-tree" aria-label="Imported project files" hidden></nav><details id="archive-actions" hidden><summary aria-label="Project actions" title="Project actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></summary><div class="archive-action-buttons">
   <button id="archive-deploy" class="rail-action" type="button">Deployment setup in Chat</button><button id="archive-remove" class="rail-action" type="button">Remove saved project</button>
   <details id="archive-location" hidden><summary>Local project folder</summary><code id="archive-location-path"></code></details>
- </div></details>
+ </div></details></div>
  <dialog id="archive-remove-dialog" class="delete-dialog" aria-labelledby="archive-remove-title" aria-describedby="archive-remove-note">
   <h2 id="archive-remove-title">Remove saved project?</h2>
   <p id="archive-remove-note">This deletes Drydock’s saved copy, including changes made inside that folder, and closes its file tabs. Your original ZIP and deployment drafts are kept.</p>
@@ -79,10 +78,10 @@
 </section>
 </section>
 <section id="panel-project" class="workbench-panel project-panel" aria-label="Project" hidden>
-<header class="rail-hero project-panel-header"><div><span class="rail-hero-kicker">DEPLOYMENT WORKSPACE</span><h2>Projects</h2><p>Pick up work or start a new project.</p></div><button id="new-project" class="rail-action" type="button">New workspace</button></header>
+<header class="project-panel-header"><h2>Projects</h2><button id="new-project" class="rail-action" type="button">New workspace</button></header>
 <p id="project-switch-note" class="muted" role="status" hidden></p>
-<div id="project-empty" class="project-empty"><h3>No project selected</h3><p>Open a saved project below or start a new one in Chat.</p><button id="project-start-chat" class="rail-action" type="button">Start in chat</button></div>
-<section id="project-active" class="project-tracker" aria-labelledby="project-title" hidden><p class="chat-kicker">ACTIVE PROJECT</p>
+<div id="project-empty" class="project-empty"><strong>No active project</strong><p>Choose a saved project below, or start with a ZIP or GitHub link.</p><div class="project-file-shortcuts"><button id="project-start-chat" class="rail-action" type="button">Start in Chat</button><button type="button" class="rail-action" data-open-files-view="source">Import ZIP</button></div></div>
+<section id="project-active" class="project-tracker" aria-labelledby="project-title" hidden><p class="chat-kicker">CURRENT PROJECT</p>
 <h3 id="project-title">Deployment plan</h3><div class="project-file-shortcuts"><button id="project-next-step" class="rail-action" type="button">Start workflow</button><button type="button" class="rail-action" data-open-files-view="source">Project files ↗</button><button type="button" class="rail-action" data-open-files-view="deploy">Deployment files ↗</button></div>
 <details id="project-memory" class="project-memory" open><summary class="project-disclosure"><span>Plan memory</span></summary>
 <div id="project-memory-summary"></div>

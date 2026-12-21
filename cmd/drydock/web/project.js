@@ -39,6 +39,9 @@ deleteConfirm.addEventListener('click',()=>{
 });
 const stateKey='drydock.project.v1';
 const recentKey='drydock.projects.v1';
+const savedArchiveKey='drydock.saved-archive.v1';
+const recentArchivesKey='drydock.recent-archives.v1';
+const validArchiveSlot=id=>typeof id==='string'&&/^project-[0-9]{1,16}$/.test(id);
 const recentList=document.getElementById('recent-projects');
 const switchNote=document.getElementById('project-switch-note');
 const savedProjectsStarter=document.getElementById('starter-saved-projects');
@@ -66,6 +69,19 @@ function readRecentProjects(){
 function writeRecentProjects(entries){
  try{localStorage.setItem(recentKey,JSON.stringify(entries.slice(0,24)));}catch(_){}
 }
+function readRecentArchives(){
+ try{
+  const items=JSON.parse(localStorage.getItem(recentArchivesKey)||'[]');
+  return Array.isArray(items)?items.slice(0,32).filter(item=>validArchiveSlot(item?.id)&&typeof item?.name==='string'&&item.name.length&&item.name.length<=120):[];
+ }catch(_){return [];}
+}
+function rememberArchive(id,name){
+ if(!validArchiveSlot(id))return;
+ try{localStorage.setItem(recentArchivesKey,JSON.stringify([{id,name},...readRecentArchives().filter(item=>item.id!==id)].slice(0,32)));}catch(_){}
+}
+function forgetSavedArchive(id){
+ try{localStorage.setItem(recentArchivesKey,JSON.stringify(readRecentArchives().filter(item=>item.id!==id)));}catch(_){}
+}
 function localStorageReadable(key){try{return Array.isArray(JSON.parse(localStorage.getItem(key)||'null'));}catch(_){return false;}}
 function loadProject(){
  try{
@@ -89,6 +105,7 @@ function switchWorkspace(entry){
   switchNote.hidden=false;return;
  }
  try{
+  localStorage.removeItem(savedArchiveKey);
   if(entry)localStorage.setItem(stateKey,JSON.stringify(entry));
   else localStorage.removeItem(stateKey);
  }catch(_){switchNote.textContent='Could not switch workspaces.';switchNote.hidden=false;return;}
@@ -100,13 +117,26 @@ document.getElementById('project-start-chat').addEventListener('click',()=>{
 document.getElementById('new-project').addEventListener('click',()=>switchWorkspace(null));
 function renderRecentProjects(){
  recentList.replaceChildren();
- const entries=readRecentProjects();
- savedProjectsStarter.hidden=!entries.length;
- if(!entries.length){
+ const entries=readRecentProjects(), archives=readRecentArchives();
+ savedProjectsStarter.hidden=!entries.length&&!archives.length;
+ if(!entries.length&&!archives.length){
   const empty=add('li','',recentList,'project-saved-empty');
   add('strong','No saved projects yet',empty);
-  add('span','Paste a GitHub link in Chat to preview and save a project.',empty);
+  add('span','Import a ZIP or share a GitHub link to save a project here.',empty);
   return;
+ }
+ for(const archive of archives){
+  const button=add('button','',add('li','',recentList),'project-choice');
+  button.type='button';
+  if(project.facts?.ImportID===archive.id)button.setAttribute('aria-current','true');
+  add('strong',archive.name,button);
+  add('small','Local ZIP project',button);
+  button.addEventListener('click',()=>{
+   if(hasUnsavedDrafts()){
+    switchNote.textContent='Save your open draft edits before switching projects.';switchNote.hidden=false;return;
+   }
+   document.dispatchEvent(new CustomEvent('drydock:restore-archive',{detail:archive.id}));
+  });
  }
  for(const entry of entries){
   const li=add('li','',recentList);
@@ -334,6 +364,7 @@ document.addEventListener('drydock:target',({detail})=>{
 });
 document.addEventListener('drydock:repo',({detail})=>{
  if(!safeName.test(detail.Repo)&&!archiveID.test(detail.Repo))return;
+ if(archiveID.test(detail.Repo)&&detail.ArchiveName)rememberArchive(detail.ImportID,detail.ArchiveName);
  if(project.repo!==detail.Repo)project.draft=false;
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
  saveProject();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);renderProject();renderTools();
