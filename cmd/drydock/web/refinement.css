@@ -301,3 +301,23 @@
 #overview .setup-choice-group .chat-setup-choice:hover{background:var(--hover)}
 #overview .chat-setup-choice strong{font-size:13px;font-weight:680}
 #overview .chat-setup-choice small{font-size:12px;line-height:1.35;color:var(--secondary)}
+
+/* The same starter content is rendered in Chat and in the narrow Help panel. */
+#overview #btw-panel{--guide-gutter:16px}
+#overview #btw-panel .btw-header,#overview #btw-panel .help-doc-actions,
+#overview #btw-panel #btw-form{padding-inline:var(--guide-gutter)}
+#overview #btw-guide{
+ display:block;padding:15px var(--guide-gutter);text-align:start
+}
+#overview #btw-guide[hidden]{display:none}
+#btw-guide .start-help-section{padding:0 0 14px}
+#btw-guide .start-help-section+.start-help-section{border-top:1px solid var(--border);padding-top:14px}
+#btw-guide .start-help-section:last-child{padding-bottom:0}
+#btw-guide .start-help-section h3{margin:0 0 6px;font-size:15px;line-height:1.35}
+#btw-guide .start-help-section p{margin:0 0 8px;font-size:13px;line-height:1.52;color:var(--secondary)}
+#btw-guide .start-help-section p:last-child{margin-bottom:0}
+#btw-guide .workflow-starters{grid-template-columns:1fr;margin:10px 0 0;max-width:none}
+#btw-guide .workflow-starters button{padding:8px 10px}
+#btw-guide .workflow-starters small{display:block}
+#overview #btw-panel .help-doc-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:7px;background:var(--surface)}
+#overview #btw-next{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}

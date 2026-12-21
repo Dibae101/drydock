@@ -27,10 +27,11 @@ const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9
 
 const sideGuide=document.getElementById('btw-guide');
 const sideMode=document.getElementById('btw-chat-mode');
+const sideNext=document.getElementById('btw-next');
 let sideChatActive=false;
 function setSideMode(chat){
  sideChatActive=chat;
- sideGuide.hidden=chat;sideThread.hidden=!chat;sideForm.hidden=!chat;
+ sideGuide.hidden=chat;sideThread.hidden=!chat;sideForm.hidden=!chat;sideNext.hidden=chat;
  sideMode.textContent=chat?'Back to the guide':'Ask in side chat';
  document.getElementById('btw-heading').textContent=chat?'Help side chat':'Help guide';
  (chat?sideInput:sideGuide).focus();
@@ -52,7 +53,7 @@ function showSide(open,{chat=false}={}){
 sideMode.addEventListener('click',()=>setSideMode(!sideChatActive));
 sideToggle.addEventListener('click',()=>showSide(sidePanel.hidden,{chat:true}));
 helpLauncher.addEventListener('click',()=>showSide(sidePanel.hidden));
-document.getElementById('btw-next').addEventListener('click',()=>{
+sideNext.addEventListener('click',()=>{
  showSide(false);document.dispatchEvent(new Event('drydock:continue-deployment'));
 });
 sideClose.addEventListener('click',()=>showSide(false));

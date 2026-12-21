@@ -291,16 +291,22 @@
  for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
   document.getElementById(id).addEventListener('click',()=>writeGuide());
  }
- document.getElementById('starter-local').addEventListener('click',()=>{
-  if(!checkingTarget&&!lane.deployment.busy)chooseTarget('local');
- });
- document.getElementById('starter-cloud').addEventListener('click',()=>{
-  focusChat();activeCard?.remove();clearPendingCloud();
-  activeCard=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
-  offerServerTypes(activeCard);
-  activeCard.scrollIntoView({block:'nearest'});
- });
- document.getElementById('starter-repo').addEventListener('click',promptForRepo);
+ const startGuide=document.getElementById('deployment-start-guide');
+ for(const guide of document.querySelectorAll('[data-deployment-start]')){
+  guide.append(startGuide.content.cloneNode(true));
+  guide.addEventListener('click',event=>{
+   const route=event.target.closest('[data-start-route]')?.dataset.startRoute;
+   if(!route||checkingTarget||lane.deployment.busy)return;
+   if(!sidePanel.hidden)showSide(false);
+   focusChat();
+   if(route==='repo'){promptForRepo();return;}
+   if(route==='local'){chooseTarget('local');return;}
+   activeCard?.remove();clearPendingCloud();
+   activeCard=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
+   offerServerTypes(activeCard);
+   activeCard.scrollIntoView({block:'nearest'});
+  });
+ }
  document.addEventListener('drydock:optional-tool',event=>{
   const {label,message}=event.detail||{};
   if(typeof label!=='string'||typeof message!=='string')return;

@@ -150,7 +150,7 @@
   const how=section('How to use it');
   const steps=add('ol','',how);
   for(const text of [
-   'In main chat, choose This computer, AWS, or Azure and verify the connection. Preview the repo and finish the planning choices.',
+   'Start in Chat with your app, a GitHub link, or where it should run. Verify the target, preview the repo, and finish the planning choices before creating files.',
    'Open Files → New file. Use a path under deploy/. Open the draft in the editor and save when you’re done.',
    'Review the draft before any separate test or approved execution. Saving does not run the file.'
   ])add('li',text,steps);
