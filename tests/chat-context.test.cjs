@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createProjectConversation,splitDeploymentReply,projectSourceResume}=require('../cmd/drydock/web/chat-context.js');
+const {createProjectConversation,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions}=require('../cmd/drydock/web/chat-context.js');
 test('same project carries turns through target and planning changes',()=>{
  const c=createProjectConversation();
  const before=c.select('owner/Example');
@@ -71,4 +71,24 @@ test('after checking a target only an empty workspace needs a source URL',()=>{
  assert.equal(projectSourceResume('Dibae101/KomicKart',true),'continue');
  assert.equal(projectSourceResume('zip:'+'a'.repeat(64),true),'continue');
  assert.equal(projectSourceResume('https://other-site.test/x',false),'choose');
+});
+
+test('the reported SQLite and Jenkins answers are explicit and separate',()=>{
+ assert.deepEqual(planningReplyAnswer('keep sqlite'),{database:'sqlite'});
+ assert.deepEqual(planningReplyAnswer('run jenkins in the linux server we connected'),{'jenkins-host':'same-server'});
+ assert.deepEqual(planningReplyAnswer('in the server','jenkins-host'),{'jenkins-host':'same-server'});
+ assert.equal(planningReplyAnswer('in the server','database'),null);
+ assert.deepEqual(planningReplyAnswer('use anonymous HTTPS','jenkins-checkout'),{'jenkins-checkout':'public'});
+ assert.equal(planningReplyAnswer('GitHub App or deploy key?','jenkins-checkout'),null);
+ assert.equal(planningReplyAnswer('what are my options','jenkins-host'),null);
+ assert.equal(wantsPlanningOptions('what are my options'),true);
+ assert.equal(wantsPlanningOptions('give me options'),true);
+});
+test('an unanswered question cannot bleed into a second project or decision',()=>{
+ const chat=createProjectConversation(), a=chat.select('owner/one');
+ chat.ask(a,'jenkins-host','Where does Jenkins run?');
+ assert.equal(chat.question('jenkins-host'),'Where does Jenkins run?');
+ assert.equal(chat.question('jenkins-checkout'),'');
+ chat.select('owner/two');chat.ask(a,'jenkins-host','Late reply?');
+ assert.equal(chat.question('jenkins-host'),'');
 });

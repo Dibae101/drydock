@@ -337,3 +337,44 @@ func TestReleaseReviewTaskAllowsDisplayPunctuation(t *testing.T) {
 		t.Fatalf("release review status=%d: %s", w.Code, w.Body.String())
 	}
 }
+
+func TestOptionsUseActiveJenkinsDecisionAndConfirmedAnswers(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		prompt := turns[0].Content
+		for _, want := range []string{"Authoritative current decision:", "Choose the Jenkins checkout method only", "Database: SQLite", "Jenkins location: the connected deployment server"} {
+			if !strings.Contains(prompt, want) {
+				t.Fatalf("missing context %q", want)
+			}
+		}
+		return "Anonymous HTTPS works for public repositories. Which checkout method do you want?", nil
+	}, nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, localConversationRequest("/api/conversation", `{"mode":"deployment","phase":"prepare","guide":"options","focus":"jenkins-checkout","memory":{"decisions":{"build":"jenkins","database":"sqlite","jenkins-host":"same-server"}},"messages":[{"role":"user","content":"What are my options?"}]}`))
+	if w.Code != 200 {
+		t.Fatalf("options status=%d: %s", w.Code, w.Body.String())
+	}
+}
+func TestLocalDraftReturnsOnePathOnlyAfterSupportedToolChoice(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		if !strings.Contains(turns[0].Content, "deploy/Dockerfile") {
+			t.Fatal("draft path not scoped")
+		}
+		return "FROM python:3.12-slim", nil
+	}, nil)
+	for _, c := range []struct {
+		choice string
+		want   int
+	}{{"docker", 200}, {"native", 400}} {
+		w := httptest.NewRecorder()
+		body := `{"mode":"deployment","phase":"prepare","draftKind":"dockerfile","memory":{"decisions":{"delivery":"` + c.choice + `"}},"messages":[{"role":"user","content":"Preview the next draft."}]}`
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+		if w.Code != c.want {
+			t.Fatalf("draft status=%d, want %d: %s", w.Code, c.want, w.Body.String())
+		}
+		if c.want == 200 && !strings.Contains(w.Body.String(), "deploy/Dockerfile") {
+			t.Fatalf("wrong path: %s", w.Body.String())
+		}
+	}
+}

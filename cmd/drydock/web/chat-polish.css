@@ -75,3 +75,7 @@
  #overview #target-check #target-prompt{min-height:25px;padding-block:4px}
  #overview #target-check :is(.composer-send,#voice-input,.side-chat-menu>summary){min-height:34px}
 }
+
+/* Display dependencies even when the project is shown on a narrow screen. */
+.plan-dependency-list{padding-inline-start:1.6rem;list-style:decimal}
+.plan-dependency-list>li{border-inline-start:2px solid var(--border);padding-inline-start:.65rem;margin-block:.38rem}

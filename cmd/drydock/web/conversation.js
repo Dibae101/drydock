@@ -110,7 +110,7 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
     mode:'deployment',...projectSourceContext(),phase:'connect-'+d.target,
     sshContext:sshContextFor(d,d.target,true),
     messages:projectConversation.messages(request)
-   });
+   },controller.signal);
    if(!current()){card.remove();return;}
    const proposed=message?groundedSSHHint(response.ssh,message)?.details:null;
    if(proposed)for(const key of ['host','user','port'])if(!d[key]&&proposed[key])d[key]=proposed[key];
@@ -229,8 +229,8 @@ function showMessage(where,role,content){
  item.scrollIntoView({block:'nearest'});
  return item;
 }
-async function localPost(endpoint,body){
- const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
+async function localPost(endpoint,body,signal){
+ const r=await fetch(endpoint,{signal,method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
  if(!r.ok)throw Error((await r.text()).trim());
  return r.json();
 }
@@ -244,6 +244,13 @@ function renderDecisionReply(node,reply){
  }
  return parts;
 }
+function workflowConversationFields(workflow,phase=workflow?.phase){
+ if(!phase)return {};
+ const openQuestion=projectConversation.question(workflow?.scope);
+ return {phase,...(workflow?.memory?{memory:workflow.memory}:{}),...(workflow?.task?{task:workflow.task}:{}),
+  ...(workflow?.focus?{focus:workflow.focus}:{}),...(openQuestion?{openQuestion}:{})};
+}
+let pendingDeploymentGuidance=null;
 async function deploymentGuidance(card,kind,request){
  const node=card.querySelector('.message-text');
  const retry=add('button','Retry guidance',card,'rail-action');
@@ -253,28 +260,33 @@ async function deploymentGuidance(card,kind,request){
  async function run(){
   retry.hidden=true;
   card.querySelector('.deployment-next-question')?.remove();
+  if(scope!==snapshot())return;
+  pendingDeploymentGuidance?.abort();
+  const controller=new AbortController();
+  pendingDeploymentGuidance=controller;
   node.textContent='Drydock is thinking…';
   try{
-   if(scope!==snapshot())return;
    const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
    const result=await localPost('/api/conversation',{
     mode:'deployment',guide:kind,...currentRepoReview(),target:project.probe?.reachable?project.target:'',
     ...projectSourceContext(),
-    ...(workflow?.phase?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),
+    ...workflowConversationFields(workflow),
     messages:projectConversation.messages(request)
-   });
+   },controller.signal);
    if(!card.isConnected||scope!==snapshot())return;
    const reply=splitDeploymentReply(result.reply);
    if(['sequence','choose'].includes(kind)&&(!reply.question||reply.body.split(/\s+/).length>45||/[?]/.test(reply.body)||/^\s*[-*#]\s/m.test(reply.body)))throw Error('Invalid guided turn');
    renderDecisionReply(node,result.reply);
    labelModelReply(card.closest('article')||card);
    projectConversation.remember(chatEpoch,request,result.reply);
+   if(reply.question)projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
   }catch(_){
    if(!card.isConnected)return;
+   if(controller.signal.aborted){node.textContent='';return;}
    node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
    retry.hidden=false;
-  }
+  }finally{if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;}
  }
  retry.addEventListener('click',run);
  await run();
@@ -282,9 +294,10 @@ async function deploymentGuidance(card,kind,request){
 async function talk(mode,message,where,{view=''}={}){
  const desc=lane[mode];
  if(desc.busy)return;
+ if(mode==='deployment')pendingDeploymentGuidance?.abort();
  const chatEpoch=mode==='deployment'?activeConversation():null;
  const currentProject=()=>mode==='side'||chatEpoch===activeConversation();
- const actionScope=()=>JSON.stringify([activeConversation(),project.target,project.probe?.reachable,pendingCloud]);
+ const actionScope=()=>JSON.stringify([activeConversation(),project.target,project.probe?.reachable,pendingCloud,window.drydockWorkflow?.chatContext()?.scope]);
  const requestedActionScope=mode==='deployment'?actionScope():null;
  desc.busy=true;
  const button=(mode==='side'?sideForm:targetForm).querySelector('[type=submit]');
@@ -301,8 +314,9 @@ async function talk(mode,message,where,{view=''}={}){
   const sshContext=mode==='deployment'&&!view&&(draft||chosenCloud||workflow?.phase==='target')?sshContextFor(draft,draft?.target||chosenCloud):null;
   const result=await localPost('/api/conversation',{
    mode,...(mode==='deployment'?currentRepoReview():{}),
+   ...(mode==='deployment'&&!view&&workflow?.focus&&wantsPlanningOptions(message)?{guide:'options'}:{}),
    ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),
-   ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
+   ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...workflowConversationFields(workflow,phase),messages
   });
   wait.remove();
   if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
@@ -314,6 +328,9 @@ async function talk(mode,message,where,{view=''}={}){
    if(!result.reply.includes('\`\`\`'))renderDecisionReply(card.querySelector('.message-text'),result.reply);
    highlightDeploymentReply(card.querySelector('.message-text'),draft);
    projectConversation.remember(chatEpoch,message,result.reply);
+   const asked=splitDeploymentReply(result.reply).question;
+   // The active decision is app-owned; an unrelated explanation cannot replace it.
+   if(asked&&workflow?.focus&&wantsPlanningOptions(message))projectConversation.ask(chatEpoch,workflow.scope,asked);
   }
   else desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'&&view){
@@ -340,11 +357,6 @@ async function talk(mode,message,where,{view=''}={}){
     cloudConnectionActions(card,chosenCloud);
    }else if(!project.probe?.reachable&&/\b(?:which|where|options|target|server)\b/i.test(message)){
     suggestTargets(card,targetHint(message));
-   }
-   const noteScope=window.drydockWorkflow?.captureTaskAnswer();
-   if(noteScope&&message.length<=320&&!/[?]/.test(message)&&!/^(?:open|show|review|what|which|why|how|can|could|should)\b/i.test(message)){
-    const save=add('button','Save answer to current task',card,'rail-action');save.type='button';
-    save.addEventListener('click',()=>{if(window.drydockWorkflow?.saveTaskAnswer(noteScope,message))save.remove();});
    }
 
   }
@@ -552,7 +564,7 @@ async function reviewGitHubSource(url,repoCard,r){
  const update=add('strong','Drydock is reading the source files…',status);
  const retry=add('button','Retry model source review',repoCard,'rail-action');retry.type='button';retry.hidden=true;
  function showTargetButton(parent){
-  const next=add('button',project.probe?.reachable&&!project.pending?'Continue to one decision':'Choose a deployment target',parent,'rail-action');next.type='button';
+  const next=add('button',project.probe?.reachable&&!project.pending?'Plan deployment':'Choose a deployment target',parent,'rail-action');next.type='button';
   next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
  }
  async function run(){
@@ -561,6 +573,9 @@ async function reviewGitHubSource(url,repoCard,r){
    if(!repoCard.isConnected||project.repo!==r.Repo)return false;
    const groups=[['Stack',report.Summary?.stack],['Recommended deployment',report.Summary?.deployment],['What to confirm',report.Summary?.confirm]];
    if(groups.some(([,items])=>!Array.isArray(items)||!items.length))throw Error('Unexpected model review');
+   const database=window.drydockWorkflow?.chatContext()?.memory?.decisions?.database;
+   if((database==='sqlite'||database==='postgres')&&/\b(?:database|sqlite|postgres(?:ql)?)\b/i.test(groups[2][1][0]))
+    groups[2]=['Recorded choice',['Database: '+(database==='sqlite'?'SQLite':'PostgreSQL')]];
    status.remove();retry.remove();
    const snippet=groups.flatMap(([label,items])=>[label,...items]).join(' · ').slice(0,650);
    if(!maybeCredential.test(snippet))reviewedPublicSource={repo:r.Repo,summary:snippet};
@@ -650,6 +665,13 @@ targetForm.addEventListener('submit',async e=>{
   else if(side[1])sideInput.value=side[1];
   return;
  }
+ if(/^(?:please )?(?:show(?: me)?|view|open|list) (?:my |the |an )?(?:existing |saved )(?:ssh |connection |server )?profiles?[.!?]?$/i.test(msg)){
+  showWorkspaceFromChat('cloud',msg,{receipt:false});
+  const setup=document.getElementById('ssh-setup');setup.open=true;setup.querySelector('summary')?.focus();
+  return;
+ }
+ if(/^(?:please )?(?:prepare|write|draft|generate) (?:the |next )?(?:deployment files?|drafts?)[.!]?$/i.test(msg)&&window.drydockWorkflow?.prepareNextDraft(msg))return;
+ if(window.drydockWorkflow?.acceptPlanningAnswer(msg))return;
  const view=chatWorkspaceIntent(msg);
  if(view){await talk('deployment',msg,thread,{view});return;}
  const currentDraft=sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
