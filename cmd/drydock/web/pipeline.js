@@ -188,6 +188,35 @@
   const tasks=deploymentRecipeTasks(planChoices(key),project.facts?.Signals||[]);
   return tasks.find(task=>!saved.reviewed.includes(task.id))||null;
  }
+ let awaitingBatch=null;
+ function handlePlanBatch(message){
+  if(awaitingBatch&&/^(?:yes[,]? )?(?:confirm|save)(?: (?:those|these|the))?(?: (?:two|three|four|all))? (?:plan )?choices[.!]?$/i.test(message.trim())){
+   const pending=awaitingBatch;
+   showMessage(thread,'user',message);
+   pending.commit();
+   return true;
+  }
+  const intent=deploymentRecipeIntent(message);
+  if(!intent?.choices||Object.keys(intent.choices).length<2||!project.repoFresh||!project.probe?.reachable||project.pending||!planKey()||maybeCredential.test(message))return false;
+  const scope=()=>JSON.stringify([planKey(),project.repoFresh,project.probe?.reachable,project.pending,planningSourceRevision(),planChoices(planKey())]);
+  const context=scope();
+  awaitingBatch?.button && (awaitingBatch.button.disabled=true);
+  showMessage(thread,'user',message);
+  const labels=textByStep.flatMap(step=>step.choices.filter(([value])=>intent.choices[step.id]===value).map(([,label])=>label));
+  const card=showMessage(thread,'assistant','Proposed plan choices: '+labels.join(' · ')+'. Nothing has been saved or run.');
+  const commit=()=>{
+   if(awaitingBatch?.commit!==commit||!card.isConnected||context!==scope()){
+    awaitingBatch=null;button.disabled=true;
+    showMessage(thread,'assistant','The project or plan changed. Please restate the choices. Nothing was saved.');
+    return;
+   }
+   awaitingBatch=null;button.disabled=true;
+   composeDeployment(message,{...intent,alreadyEchoed:true});
+  };
+  const button=action(card,'Confirm plan choices',commit);
+  awaitingBatch={button,commit};
+  return true;
+ }
  function composeDeployment(input,intent=deploymentRecipeIntent(input)){
   if(!intent||!project.repoFresh||!project.repo||!project.probe?.reachable||project.pending||!planKey())return false;
   if(pendingCloud&&pendingCloud!==project.target)return false;
@@ -801,7 +830,7 @@
    milestones,files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:planningSourceRevision()};
  }
- window.drydockWorkflow={taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){

@@ -818,7 +818,7 @@ targetForm.addEventListener('submit',async e=>{
    showMessage(thread,'assistant','There’s no active task to save this to, or the note needs to be shorter. Nothing was saved.');
   return;
  }
- if(window.drydockWorkflow?.composeDeployment(msg))return;
+ if(window.drydockWorkflow?.handlePlanBatch(msg)||window.drydockWorkflow?.composeDeployment(msg))return;
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
  if(window.drydockWorkflow?.acceptTypedChoice(msg))return;

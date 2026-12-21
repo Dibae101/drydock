@@ -153,9 +153,9 @@ function deploymentRecipeIntent(input){
  else if(edit&&/\s(?:to|with|for)\s/.test(msg))msg=msg.split(/\s(?:to|with|for)\s/).at(-1);
  const choices={};
  const labels={
-  infrastructure:[['terraform',/\bterraform\b/],['opentofu',/\bopen\s?tofu\b/],['pulumi',/\bpulumi\b/],['ansible',/\bansible\b/],['existing',/\b(?:skip (?:terraform|iac|infrastructure)|no (?:terraform|iac)|existing (?:target|infrastructure)|without (?:terraform|iac))\b/]],
+  infrastructure:[['terraform',/\bterraform\b/],['opentofu',/\bopen\s?tofu\b/],['pulumi',/\bpulumi\b/],['ansible',/\bansible\b/],['existing',/\b(?:skip (?:terraform|iac|infrastructure)|no (?:terraform|iac)|existing (?:target|infrastructure)|(?:reuse|keep|use) (?:it|this (?:computer|machine)|the existing (?:target|server)) as[- ]is|without (?:terraform|iac))\b/]],
   build:[['jenkins',/\bjenkins\b/],['github-actions',/\bgithub actions\b/],['gitlab-runner',/\bgitlab(?: ci| runner)?\b/],['manual',/\b(?:manual build|prebuilt artifact|skip ci|no ci)\b/]],
-  delivery:[['docker',/\b(?:docker(?: compose)?|compose)\b/],['kubernetes',/\b(?:kubernetes|k8s)\b/],['argocd',/\bargo\s?cd\b/],['flux',/\bflux\b/],['native',/\b(?:run natively|native service|without docker|no docker)\b/]],
+  delivery:[['docker',/\b(?:docker(?: compose)?|compose)\b/],['kubernetes',/\b(?:kubernetes|k8s)\b/],['argocd',/\bargo\s?cd\b/],['flux',/\bflux\b/],['native',/\b(?:run natively|native (?:service|delivery)|without docker|no docker)\b/]],
   monitoring:[['prometheus',/\bprometheus\b/],['grafana',/\bgrafana\b/],['otel',/\b(?:opentelemetry|otel)\b/],['existing',/\b(?:skip monitoring|no monitoring|existing monitoring)\b/]]
  };
  for(const [stage,options] of Object.entries(labels)){
@@ -168,7 +168,7 @@ function deploymentRecipeIntent(input){
  }
  if(!Object.keys(choices).length)return null;
  if(/\b(?:do not|don't|never)\b/.test(msg))return null;
- if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:use|choose|deploy|skip|run|no\b)/.test(msg)&&
+ if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:reuse|keep|use|choose|deploy|skip|run|no\b)/.test(msg)&&
     !Object.values(labels).flat().some(([id])=>id===msg))return null;
  if(/\bor\b/.test(msg))return {ambiguous:'tools'};
  return {choices,edit:edit||!!contrast};

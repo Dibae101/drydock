@@ -229,3 +229,10 @@ test('plain static native plan validates assets without manufacturing a service'
  assert.ok(plan(choices,[...evidence,'Node.js package manifest']).some(x=>x.id==='delivery-native'));
  assert.ok(plan({...choices,delivery:'docker'},evidence).some(x=>x.id==='delivery-docker'));
 });
+
+test('explicit existing machine, CI and native delivery resolve as a single batch',()=>{
+ const parse=drydockIntent('deploymentRecipeIntent');
+ const answer=parse('Reuse this computer as-is, use GitHub Actions for CI, and use native delivery for this local static-site rehearsal.');
+ assert.deepEqual(JSON.parse(JSON.stringify(answer.choices)),{infrastructure:'existing',build:'github-actions',delivery:'native'});
+ assert.equal(parse('Can we reuse this computer as-is and use GitHub Actions for CI?'),null);
+});
