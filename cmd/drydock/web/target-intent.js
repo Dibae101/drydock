@@ -109,6 +109,13 @@ function mergeSSHDraft(previous,fields,scope,target){
  const replacing=fields?.host&&previous?.host&&fields.host!==previous.host;
  return {...(same&&!replacing?previous:{}),...fields,scope,target};
 }
+// App-owned fallback uses only validated fields and never attempts a connection.
+function sshDraftNextStep(draft){
+ if(draft.host&&draft.user)return ['SSH details captured. Use the guide below to verify the host fingerprint and connection.',''];
+ if(draft.host)return ['I have the server address. It has not been checked.','What is the SSH username?'];
+ if(draft.user)return ['I have the SSH username.','What is the server hostname or IP address?'];
+ return ['No connection check has run.','What is the server hostname or IP address and SSH username?'];
+}
 function sshDraftReplyFits(reply,draft){
  if(sshReplyNamesAnotherIP(reply,draft.host))return false;
  const questions=reply.match(/[^!?.]+[?]/g)||[];

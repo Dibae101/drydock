@@ -32,12 +32,16 @@ function projectSourceContext(){
 let pendingCloud='', pendingTargetActions=null;
 let reviewedPublicSource=null;
 function currentRepoReview(){return project.repoFresh&&reviewedPublicSource?.repo===project.repo?{repoReview:reviewedPublicSource.summary}:{};}
-let sshChatDraft=null;
+let sshChatDraft=null, pendingSSHGuidance=null, sshPromptCard=null;
 // Connection fields belong only to this live chat. Discard legacy drafts
 // without reading them; saved profiles are a separate explicit action.
 try{sessionStorage.removeItem('drydock:ssh-chat-draft');}catch(_){}
 function sshDraftScope(){return JSON.stringify([project.repo,project.facts?.ImportID||'']);}
 function resetSSHChat(){
+ pendingSSHGuidance?.abort();pendingSSHGuidance=null;
+ if(sshPromptCard?.dataset.sshPending==='true')sshPromptCard.remove();
+ else sshPromptCard?.querySelector('.ssh-draft-controls button')?.remove();
+ sshPromptCard=null;
  sshChatDraft=null;window.drydockSSHChat?.clear();
 }
 document.addEventListener('drydock:workspace-reset',()=>{projectConversation.clear();resetSSHChat();clearPendingCloud();});
@@ -74,7 +78,6 @@ function highlightDeploymentReply(node,draft){
   strong.textContent=part.text;return strong;
  }));
 }
-let sshPromptCard=null;
 function labelModelReply(card){
  const label=card.querySelector('.message-label');
  if(label)label.textContent=card.closest('#btw-thread')?'Drydock · Side chat':'Drydock';
@@ -94,12 +97,21 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  window.drydockSSHChat?.clear();
  const superseded=sshPromptCard;
  const card=existing||showMessage(thread,'assistant','Drydock is reading your SSH details…');
- if(superseded&&superseded!==card&&superseded.dataset.sshPending==='true')superseded.remove();
+ if(superseded&&superseded!==card){
+  if(superseded.dataset.sshPending==='true')superseded.remove();
+  else superseded.querySelector('.ssh-draft-controls button')?.remove();
+ }
  sshPromptCard=card;
  const body=card.querySelector('.message-text');
+ card.querySelector('.ssh-draft-controls')?.remove();
+ card.querySelector('.deployment-next-question')?.remove();
+ pendingSSHGuidance?.abort();
+ const controller=new AbortController();
+ pendingSSHGuidance=controller;
  body.textContent='Drydock is reading your SSH details…';
  card.dataset.sshPending='true';
- const current=()=>sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
+ const current=()=>!controller.signal.aborted&&card.isConnected&&sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
+ const dismissStale=()=>{if(sshPromptCard!==card)card.remove();};
  const chatEpoch=activeConversation();
  let reply=modelReply;
  const fits=answer=>answer&&!maybeCredential.test(answer)&&sshDraftReplyFits(answer,d);
@@ -111,31 +123,37 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
     sshContext:sshContextFor(d,d.target,true),
     messages:projectConversation.messages(request)
    },controller.signal);
-   if(!current()){card.remove();return;}
+   if(!current()){dismissStale();return;}
    const proposed=message?groundedSSHHint(response.ssh,message)?.details:null;
    if(proposed)for(const key of ['host','user','port'])if(!d[key]&&proposed[key])d[key]=proposed[key];
    reply=response.reply;
   }catch(_){reply='';}
- }
- if(!current()){card.remove();return;}
+  finally{if(pendingSSHGuidance===controller)pendingSSHGuidance=null;}
+ }else if(pendingSSHGuidance===controller)pendingSSHGuidance=null;
+ if(!current()){dismissStale();return;}
  delete card.dataset.sshPending;
  window.drydockSSHChat?.prefill(d.target,d);
  const ready=!!(d.host&&d.user);
+ const controls=add('div','',card,'ssh-draft-controls');
  if(fits(reply)){
-  labelModelReply(card);body.textContent=reply;
+  labelModelReply(card);renderDecisionReply(body,reply);
   if(message)projectConversation.remember(chatEpoch,message,reply);
  }else{
   card.dataset.origin='notice';
-  body.textContent='The next setup reply was unavailable. Your draft is unchanged.';
-  const retry=add('button','Retry guidance',card,'rail-action');
-  retry.type='button';
-  retry.addEventListener('click',()=>{if(current()){retry.remove();void presentSSHChat({message,existing:card});}});
+  const [summary,question]=sshDraftNextStep(d);
+  body.textContent=summary;
+  if(question)add('strong',question,add('p','',controls,'message-text deployment-next-question'));
+  if(!ready){
+   const retry=add('button','Retry model guidance',controls,'rail-action');
+   retry.type='button';
+   retry.addEventListener('click',()=>{if(current())void presentSSHChat({message,existing:card});});
+  }
  }
  highlightDeploymentReply(body,d);
  if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
- else if(d.host){add('small','SSH draft · '+d.host+' · username needed',card,'muted');}
- else if(draftProfiles?.[d.target]&&!d.user&&!d.port){
-  const saved=add('button','Check saved '+serverNames[d.target]+' connection',card,'rail-action');saved.type='button';
+ else if(d.host&&fits(reply)){add('small','SSH draft · '+d.host+' · username needed',controls,'muted');}
+ else if(draftProfiles?.[d.target]&&!d.user&&!d.host&&!d.port){
+  const saved=add('button','Check saved '+serverNames[d.target]+' connection',controls,'rail-action');saved.type='button';
   saved.addEventListener('click',()=>{if(current()&&!d.host&&!d.user&&!d.port&&!checkingTarget&&!lane.deployment.busy)chooseTarget(d.target);});
  }
  card.scrollIntoView({block:'nearest'});

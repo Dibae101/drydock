@@ -182,3 +182,10 @@ test('username first during target intake merges with the next bare IP',()=>{
  assert.equal(next.user,'ubuntu');
  assert.equal(next.host,'192.0.2.111');
 });
+
+test('SSH guidance can continue with one missing field if the model is unavailable',()=>{
+ const next=drydockIntent('sshDraftNextStep');
+ assert.equal(next({host:'192.0.2.134'})[1],'What is the SSH username?');
+ assert.equal(next({user:'ubuntu'})[1],'What is the server hostname or IP address?');
+ assert.equal(next({host:'192.0.2.134',user:'ubuntu'})[1],'');
+});
