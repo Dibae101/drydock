@@ -190,3 +190,47 @@ func TestSavedSSHProfileSummaryIsLocalAndNeverIncludesPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestGenericLinuxServerKeepsProfilesAndTrustSeparate(t *testing.T) {
+	for target, want := range map[string]string{
+		"server": "ssh-server.json", "aws": "ssh-aws.json", "azure": "ssh-azure.json",
+	} {
+		path, err := profilePath(target)
+		if err != nil || path != filepath.Join(".drydock", want) {
+			t.Fatalf("%s: %q %v", target, path, err)
+		}
+	}
+	if _, err := profilePath("../server"); err == nil {
+		t.Fatal("unexpected provider accepted")
+	}
+
+	t.Setenv("DRYDOCK_SERVER_SSH_HOST", "fixture-server.example")
+	t.Setenv("DRYDOCK_SERVER_SSH_USER", "deploy")
+	t.Setenv("DRYDOCK_SERVER_SSH_KEY", "/tests/private/key")
+	t.Setenv("DRYDOCK_SERVER_KNOWN_HOSTS", "/tests/private/trusted-hosts")
+	p, configured, err := loadSSHProfile("server")
+	if err != nil || !configured || p.Host != "fixture-server.example" {
+		t.Fatalf("generic profile not loaded: %v %v", configured, err)
+	}
+	if p.scope("server") == p.scope("aws") || !strings.Contains(strings.Join(p.args(), " "), "StrictHostKeyChecking=yes") {
+		t.Fatal("generic target lost scope isolation or trusted host check")
+	}
+
+	request := httptest.NewRequest("GET", "/api/readiness?target=server&auth=key&profile="+p.scope("aws"), nil)
+	request.Header.Set("X-Drydock-Check", "readiness")
+	result := httptest.NewRecorder()
+	mux := http.NewServeMux()
+	registerTargets(mux)
+	mux.ServeHTTP(result, request)
+	if result.Code != 200 || !strings.Contains(result.Body.String(), "does not match the saved profile") {
+		t.Fatalf("mismatched scope not rejected: %d %s", result.Code, result.Body.String())
+	}
+
+	request = httptest.NewRequest("GET", "http://localhost:8765/api/workspace/profiles", nil)
+	request.Header.Set("X-Drydock-Workspace", "profiles")
+	result = httptest.NewRecorder()
+	workspaceProfiles(result, request)
+	if result.Code != 200 || !strings.Contains(result.Body.String(), p.scope("server")) || strings.Contains(result.Body.String(), "/tests/private/") {
+		t.Fatalf("generic profile scope unavailable: %d %s", result.Code, result.Body.String())
+	}
+}

@@ -15,6 +15,9 @@ function deploymentTargetIntent(text, pending=''){
   const provider=/\b(?:azure|aks)\b/.test(msg)?'azure':/\b(?:gcp|google cloud|gke)\b/.test(msg)?'gcp':/\b(?:aws|eks)\b/.test(msg)?'aws':'';
   return {action:'cloud',target:provider};
  }
+ if(/^(?:i|we) (?:already )?have (?:an? )?(?:existing )?(?:linux )?server (?:to |for )?(?:deploy|deployment|hosting|run)(?:\b.*)?$/.test(msg)||
+  /^(?:(?:please|i want to|i need to|let's) )?(?:deploy|host|run)(?: (?:the |my |this |an? )?(?:app|application|project))? (?:to|on) (?:an? |my |the )?(?:existing )?(?:linux )?server$/.test(msg))
+  return pending?{action:'offer',target:pending}:{action:'server'};
  if(/^(?:(?:please|let's|i want to|i need to) )?connect(?: to)? (?:my |an? |the )?(?:existing )?(?:linux )?(?:server|vm)$/.test(msg)&&!pending)
   return {action:'server'};
  if(/^(?:i|we) (?:already )?have (?:an? )?(?:existing )?(?:linux )?(?:server|vm)(?: to connect to)?$/.test(msg))
@@ -95,8 +98,58 @@ function mergeSSHDraft(previous,fields,scope,target){
 }
 function recoverSSHDraft(saved,scope,now=Date.now()){
  if(!saved||saved.scope!==scope||!Number.isFinite(saved.at)||saved.at>now||now-saved.at>30*60*1000||
-   !['','aws','azure'].includes(saved.target)||('host'in saved&&(typeof saved.host!=='string'||!sshDraftHost(saved.host)))||
+   !['','server','aws','azure'].includes(saved.target)||('host'in saved&&(typeof saved.host!=='string'||!sshDraftHost(saved.host)))||
    ('user'in saved&&(typeof saved.user!=='string'||!/^[a-z_][\w.-]{0,63}$/i.test(saved.user)))||
    ('port'in saved&&(!Number.isInteger(saved.port)||saved.port<1||saved.port>65535)))return null;
  return {scope,target:saved.target,...(saved.host?{host:saved.host}:{}),...(saved.user?{user:saved.user}:{}),...(saved.port?{port:saved.port}:{})};
+}
+
+// Interpret explicit deployment decisions, not tool comparisons or questions.
+function deploymentRecipeIntent(input){
+ let msg=input.toLowerCase().trim().replace(/[.!]+$/,'');
+ if(!msg||msg.length>850||msg.includes('?')||/\b(?:versus|vs|compare|difference|whether|not sure|maybe)\b/.test(msg)||
+  /^(?:what|which|why|how|should|would|could|can (?:i|we))\b/.test(msg))return null;
+ if(/^(?:please )?(?:show(?: me)?|create|draft|make|generate|build|plan) (?:the |a |my )?(?:deployment (?:plan|pipeline|workflow)|pipeline|workflow|plan (?:for deployment|for this project))$/.test(msg))
+  return {choices:{},request:true};
+ const edit=/^(?:please )?(?:switch|change|replace|swap)\b/.test(msg);
+ const contrast=msg.match(/\s+instead of\s+/);
+ if(contrast)msg=msg.slice(0,contrast.index);
+ else if(edit&&/\s(?:to|with|for)\s/.test(msg))msg=msg.split(/\s(?:to|with|for)\s/).at(-1);
+ const choices={};
+ const labels={
+  infrastructure:[['terraform',/\bterraform\b/],['opentofu',/\bopen\s?tofu\b/],['pulumi',/\bpulumi\b/],['ansible',/\bansible\b/],['existing',/\b(?:skip (?:terraform|iac|infrastructure)|no (?:terraform|iac)|existing (?:target|infrastructure)|without (?:terraform|iac))\b/]],
+  build:[['jenkins',/\bjenkins\b/],['github-actions',/\bgithub actions\b/],['gitlab-runner',/\bgitlab(?: ci| runner)?\b/],['manual',/\b(?:manual build|prebuilt artifact|skip ci|no ci)\b/]],
+  delivery:[['docker',/\b(?:docker(?: compose)?|compose)\b/],['kubernetes',/\b(?:kubernetes|k8s)\b/],['argocd',/\bargo\s?cd\b/],['flux',/\bflux\b/],['native',/\b(?:run natively|native service|without docker|no docker)\b/]],
+  monitoring:[['prometheus',/\bprometheus\b/],['grafana',/\bgrafana\b/],['otel',/\b(?:opentelemetry|otel)\b/],['existing',/\b(?:skip monitoring|no monitoring|existing monitoring)\b/]]
+ };
+ for(const [stage,options] of Object.entries(labels)){
+  let found=options.filter(([,re])=>re.test(msg)).map(([id])=>id);
+  if(stage==='infrastructure'&&found.includes('existing')&&/\b(?:skip|no|without) (?:terraform|iac|infrastructure)\b/.test(msg))found=['existing'];
+  if(stage==='delivery'&&found.includes('native')&&/\b(?:without|no) docker\b/.test(msg))found=found.filter(id=>id!=='docker');
+  if(stage==='delivery'&&found.includes('kubernetes')&&found.includes('docker')&&/\b(?:docker images?|build (?:with|using) docker)\b/.test(msg))found=found.filter(id=>id!=='docker');
+  if(found.length>1)return {ambiguous:stage};
+  if(found.length)choices[stage]=found[0];
+ }
+ if(!Object.keys(choices).length)return null;
+ if(/\b(?:do not|don't|never)\b/.test(msg))return null;
+ if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:use|choose|deploy|skip|run|no\b)/.test(msg)&&
+    !Object.values(labels).flat().some(([id])=>id===msg))return null;
+ if(/\bor\b/.test(msg))return {ambiguous:'tools'};
+ return {choices,edit:edit||!!contrast};
+}
+function deploymentRecipeTasks(choices,signals=[]){
+ const django=signals.includes('Django entry point (manage.py)');
+ const tasks=[{
+  id:'app',title:django?'Confirm Django production settings':'Confirm how the app runs',
+  detail:django?'Confirm the Django settings module, database, static files, migrations and health endpoint. Keep secrets outside the repository.':'Confirm the application directory, build/test commands, service port and required environment settings.'
+ }];
+ const infra={terraform:'Terraform',opentofu:'OpenTofu',pulumi:'Pulumi',ansible:'Ansible'};
+ if(infra[choices.infrastructure])tasks.push({id:'infra-'+choices.infrastructure,title:'Define the '+infra[choices.infrastructure]+' scope',detail:'Keep the verified server as the destination. Decide whether this tool should manage any existing resources or be guidance-only. No provisioning, import or apply without a separately reviewed plan.'});
+ const delivery={docker:['Prepare Docker deployment files','Draft the Dockerfile and Compose settings as needed. Pin the runtime and rehearse build, startup and health checks.'],kubernetes:['Prepare Kubernetes manifests','Confirm the intended cluster and namespace. A verified SSH server is not proof of cluster access. Validate manifests before any apply.'],argocd:['Prepare the Argo CD delivery plan','Confirm the cluster, namespace and Git source before drafting a sync plan.'],flux:['Prepare the Flux delivery plan','Confirm the cluster, namespace and Git source before drafting reconciliation manifests.'],native:['Prepare the native service','Draft the service and runtime setup for the verified target.']};
+ if(delivery[choices.delivery])tasks.push({id:'delivery-'+choices.delivery,title:delivery[choices.delivery][0],detail:delivery[choices.delivery][1]});
+ const build={jenkins:['Prepare the Jenkins pipeline','Confirm where Jenkins runs, its trusted checkout credentials, build agent and artifact destination. Draft a Jenkinsfile that tests before publishing or deploying.'],'github-actions':['Prepare GitHub Actions CI','Draft a workflow that tests the build and produces a versioned release artifact.'],'gitlab-runner':['Prepare GitLab CI','Confirm the runner, then draft build and test jobs for a versioned artifact.'],manual:['Review the build artifact','Identify the artifact, source revision and test evidence.']};
+ if(build[choices.build])tasks.push({id:'build-'+choices.build,title:build[choices.build][0],detail:build[choices.build][1]});
+ if(choices.monitoring&&choices.monitoring!=='existing')tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
+ tasks.push({id:'review',title:'Review release, health check and rollback',detail:'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
+ return tasks;
 }

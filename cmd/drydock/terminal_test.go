@@ -13,7 +13,7 @@ func TestTerminalDispatchesOnlyFixedReadOnlyCommands(t *testing.T) {
 	calls := 0
 	registerTerminal(mux, func(_ context.Context, target, script, scope, auth string) (commandOutput, error) {
 		calls++
-		if target != "aws" || script != "uname -srm" || scope != strings.Repeat("a", 64) || auth != "agent" {
+		if (target != "aws" && target != "server") || script != "uname -srm" || scope != strings.Repeat("a", 64) || auth != "agent" {
 			t.Fatalf("unexpected dispatch: %q %q", target, script)
 		}
 		return commandOutput{Status: "completed", Output: "Linux example"}, nil
@@ -37,6 +37,7 @@ func TestTerminalDispatchesOnlyFixedReadOnlyCommands(t *testing.T) {
 		{host, "", `{"target":"aws","id":"system"}`, 403},
 		{host, origin, `{"target":"invalid","id":"system"}`, 400},
 		{host, origin, `{"target":"aws","id":"system"}`, 409},
+		{host, origin, `{"target":"server","id":"system"}`, 409},
 		{host, origin, `{"target":"aws","id":"not-in-catalog"}`, 400},
 		{host, origin, `{"target":"aws","id":"system","command":"user supplied"}`, 400},
 	} {
@@ -50,6 +51,10 @@ func TestTerminalDispatchesOnlyFixedReadOnlyCommands(t *testing.T) {
 	res := send(host, origin, `{"target":"aws","id":"system","auth":"agent","profile":"`+strings.Repeat("a", 64)+`"}`)
 	if res.Code != 200 || calls != 1 || !strings.Contains(res.Body.String(), "Linux example") {
 		t.Fatalf("missing command result: %d %s", res.Code, res.Body.String())
+	}
+	res = send(host, origin, `{"target":"server","id":"system","auth":"agent","profile":"`+strings.Repeat("a", 64)+`"}`)
+	if res.Code != 200 || calls != 2 {
+		t.Fatalf("generic server did not use bounded terminal dispatch: %d %s", res.Code, res.Body.String())
 	}
 }
 

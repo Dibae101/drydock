@@ -51,7 +51,7 @@ function sshConversation(message,details=null,{echo=true,provider=''}={}){
  if(intent?.action==='cloud')return false;
  const hint=targetHint(message);
  const target=provider||(Object.hasOwn(serverNames,hint)?hint:'')||pendingCloud||
-   (sshChatDraft?.scope===sshDraftScope()?sshChatDraft.target:'');
+   (sshChatDraft?.scope===sshDraftScope()?sshChatDraft.target:'')||(details?'server':'');
  if(!details){
   if(!sshChatDraft||sshChatDraft.scope!==sshDraftScope()||!target||sshChatDraft.target!==target||
      !/^(?:(?:please|can you|could you) )?(?:how (?:do|can) i (?:ssh|connect|(?:create|save) (?:an? |the )?(?:ssh )?profile)|(?:show|give) (?:me )?(?:the )?(?:(?:ssh|connection) )?(?:commands|steps)|(?:set up|configure) ssh)\b/i.test(message))return false;
@@ -64,14 +64,7 @@ function sshConversation(message,details=null,{echo=true,provider=''}={}){
 }
 function presentSSHChat(){
  const d=sshChatDraft;
- if(!d.target){
-  const card=showMessage(thread,'assistant','I’ve noted '+(d.host&&d.user?'the server address and username':d.host?'the server address':d.user?'the username':'the SSH port')+'. Is this an AWS EC2 instance or an Azure VM?');
-  const options=optionalChatSuggestions(card);
-  for(const [id,label] of Object.entries(serverNames))setupChoice(options,label,'Use the details you shared',()=>{
-   if(sshChatDraft===d&&d.scope===sshDraftScope()){d.target=id;rememberSSHChat();presentSSHChat();}
-  });
-  return;
- }
+ if(!d.target)d.target='server';
  pendingCloud=d.target;
  pendingTargetActions?.remove();
  window.drydockSSHChat?.prefill(d.target,d);
@@ -193,7 +186,7 @@ async function deploymentGuidance(card,kind,request){
    const result=await localPost('/api/conversation',{
     mode:'deployment',guide:kind,target:project.probe?.reachable?project.target:'',
     ...(project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),
-    ...(workflow?.phase?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),
+    ...(workflow?.phase?{phase:workflow.phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),
     messages:[{role:'user',content:request}]
    });
    if(!card.isConnected||scope!==JSON.stringify([project.repo,project.target,window.drydockWorkflow?.chatContext()]))return;
@@ -235,7 +228,7 @@ async function talk(mode,message,where){
    host:!!draft?.host,user:!!draft?.user,target:draft?.target||chosenCloud
   }:null;
   const result=await localPost('/api/conversation',{
-   mode,...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{})}:{}),messages
+   mode,...(sshContext?{sshContext}:{}),...(mode==='deployment'&&project.repoFresh&&project.repo?{source:archiveID.test(project.repo)?'zip':'github'}:{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...(phase?{phase,...(workflow.memory?{memory:workflow.memory}:{}),...(workflow.task?{task:workflow.task}:{})}:{}),messages
   });
   wait.remove();
   if(mode==='deployment'&&conversationScope()!==workflowScope)return;
@@ -263,6 +256,11 @@ async function talk(mode,message,where){
     suggestTargets(card,targetHint(message));
    }
    const current=window.drydockWorkflow?.chatContext();
+   const noteScope=window.drydockWorkflow?.captureTaskAnswer();
+   if(noteScope&&message.length<=320&&!/[?]/.test(message)&&!/^(?:open|show|review|what|which|why|how|can|could|should)\b/i.test(message)){
+    const save=add('button','Save answer to current task',card,'rail-action');save.type='button';
+    save.addEventListener('click',()=>{if(window.drydockWorkflow?.saveTaskAnswer(noteScope,message))save.remove();});
+   }
    if(current?.label){
     const resume=add('button','Back to '+current.label,card,'rail-action');
     resume.type='button';
@@ -287,11 +285,11 @@ function targetHint(message){
  ].filter(([,match])=>match.test(message));
  return targets.length===1?targets[0][0]:'';
 }
-const serverNames={aws:'AWS EC2',azure:'Azure VM'};
+const serverNames={server:'Linux server',aws:'AWS EC2',azure:'Azure VM'};
 function offerCloudConnection(id,{echo=true,intro=''}={}){
- if(echo)showMessage(thread,'user','Connect an '+serverNames[id]);
+ if(echo)showMessage(thread,'user',id==='server'?'Connect an existing Linux server':'Connect to '+serverNames[id]);
  pendingCloud=id;
- const card=showMessage(thread,'assistant',(intro?intro+' ':'')+'Let’s connect to your '+serverNames[id]+' server first. '+
+ const card=showMessage(thread,'assistant',(intro?intro+' ':'')+'Let’s connect to your '+serverNames[id]+(id==='server'?'':' server')+' first. '+
   (draftProfiles?.[id]?'Set up SSH for a new server, or check your saved connection.':'Set up SSH with the server address and username. You’ll verify the connection before we move on.'));
  cloudConnectionActions(card,id);
  card.scrollIntoView({block:'nearest'});
@@ -364,16 +362,14 @@ function setupChoice(group,label,detail,select){
  return b;
 }
 function offerServerTypes(card=null,onSelect=null){
- clearPendingCloud();
- card??=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
- const group=add('div','',card,'suggested-targets setup-choice-group');
- for(const [id,title] of Object.entries(serverNames)){
-  setupChoice(group,title,'Connect an existing server over SSH',()=>onSelect?onSelect(id):offerCloudConnection(id));
+ const id='server';
+ if(onSelect){onSelect(id);return;}
+ if(!card)card=showMessage(thread,'assistant','We’ll connect directly over SSH. What are the server’s address and login username?');
+ pendingCloud=id;
+ if(sshChatDraft?.scope!==sshDraftScope()||sshChatDraft.target!==id){
+  sshChatDraft={scope:sshDraftScope(),target:id};rememberSSHChat();
  }
- setupChoice(group,'Another Linux host','See what Drydock supports today',()=>{
-  const help=showMessage(thread,'assistant','Drydock currently saves SSH connections for AWS EC2 and Azure VMs. A different VPS or a server on your network isn’t supported in this build. You can still use this computer or review cloud account options.');
-  suggestTargets(help);
- });
+ cloudConnectionActions(card,id);
  card.scrollIntoView({block:'nearest'});
 }
 function offerCloudAccounts(provider='',card=null){
@@ -485,7 +481,7 @@ async function scanRepo(url,{cloud=''}={}){
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   if(r.Description)add('p',r.Description,card);
-  if(r.Language||r.Branch)add('small',[r.Language?'Primary language: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
+  if(r.Language||r.Branch)add('small',[r.Language?'GitHub language summary: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
   if(r.LocalCheckout)add('small','Commit '+r.Revision.slice(0,12)+(r.AppDir?' · '+r.AppDir:''),card,'muted');
   const help=add('button','Troubleshoot repository preview',card,'rail-action');help.type='button';help.dataset.helpFeature='repository';
   const signals=add('ul','',card,'repo-signals');
@@ -520,9 +516,18 @@ targetForm.addEventListener('submit',async e=>{
  const view=chatWorkspaceIntent(msg);
  if(view){showWorkspaceFromChat(view,msg);return;}
  const sshDetails=sshChatDetails(msg);
- const confirming=sshChatDraft?.scope===sshDraftScope()?sshChatProvider(msg):'';
+ const confirmation=sshChatDraft?.scope===sshDraftScope()?sshChatProvider(msg):'';
+ const confirming=confirmation&&sshChatDraft.target==='server'&&!sshDetails?'server':confirmation;
  if(confirming&&sshConversation(msg,sshDetails||{},{provider:confirming}))return;
  if((sshDetails||sshChatDraft)&&sshConversation(msg,sshDetails))return;
+ const taskNote=msg.match(/^save to (?:the )?(?:plan|task)\s*:\s*(.+)$/is);
+ if(taskNote){
+  const flow=window.drydockWorkflow;
+  if(!flow?.saveTaskAnswer(flow.captureTaskAnswer(),taskNote[1],{echo:true}))
+   showMessage(thread,'assistant','There’s no active task to save this to, or the note needs to be shorter. Nothing was saved.');
+  return;
+ }
+ if(window.drydockWorkflow?.composeDeployment(msg))return;
  if(/^(?:(?:use|with|deploy with|install|review) )?docker(?: change)?$/i.test(msg)){chooseMethod('docker');return;}
  if(/^(?:native|natively|run natively|without docker)$/i.test(msg)){chooseMethod('native');return;}
  if(window.drydockWorkflow?.acceptTypedChoice(msg))return;

@@ -120,7 +120,7 @@ function showSSHKeyLoadingGuide(parent){
     status.classList.add('ssh-connection-result');
     status.textContent='✓ Connected. '+verification;
    }
-   showMessage(thread,'assistant',targetNames[target]+' Linux server connected. The read-only check passed; no deployment has run.');
+   showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. The read-only check passed; no deployment has run.');
    await continueAfterTarget();
    if(status&&!inline){
     const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
@@ -130,6 +130,7 @@ function showSSHKeyLoadingGuide(parent){
   finally{testing=false;if(trigger)trigger.disabled=false;}
  }
  const guides={
+  server:[],
   aws:['AWS Session Manager','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-with-systems-manager-session-manager.html','EC2 Instance Connect','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connect-linux-inst-eic.html'],
   azure:['Azure Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-connect-vm-ssh','Microsoft Entra sign-in through Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-entra-id-authentication']
  };
@@ -146,6 +147,10 @@ function showSSHKeyLoadingGuide(parent){
    'If you don’t have an authorized public key, ask your admin to add one or use your provider’s approved console access.';
   providerHelp.hidden=!noCredential;providerHelp.replaceChildren();
   if(noCredential){
+   if(platform.value==='server'){
+    add('p','Ask your server administrator to authorize your public key. If the host has an admin console, you can use it to get the SSH host fingerprint from a trusted source. Return here once you have key-based access. Never paste a private key into Chat.',providerHelp);
+    return;
+   }
    add('p','These provider options can get you into an eligible VM without your own PEM. They are manual access paths; they do not connect the VM to Drydock. For Drydock, return here when you have authorized SSH access from this computer.',providerHelp);
    const links=add('ul','',providerHelp);
    const [first,firstURL,second,secondURL]=guides[platform.value];
@@ -158,8 +163,10 @@ function showSSHKeyLoadingGuide(parent){
  }));
  document.addEventListener('drydock:open-ssh-setup',({detail})=>{
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
-  const button=document.querySelector('[data-cloud-provider="'+(detail==='azure'?'azure':'aws')+'"]');
-  button?.click();box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
+  const id=Object.hasOwn(guides,detail)?detail:'server';
+  if(id==='server')select(id);
+  else document.querySelector('[data-cloud-provider="'+id+'"]')?.click();
+  box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
   box.scrollIntoView({block:'nearest'});
  });
  document.addEventListener('drydock:target',()=>renderSavedProfile(platform.value));

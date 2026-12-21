@@ -193,8 +193,8 @@ var profileScopePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 func registerTargets(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/readiness", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("target")
-		if name != "local" && name != "aws" && name != "azure" {
-			http.Error(w, "choose local, aws or azure", 400)
+		if name != "local" && !isSSHTarget(name) {
+			http.Error(w, "choose local, server, aws or azure", 400)
 			return
 		}
 		// Explicit web UI click, with a same-origin header; no cross-site probes.

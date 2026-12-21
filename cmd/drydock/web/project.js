@@ -227,7 +227,7 @@ function renderTools(){
 function appendDockerPreflight(card){
  const target=project.target;
  if(!['aws','azure'].includes(target)){
-  add('small','The package preflight is for an existing Ubuntu x86-64 SSH target, not macOS.',card,'muted');
+  add('small',target==='server'?'This Linux server supports read-only Terminal checks. Drydock package preflight is not enabled for provider-neutral profiles.':'The package preflight is for an existing Ubuntu x86-64 SSH target, not macOS.',card,'muted');
   return;
  }
  const button=add('button','Run read-only Docker preflight',card,'rail-action');

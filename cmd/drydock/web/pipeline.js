@@ -12,6 +12,7 @@
  ];
  const storagePrefix='drydock.pipeline.v1:';
  let activeCard=null,targetReview=null;
+ const genericTarget=()=>['server','aws','azure'].includes(project.target);
  function planKey(){return serverDraftKey?storagePrefix+serverDraftKey:null;}
  function planChoices(storage){
   try{
@@ -34,10 +35,122 @@
  function savePlan(key,choices,note=planNote(key),pending=pendingPlanReview(key,choices)){
   localStorage.setItem(key,JSON.stringify({...choices,...(note?{note}:{}),...(pending?{pendingReview:pending}:{})}));
  }
+ function sequence(key=planKey()){
+  if(!key)return null;
+  try{
+   const entry=JSON.parse(localStorage.getItem(key+':sequence')||'null');
+   return entry&&Array.isArray(entry.reviewed)?entry:null;
+  }catch(_){return null;}
+ }
+ function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{}){localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes}));}
+ function pendingDecision(choices){return ['build','delivery'].find(stage=>!choices[stage]);}
+ function recordedSequenceNotes(key){
+  const notes=sequence(key)?.notes||{};
+  return Object.fromEntries(deploymentRecipeTasks(planChoices(key),project.facts?.Signals||[]).flatMap(task=>{
+   const note=notes[task.id];
+   return typeof note==='string'&&note.length<=320&&!maybeCredential.test(note)?[[task.id,note]]:[];
+  }));
+ }
+ function captureTaskAnswer(){return sequence()&&!pendingDecision(planChoices(planKey()))&&sequenceTask()?{key:planKey(),id:sequenceTask().id}:null;}
+ function saveTaskAnswer(scope,value,{echo=false}={}){
+  const now=captureTaskAnswer(),note=value.trim();
+  if(!now||scope?.key!==now.key||scope.id!==now.id||!note||note.length>320||maybeCredential.test(note))return false;
+  const previous=sequence(now.key);
+  try{writeSequence(now.key,previous.reviewed,{...recordedSequenceNotes(now.key),[now.id]:note});}catch(_){return false;}
+  if(echo)showMessage(thread,'user','Save to plan: '+note);
+  showMessage(thread,'assistant','Saved to the current task. It will carry forward in this plan.');
+  return true;
+ }
+ function sequenceTask(){
+  const key=planKey(), saved=sequence(key);
+  if(!saved)return null;
+  const tasks=deploymentRecipeTasks(planChoices(key),project.facts?.Signals||[]);
+  return tasks.find(task=>!saved.reviewed.includes(task.id))||null;
+ }
+ function composeDeployment(input,intent=deploymentRecipeIntent(input)){
+  if(!intent||!project.repoFresh||!project.repo||!project.probe?.reachable||project.pending||!planKey())return false;
+  if(pendingCloud&&pendingCloud!==project.target)return false;
+  const key=planKey(), existing=sequence(key), before=planChoices(key);
+  if(intent.ambiguous){
+   if(!existing&&!/\\b(?:use|deploy|switch|replace|change|prefer)\\b/i.test(input))return false;
+   showMessage(thread,'user',input);
+   showMessage(thread,'assistant','I heard more than one option for the same part of the pipeline. Which one should I use? Your plan hasn’t changed.');
+   return true;
+  }
+  if(!intent.request&&!intent.edit&&!existing&&Object.keys(intent.choices).length<2)return false;
+  const next={...before,...intent.choices};
+  const changed=Object.keys(next).filter(stage=>next[stage]!==before[stage]);
+  const old=deploymentRecipeTasks(before,project.facts?.Signals||[]), fresh=deploymentRecipeTasks(next,project.facts?.Signals||[]);
+  let retain=0;
+  while(retain<old.length&&retain<fresh.length&&old[retain].id===fresh[retain].id)retain++;
+  const prefix=new Set(fresh.slice(0,retain).map(task=>task.id));
+  const changedDelivery=changed.includes('delivery');
+  try{
+   savePlan(key,next,planNote(key),null);
+   writeSequence(key,existing?.reviewed?.filter(id=>prefix.has(id))||[],Object.fromEntries(Object.entries(existing?.notes||{}).filter(([id])=>prefix.has(id))));
+  }catch(_){
+   showMessage(thread,'assistant','I couldn’t save the deployment plan. Nothing was applied.');return true;
+  }
+  if(changedDelivery){
+   project.method=next.delivery==='docker'?'docker':next.delivery==='native'?'native':'';
+   project.draft=false;
+  }
+  targetReview=null;
+  showMessage(thread,'user',input);
+  // Explicitly asking to plan with this connection acknowledges the read-only review.
+  renderTools();render();
+  document.dispatchEvent(new Event('drydock:workflow-changed'));
+  writeGuide();
+  return true;
+ }
+ function showSequence(key,choices){
+  const saved=sequence(key);
+  const tasks=deploymentRecipeTasks(choices,project.facts?.Signals||[]);
+  const task=tasks.find(t=>!saved.reviewed.includes(t.id));
+  const missing=pendingDecision(choices);
+  const toolStep=textByStep.find(step=>step.id===missing);
+  const title='Deployment pipeline';
+  const card=showMessage(thread,'assistant','Target: '+targetNames[project.target]+' · '+projectSourceLabel()+
+   (genericTarget()?' · Use the connected server. No new server is assumed.':' · Use this computer.'));
+  activeCard=card;
+  card.querySelector('.message-text').before(add('h2',title,card,'repo-prompt-heading'));
+  const selected=textByStep.flatMap(s=>s.choices.filter(([id])=>id===choices[s.id]).map(([,label])=>label));
+  if(selected.length)add('p','Your choices: '+selected.join(' · '),card);
+  if(!choices.infrastructure)add('p','Infrastructure: reuse the verified target. Add an infrastructure tool only if you need one.',card);
+  add('p','This is a deployment plan. No commands ran and no resources changed.',card,'muted');
+  const list=add('ol','',card,'repo-signals');
+  for(const item of tasks){
+   const row=add('li','',list);
+   add('strong',item.title,row);
+   add('span',saved.reviewed.includes(item.id)?' · Reviewed':item===task&&!missing?' · Next':' · Planned',row,'muted');
+   if(item===task&&!missing)add('p',item.detail,row);
+  }
+  if(toolStep){
+   add('p',toolStep.question,card);
+   const options=optionalChatSuggestions(card);
+   for(const [id,label] of toolStep.choices)action(options,label,()=>composeDeployment(label,{choices:{[toolStep.id]:id},edit:true}));
+   const model=add('div','',card);add('p','',model,'message-text');
+   void deploymentGuidance(model,'sequence','Ask only this decision: '+toolStep.question);
+  }else if(task){
+   const note=recordedSequenceNotes(key)[task.id];
+   if(note)add('p','Saved answer: '+note,card,'muted');
+   const model=add('div','',card);add('p','',model,'message-text');
+   void deploymentGuidance(model,'sequence','Current task: '+task.title+'. '+task.detail);
+   action(card,'Mark reviewed and continue',()=>{
+    if(planKey()!==key||sequenceTask()?.id!==task.id)return;
+    try{writeSequence(key,[...saved.reviewed,task.id]);}catch(_){return;}
+    render();writeGuide();
+   });
+  }else add('p','All planning tasks were reviewed. This preview does not execute releases.',card,'muted');
+  action(card,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
+  add('small','To revise the plan, tell me what to change. For example: “Switch Jenkins to GitHub Actions.”',card,'muted');
+  card.scrollIntoView({block:'nearest'});
+ }
  function targetNeedsReview(){return !!(targetReview&&targetReview===project.probe&&project.probe?.reachable&&!project.pending);}
  function nextLabel(at){
   const key=planKey(),choices=planChoices(key);
   if(targetNeedsReview())return 'Review connection';
+  if(at==='prepare'&&sequence(key))return (pendingDecision(choices)==='build'?'Choose CI and build':pendingDecision(choices)==='delivery'?'Choose delivery':sequenceTask()?.title)||'Review deployment pipeline';
   if(pendingPlanReview(key,choices)===at){
    const step=textByStep.find(s=>s.id===at);
    return 'Set up '+(step?.choices.find(([id])=>id===choices[at])?.[1]||step?.title);
@@ -97,7 +210,7 @@
   {id:'deploy',title:'Deploy and verify'}
  ];
  const helpFor={
-  target:'Choose This computer or configure your AWS or Azure VM, then run the read-only connection check.',
+  target:'Choose this computer or connect to an existing Linux server over SSH, then run the read-only connection check.',
   repository:'Share a GitHub link in Chat or import a project ZIP in Files. For a private GitHub repository, register its local checkout first.',
   infrastructure:'Choose whether to use the existing target or an infrastructure-as-code tool.',
   build:'Choose what will build and test this release, such as Jenkins or a manually verified artifact.',
@@ -114,6 +227,7 @@
   const key=planKey();
   if(!key)return 'infrastructure';
   const choices=planChoices(key);
+  if(sequence(key))return 'prepare';
   return pendingPlanReview(key,choices)||textByStep.find(step=>!Object.hasOwn(choices,step.id))?.id||'prepare';
  }
  function rank(id){return releaseSteps.findIndex(stage=>stage.id===id);}
@@ -197,6 +311,23 @@
   renderPanelGuidance(at);
   renderMemory(at,choices);
   stagesProject.replaceChildren();
+  const planned=at==='prepare'&&sequence();
+  if(planned){
+   const missing=pendingDecision(choices),nextTask=sequenceTask();
+   const rows=deploymentRecipeTasks(choices,project.facts?.Signals||[]).map(task=>({
+    title:task.title,state:planned.reviewed.includes(task.id)?'done':!missing&&task.id===nextTask?.id?'active':'locked'
+   }));
+   if(missing)rows.unshift({title:nextLabel(at),state:'active'});
+   for(const [i,row] of rows.entries()){
+    const item=add('li','',stagesProject,'project-stage '+row.state);
+    const head=add('button','',item,'project-stage-row project-stage-button');head.type='button';
+    if(row.state==='active')head.setAttribute('aria-current','step');
+    add('strong',(i+1)+'. '+row.title,head);
+    add('span',row.state==='done'?'Reviewed':row.state==='active'?'Next':'Planned',head,'project-chip');
+    head.addEventListener('click',()=>writeGuide());
+   }
+   return;
+  }
   for(const [i,stage] of releaseSteps.entries()){
    const state=i<atIndex?'done':i===atIndex?'active':'locked';
    const row=add('li','',stagesProject,'project-stage '+state);
@@ -216,10 +347,14 @@
   const phase=current();
   const index=rank(phase)-2;
   const key=index<0?null:planKey();
+  if(phase==='prepare'&&sequence(key)){
+   const choices=planChoices(key), notes=Object.values(recordedSequenceNotes(key));
+   return {phase,label:'Deployment pipeline',task:nextLabel(phase),memory:{decisions:choices,note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500)}};
+  }
   return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
-   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)}}:{})};
+   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:sequenceTask()?.title||''}:{})};
  }
- window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
@@ -265,6 +400,10 @@
    return;
   }
   const choices=planChoices(key);
+  if(!sequence(key)&&!Object.keys(choices).length){
+   try{writeSequence(key);}catch(_){}
+  }
+  if(sequence(key)){showSequence(key,choices);return;}
   const review=pendingPlanReview(key,choices);
   if(review){showToolReview(key,textByStep.find(step=>step.id===review),choices[review]);return;}
   const next=textByStep.find(step=>!Object.hasOwn(choices,step.id));
@@ -288,6 +427,7 @@
    action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
    void deploymentGuidance(card,'drafts','Help me prepare the first required deployment artifact.');
   }
+  if(next)action(card,'Draft a deployment pipeline',()=>composeDeployment('Create a deployment plan',{request:true,choices:{}}));
   if(lines.length)action(card,'Edit choices from the start',()=>{
    if(planKey()!==key)return;
    try{savePlan(key,{});}catch(_){return;}
@@ -353,6 +493,11 @@
  }
  function acceptTypedChoice(message){
   if(message.includes('?'))return false;
+  const composed=sequence();
+  if(composed){
+   const match=textByStep.flatMap(step=>step.choices.filter(([id,label])=>[id,label.toLowerCase()].includes(message.toLowerCase().trim())).map(([id])=>[step.id,id]));
+   if(match.length===1)return composeDeployment(message,{edit:true,choices:{[match[0][0]]:match[0][1]}});
+  }
   const raw=message.toLowerCase().trim().replace(/[.!]$/,'');
   const normalized=raw.replace(/^(?:i want to use |i prefer |let['’]s use |i choose |please use |deploy (?:with|to|on) |use |choose )/,'');
   const k8s=/^(?:kubernetes|k8s)(?: (?:instead(?: of docker(?: compose)?)?|for delivery|for deployment))?$/.test(normalized);
@@ -388,10 +533,13 @@
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
  document.addEventListener('drydock:review-connected-target',()=>{
   if(!project.probe?.reachable||project.pending)return;
-  targetReview=project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
+  targetReview=project.repoFresh&&project.repo?null:project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
  });
  document.addEventListener('drydock:choose-repository',promptForRepo);
- document.addEventListener('drydock:repo',()=>{activeCard?.remove();activeCard=null;});
+ document.addEventListener('drydock:repo',()=>{
+  activeCard?.remove();activeCard=null;
+  if(project.repoFresh&&project.probe?.reachable){targetReview=null;render();}
+});
  document.addEventListener('drydock:source-cleared',()=>{activeCard?.remove();activeCard=null;render();});
  function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
  for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
@@ -409,7 +557,7 @@
    if(route==='zip'){document.dispatchEvent(new Event('drydock:open-archive'));return;}
    if(route==='local'){chooseTarget('local');return;}
    activeCard?.remove();clearPendingCloud();
-   activeCard=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');
+   activeCard=showMessage(thread,'assistant','What are your Linux server’s address and SSH username? No cloud account is needed.');
    offerServerTypes(activeCard);
    activeCard.scrollIntoView({block:'nearest'});
   });

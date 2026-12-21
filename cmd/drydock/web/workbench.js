@@ -190,7 +190,7 @@ function writeDrydockTerminal(id,text,at,command=false){
   connect.disabled=!server.value||project.pending||busy;
   execute.disabled=!connected||busy||!available.has(command.value);
   const choice=available.get(command.value);
-  hint.textContent=!server.value?'Choose This computer, AWS, or Azure.':
+  hint.textContent=!server.value?'Choose this computer or a Linux server.':
    project.pending?'Checking the connection…':
    connected?(choice?choice.Command+' · read-only':loading?'Loading commands…':'No commands loaded.'):
    'Check the selected target before running a command.';

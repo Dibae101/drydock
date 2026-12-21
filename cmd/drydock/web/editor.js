@@ -46,7 +46,7 @@ async function loadDraftProfiles(){
   const data=await response.json();
   draftProfiles={};
   if(data.local==='local')draftProfiles.local=data.local;
-  for(const target of ['aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
+  for(const target of ['server','aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
  }catch(_){draftProfiles={};}
  selectDraftScope(currentDraftTarget,currentDraftRepo);
  document.dispatchEvent(new Event('drydock:workspace-ready'));

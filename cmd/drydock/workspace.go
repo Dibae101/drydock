@@ -57,7 +57,7 @@ func workspaceProfiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profiles := map[string]string{"local": "local"}
-	for _, target := range []string{"aws", "azure"} {
+	for _, target := range []string{"server", "aws", "azure"} {
 		if profile, ok, err := loadSSHProfile(target); ok && err == nil {
 			profiles[target] = profile.scope(target)
 		}

@@ -26,9 +26,13 @@ type sshProfile struct {
 	Agent                  bool
 }
 
+func isSSHTarget(target string) bool {
+	return target == "server" || target == "aws" || target == "azure"
+}
+
 func profilePath(target string) (string, error) {
-	if target != "aws" && target != "azure" {
-		return "", fmt.Errorf("choose aws or azure")
+	if !isSSHTarget(target) {
+		return "", fmt.Errorf("choose server, aws or azure")
 	}
 	return filepath.Join(".drydock", "ssh-"+target+".json"), nil
 }
@@ -155,7 +159,7 @@ func persistSSHProfile(path string, p sshProfile, replace bool, check func(sshPr
 }
 func configureSSHProfile(argv []string) error {
 	flags := flag.NewFlagSet("ssh-profile", flag.ContinueOnError)
-	target := flags.String("target", "", "aws or azure")
+	target := flags.String("target", "", "server, aws or azure")
 	host := flags.String("host", "", "server DNS name or IP")
 	user := flags.String("user", "", "server SSH username")
 	port := flags.Int("port", 22, "SSH port")

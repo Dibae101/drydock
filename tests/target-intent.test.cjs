@@ -96,3 +96,29 @@ test('reload recovers only a recent same-project draft, never credentials or ver
  const hint=drydockIntent('groundedSSHHint');
  assert.equal(hint({port:2222},'Please use port 2222').details.port,2222);
 });
+
+test('existing server intent needs no account or provider',()=>{
+ equal('I have a server to deploy the application',undefined,'server');
+ equal('I want to deploy the application to a server',undefined,'server');
+});
+test('one deployment request records multiple tools without treating questions as choices',()=>{
+ const parse=drydockIntent('deploymentRecipeIntent');
+ const plain=(v)=>JSON.parse(JSON.stringify(v));
+ assert.deepEqual(plain(parse('i want to just deploy to the server using terraform and jenkins and docker').choices),
+  {infrastructure:'terraform',build:'jenkins',delivery:'docker'});
+ assert.deepEqual(plain(parse('Switch Jenkins to GitHub Actions').choices),{build:'github-actions'});
+ assert.deepEqual(plain(parse('Use Kubernetes instead of Docker').choices),{delivery:'kubernetes'});
+ assert.deepEqual(plain(parse('deploy without docker').choices),{delivery:'native'});
+ assert.equal(parse('Can Jenkins and Docker work together?'),null);
+ assert.equal(parse('use Terraform or OpenTofu').ambiguous,'infrastructure');
+});
+test('Django plan uses the connected target and regenerates only changed recipes',()=>{
+ const derive=drydockIntent('deploymentRecipeTasks');
+ const a=derive({infrastructure:'terraform',build:'jenkins',delivery:'docker'},['Django entry point (manage.py)']);
+ const b=derive({infrastructure:'terraform',build:'github-actions',delivery:'docker'},['Django entry point (manage.py)']);
+ assert.match(a[0].title,/Django/);
+ assert.match(a[1].detail,/Keep the verified server/);
+ assert.deepEqual(Array.from(a.slice(0,3),x=>x.id),Array.from(b.slice(0,3),x=>x.id));
+ assert.equal(a[3].id,'build-jenkins');
+ assert.equal(b[3].id,'build-github-actions');
+});

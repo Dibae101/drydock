@@ -73,7 +73,7 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 	case "local":
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-s")
 		cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "LC_ALL=C"}
-	case "aws", "azure":
+	case "server", "aws", "azure":
 		profile, ok, err := loadSSHProfile(target)
 		if !ok || err != nil {
 			return commandOutput{}, errCommandProfile
@@ -137,7 +137,7 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
-		if in.Target != "local" && in.Target != "aws" && in.Target != "azure" {
+		if in.Target != "local" && !isSSHTarget(in.Target) {
 			http.Error(w, "Choose a server.", http.StatusBadRequest)
 			return
 		}

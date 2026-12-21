@@ -9,7 +9,7 @@ const add = (tag, text, parent, className = '') => {
 const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
-const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
+const targetNames = {local: 'This computer', server: 'Linux server', aws: 'AWS', azure: 'Azure'};
 async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
  if (checkingTarget) return;
  const card=quiet?null:add('div','',thread,'bubble');
