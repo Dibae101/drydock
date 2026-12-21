@@ -204,6 +204,7 @@ function showTool(id){
  }else suggestTargets(card,'');
  card.scrollIntoView({block:'nearest'});
 }
+function dockerReviewLabel(){return ['aws','azure'].includes(project.target)?'Prepare Docker install review':'View Docker setup limits';}
 function renderTools(){
  listTools.replaceChildren();
  const relevant=relevantTools();
@@ -218,9 +219,9 @@ function renderTools(){
   add('strong',tool[0],body);
   add('small',toolObservation(id),body,'catalog-status');
   const absent=project.probe?.reachable&&!project.probe.tools?.[id]&&!project.pending;
-  const btn=add('button',absent&&id==='docker'?'Prepare install review':'View tool status',body,'rail-action');
+  const btn=add('button',absent&&id==='docker'?dockerReviewLabel():'View tool status',body,'rail-action');
   btn.type='button';
-  btn.setAttribute('aria-label',absent&&id==='docker'?'Prepare Docker install review':'View '+tool[0]+' status');
+  btn.setAttribute('aria-label',absent&&id==='docker'?dockerReviewLabel():'View '+tool[0]+' status');
   btn.addEventListener('click',()=>showTool(id));
  }
 }
@@ -342,7 +343,7 @@ function chooseMethod(method){
  for(const id of tools){
   add('p',toolsCatalog[id][0]+' · '+toolObservation(id),card);
   const absent=project.probe?.reachable&&!project.probe.tools?.[id]&&!project.pending;
-  const b=add('button',absent&&id==='docker'?'Prepare Docker install review':'View '+toolsCatalog[id][0]+' status',card,'rail-action');
+  const b=add('button',absent&&id==='docker'?dockerReviewLabel():'View '+toolsCatalog[id][0]+' status',card,'rail-action');
   b.type='button';b.addEventListener('click',()=>showTool(id));
  }
  if(!tools.length)add('p','I couldn’t confirm a runtime from the scanned files. Share the build instructions or identify the app folder before installing anything.',card);

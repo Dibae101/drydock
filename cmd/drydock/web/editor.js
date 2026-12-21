@@ -15,6 +15,7 @@ const editorCreate=document.getElementById('workspace-create');
 const editorNotice=document.getElementById('workspace-editor-status');
 const editorCaret=document.getElementById('workspace-caret');
 const editorGutter=document.getElementById('workspace-line-numbers');
+const editorFileKind=document.getElementById('workspace-file-kind');
 const editorFileNote=document.getElementById('workspace-file-note');
 const editorDialog=document.getElementById('workspace-file-dialog');
 const editorDialogTitle=document.getElementById('workspace-dialog-title');
@@ -91,6 +92,7 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat')showDraftEditor(activeTab);
  renderDraftTree();
 }
+document.addEventListener('drydock:workflow-changed',()=>selectDraftScope(currentDraftTarget,currentDraftRepo));
 function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified&&!(typeof window!=='undefined'&&window.drydockWorkflow?.wouldBlock('files'));}
 function writeServerDraft(path,value){
  if(!canWriteServerDrafts())throw Error('Choose a platform and verify its connection before changing deployment drafts.');
@@ -229,6 +231,9 @@ function showDraftEditor(key){
   const entry=window.drydockArchive?.entry(key.slice(8));
   if(!entry){selectWorkspaceTab('chat');return;}
   fileTitle.textContent=entry.Path;
+  editorFileKind.textContent='Project files';
+  fileCode.setAttribute('aria-label','Project file contents');
+  document.getElementById('file-pane')?.setAttribute('aria-label','Project file preview');
   editorFileNote.textContent='Imported project source · local · read-only';
   fileCode.value=entry.Text??'';
   fileCode.readOnly=true;
@@ -244,6 +249,9 @@ function showDraftEditor(key){
  const editable=!isOriginal&&canWriteServerDrafts()&&validServerDraftPath(path)&&file.content.length<=64000;
  const pending=!isOriginal&&unsavedServerDrafts.has(path);
  fileTitle.textContent=file.path;
+ editorFileKind.textContent='Deployment files';
+ fileCode.setAttribute('aria-label','Deployment file contents');
+ document.getElementById('file-pane')?.setAttribute('aria-label','Deployment file editor');
  editorFileNote.textContent=isOriginal?'Built-in original · read-only':serverDrafts.has(path)?'Local draft · not applied':file.status+' · edits create a local draft';
  fileCode.value=pending?unsavedServerDrafts.get(path):file.content;
  fileCode.readOnly=!editable;

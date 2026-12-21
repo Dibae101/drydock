@@ -126,7 +126,10 @@
     try{writeSequence(key,[...now.reviewed,task.id]);}catch(_){return;}
     render();writeGuide();
    });
-  }else void deploymentGuidance(card,'sequence','All planning tasks were reviewed. Briefly confirm that no release has run; ask what the user wants to review next, without taking action.');
+  }else{
+   add('p','Planning reviewed. This preview does not run releases.',card,'muted');
+   void deploymentGuidance(card,'sequence','All planning tasks were reviewed. Briefly confirm that no release has run; ask what the user wants to review next, without taking action.');
+  }
   // The roadmap stays available without flooding the conversation.
   const overview=add('details','',card,'chat-option-disclosure');
   add('summary','View deployment plan',overview);
@@ -236,6 +239,7 @@
  };
  function showGate(feature,stage){writeGuide(stage);}
  function wouldBlock(feature){
+  if(feature==='files'&&sequence()&&pendingDecision(planChoices(planKey())))return true;
   return Object.hasOwn(requiredStage,feature)&&rank(current())<rank(requiredStage[feature]);
  }
  function block(feature){
@@ -411,7 +415,7 @@
   }
   const choices=planChoices(key);
   if(!sequence(key)&&!Object.keys(choices).length){
-   try{writeSequence(key);}catch(_){}
+   try{writeSequence(key);render();document.dispatchEvent(new Event('drydock:workflow-changed'));}catch(_){}
   }
   if(sequence(key)){showSequence(key,choices);return;}
   const review=pendingPlanReview(key,choices);

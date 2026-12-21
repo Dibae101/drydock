@@ -60,6 +60,7 @@
   const isFeature=featureMode();
   if(!isFeature)provider.value=id;
   heading.textContent=isFeature?lanes[id].label:'Cloud setup';
+  nameWindowActions();
   controls.hidden=isFeature;locationGuide.hidden=isFeature;featureIntro.hidden=!isFeature&&!chatting;
   featureTitle.textContent=isFeature?'Troubleshooting '+lanes[id].label:'';
   input.placeholder=isFeature?'What isn’t working?':'Ask about sign-in or permissions…';
@@ -91,8 +92,14 @@
   panel.classList.toggle('setup-maximized',value);
   maximize.setAttribute('aria-pressed',String(value));
   maximize.textContent=value?'⤡':'⤢';
-  maximize.title=value?'Restore setup size':'Maximize setup';
-  maximize.setAttribute('aria-label',value?'Restore cloud setup chat size':'Maximize cloud setup chat');
+  nameWindowActions();
+ }
+ function nameWindowActions(){
+  const subject=featureMode()?lanes[current].label+(chatting?' side chat':' help'):'cloud setup';
+  const resize=(panel.classList.contains('setup-maximized')?'Restore ':'Maximize ')+subject;
+  for(const [button,label] of [[close,'Close '+subject],[minimize,'Minimize '+subject],[maximize,resize]]){
+   button.title=label;button.setAttribute('aria-label',label);
+  }
  }
  function renderStep(parent,step,index){
   const block=add('li','',parent,'setup-command');
@@ -134,7 +141,7 @@
   const intro=add('section','',guide,'file-guide-intro');
   add('span','PROJECT SOURCE AND DEPLOYMENT DRAFTS',intro,'chat-kicker');
   add('p','Import a project ZIP without a server connection. Files opens the archive as a local, read-only folder tree for this session. Deployment drafts are separate and never edit the remote filesystem.',intro);
-  const status=canWriteServerDrafts()?'Ready to create a local draft':!project.probe?.reachable?'Choose and verify a deployment target first':!project.repoFresh?'Preview your GitHub repository first':'Finish the deployment choices in main chat';
+  const status=canWriteServerDrafts()?'Ready to create a local draft':!project.probe?.reachable?'Deployment drafts: verify a target to get started':!project.repoFresh?'Deployment drafts: preview your project source first':'Deployment drafts: finish the choices in Chat';
   add('strong',status,intro,'file-guide-status');
   const section=(title)=>{const part=add('section','',guide,'file-guide-section');add('h4',title,part);return part;};
   const examples=section('What belongs here');
@@ -189,6 +196,7 @@
  }
  function setMode(chat,{focus=true}={}){
   chatting=chat;
+  nameWindowActions();
   guide.hidden=chat;thread.hidden=!chat;form.hidden=!chat;
   featureIntro.hidden=!featureMode()||!chat;
   starter.hidden=chat;

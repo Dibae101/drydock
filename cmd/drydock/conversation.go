@@ -237,12 +237,12 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			"choose":    "For this phase, say what is known in one short sentence, then ask exactly one question in the form Next question: ...? Do not pick a tool, recommend anything unasked, or list alternatives.",
 			"tool":      "Focus only on the chosen tool for the current phase, using the saved decisions. Give one concrete, read-only next step or ask one question if a prerequisite is unknown. Do not jump to another phase or offer a checklist of all tools.",
 			"connected": "The selected target passed the read-only connection check. Explain what to do with this target next. If a project source is already present, do not ask for it again. Do not request an AWS audit, assume access to a cloud account, or give a security checklist unless asked.",
-			"sequence":  "Guide only the current task or missing decision for the verified target. Respect saved choices. Use one short sentence about the evidence or recorded choice, then exactly one question starting with Next question:. Do not recite tools, steps, options, or prerequisites; wait for a response before the next decision. Do not restart the pipeline, suggest a new target, imply project code was inspected, or imply any command ran.",
+			"sequence":  "Guide only the current task or missing decision for the verified target. Respect saved choices. Use one short sentence about the evidence or recorded choice, then exactly one question starting with Next question:. Ask for one missing field or decision only; never join multiple prerequisites into one question. Do not recite tools, steps, options, or prerequisites; wait for a response before the next decision. Do not restart the pipeline, suggest a new target, imply project code was inspected, or imply any command ran.",
 			"drafts":    "The planning choices are saved. Explain which one deployment artifact to prepare first and ask for the minimum information needed to draft it. No release runner is available for this workflow. Do not list all the tools again or imply files have been generated.",
 			"cluster":   "The user prefers Kubernetes. Ask whether they have a cluster or need to choose one, then give one relevant next step. The preview can guide but cannot verify cluster access or apply manifests. Do not send them to Docker Compose.",
 		}[in.Guide]
 		if in.Task != "" && (in.Mode != "deployment" || in.Phase != "prepare" ||
-			len(in.Task) > 120 || !regexp.MustCompile("^[A-Za-z0-9 -]+$").MatchString(in.Task)) {
+			len(in.Task) > 120 || !regexp.MustCompile("^[A-Za-z0-9 ,&-]+$").MatchString(in.Task)) {
 			http.Error(w, "Invalid deployment task", http.StatusBadRequest)
 			return
 		}

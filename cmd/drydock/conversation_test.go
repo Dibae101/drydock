@@ -321,3 +321,19 @@ func TestConversationHidesInlineSSHMetadataUnlessSolicited(t *testing.T) {
 		}
 	}
 }
+
+func TestReleaseReviewTaskAllowsDisplayPunctuation(t *testing.T) {
+	mux := http.NewServeMux()
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		if !strings.Contains(turns[0].Content, "Review release, health check and rollback") {
+			t.Fatal("release review task did not reach the model")
+		}
+		return "Next question: What should count as healthy?", nil
+	}, nil)
+	body := `{"mode":"deployment","phase":"prepare","guide":"sequence","task":"Review release, health check and rollback","messages":[{"role":"user","content":"Continue"}]}`
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, localConversationRequest("/api/conversation", body))
+	if w.Code != 200 {
+		t.Fatalf("release review status=%d: %s", w.Code, w.Body.String())
+	}
+}
