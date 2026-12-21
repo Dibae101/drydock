@@ -159,3 +159,12 @@ test('a newer bare address supersedes the saved draft instead of copying the pre
  assert.equal(next.user,undefined);
  assert.equal(next.port,undefined);
 });
+
+test('macOS and Linux SSH guides both support verification on either Unix host, but Windows is manual',()=>{
+ const allowed=drydockIntent('canVerifyFromSSHGuide');
+ for(const client of ['darwin','linux']){
+  for(const host of ['darwin','linux']) assert.equal(allowed(client,host),true);
+  assert.equal(allowed(client,'windows'),false);
+ }
+ for(const host of ['', 'darwin','linux','windows'])assert.equal(allowed('windows',host),false);
+});

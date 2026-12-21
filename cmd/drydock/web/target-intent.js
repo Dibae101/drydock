@@ -94,6 +94,11 @@ function groundedSSHHint(hint,text){
  return Object.keys(result).length||target?{details:result,target}:null;
 }
 
+function canVerifyFromSSHGuide(clientOS,workspaceOS){
+ const unix=os=>os==='darwin'||os==='linux';
+ return unix(clientOS)&&(!workspaceOS||unix(workspaceOS));
+}
+
 function savedSSHMatchesDraft(saved,draft){
  return !!(saved?.Saved&&typeof saved.Host==='string'&&typeof draft?.host==='string'&&
   saved.Host.toLowerCase()===draft.host.toLowerCase()&&saved.User===draft.user&&saved.Port===(draft.port||22));

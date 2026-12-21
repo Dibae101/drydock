@@ -445,15 +445,17 @@
   activeCard=card;
   add('h2','Review the connection',card,'repo-prompt-heading');
   add('p','Verify this is the machine you intend to use. Nothing was installed or deployed.',card,'muted');
-  action(card,'Open Server Status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'})));
+  card.classList.add('chat-connection-review');
   const setup=add('p','',card,'message-text');
   // Keep the connection evidence above the model's separate next-step guidance.
   const modelCard=add('div','',card,'deployment-model-guidance');modelCard.append(setup);
   void deploymentGuidance(modelCard,'connected','The target is connected. Guide me through the next decision.');
-  action(card,project.repoFresh?'Continue to infrastructure':'Continue to project source',()=>{
+  const actions=add('div','',card,'chat-action-row');
+  action(actions,project.repoFresh?'Continue to infrastructure':'Continue to project source',()=>{
    if(targetReview!==report||!targetNeedsReview())return;
    targetReview=null;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();
-  });
+  }).classList.add('chat-primary-action');
+  action(actions,'Open Server Status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}))).classList.add('chat-secondary-action');
   card.scrollIntoView({block:'nearest'});
  }
  function showToolReview(key,step,value){

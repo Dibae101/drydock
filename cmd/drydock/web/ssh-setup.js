@@ -216,7 +216,7 @@ function showSSHKeyLoadingGuide(parent){
    for(const [id,button] of buttons)button.setAttribute('aria-pressed',String(id===clientOS));
    panels.replaceChildren();
    const windows=clientOS==='windows',mac=clientOS==='darwin';
-   add('p',windows?'Run these commands on your Windows computer in PowerShell, not on the remote server.':'Run these commands in Terminal on this '+(mac?'Mac':'Linux computer')+', not on the remote server.',panels);
+   add('p',windows?'Windows PowerShell instructions only. Do not run them in macOS Terminal. To verify and save from Drydock on a Mac or Linux computer, choose macOS or Linux above.':'Run these commands in Terminal on this computer, not on the remote server. The OpenSSH connection and fingerprint steps work on both macOS and Linux.',panels);
    const list=add('ol','',panels,'ssh-steps');
    function step(title,note,command){
     const row=add('li','',list);add('strong',title,row);add('p',note,row);
@@ -249,8 +249,8 @@ function showSSHKeyLoadingGuide(parent){
    if(windows){
     step('Checking a Windows server instead?','Manual check only, and only if OpenSSH Server is enabled. Drydock does not save profiles from the Windows guide or deploy to Windows servers.',
      verify+' cmd.exe /c ver');
-   }else if(workspaceOS&&clientOS!==workspaceOS){
-    step('Save from the computer running Drydock','The SSH guide you selected does not match the computer running this Drydock instance. Switch to that computer’s tab to save a profile there.');
+   }else if(!canVerifyFromSSHGuide(clientOS,workspaceOS)){
+    step('Save from the computer running Drydock','Automatic verification is available when Drydock itself runs on macOS or Linux. You can still use these instructions to check SSH manually.');
    }else{
     const last=inline?document.createElement('section'):step('Verify and save in Drydock','This checks that Drydock itself can reach the same Linux server using the trusted fingerprint and selected credential. It saves the settings locally, then reads server basics. Nothing is installed or changed on the server.');
     if(inline){
