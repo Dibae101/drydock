@@ -47,6 +47,8 @@ savedProjectsStarter.addEventListener('click',()=>{
  document.querySelector('[data-panel-toggle=project]').focus({preventScroll:true});
 });
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+const archiveID=/^zip:[a-f0-9]{64}$/;
+function projectSourceLabel(){return project.facts?.ArchiveName||project.repo;}
 const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null};
 function workspaceSelection(value){
  if(!value||typeof value!=='object')return null;
@@ -72,6 +74,7 @@ function loadProject(){
  }catch(_){}
 }
 function saveProject(){
+ if(archiveID.test(project.repo))return; // ZIP sources are local to this session.
  const active=workspaceSelection(project);
  if(!active)return;
  try{localStorage.setItem(stateKey,JSON.stringify(active));}catch(_){}
@@ -118,11 +121,11 @@ function renderRecentProjects(){
 }
 function renderProject(){
  renderRecentProjects();
- titleProject.textContent=project.repo||'Deployment plan';
+ titleProject.textContent=projectSourceLabel()||'Deployment plan';
  const named=!!project.repo;
  document.getElementById('project-active').hidden=!named;
  document.getElementById('project-empty').hidden=named;
- deleteProject.hidden=!named;
+ deleteProject.hidden=!named||archiveID.test(project.repo);
  if(window.drydockWorkflow)window.drydockWorkflow.render();
 }
 const toolsCatalog={
@@ -330,7 +333,7 @@ document.addEventListener('drydock:target',({detail})=>{
  saveProject();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);renderProject();renderTools();
 });
 document.addEventListener('drydock:repo',({detail})=>{
- if(!safeName.test(detail.Repo))return;
+ if(!safeName.test(detail.Repo)&&!archiveID.test(detail.Repo))return;
  if(project.repo!==detail.Repo)project.draft=false;
  project.repo=detail.Repo;project.repoFresh=true;project.facts=detail;
  saveProject();selectDraftScope(project.target,project.repo,project.probe?.reachable&&!project.pending);renderProject();renderTools();

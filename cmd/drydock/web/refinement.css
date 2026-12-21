@@ -321,3 +321,17 @@
 #btw-guide .workflow-starters small{display:block}
 #overview #btw-panel .help-doc-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:7px;background:var(--surface)}
 #overview #btw-next{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+#overview .chat-welcome .workflow-starters{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:520px){#overview .chat-welcome .workflow-starters{grid-template-columns:1fr}}
+#archive-import{border-bottom:1px solid var(--border);padding:0 0 12px;margin:12px 0}
+#archive-import h3{font-size:15px;margin:0 0 6px}
+#archive-drop{border:1px dashed var(--border);border-radius:9px;background:var(--surface);padding:10px;margin:0 0 7px}
+#archive-drop[data-dragging]{border-color:var(--accent);background:var(--accent-soft)}
+#archive-drop strong{font-size:14px}
+#workspace-sidebar #archive-drop p,#workspace-sidebar #archive-status{font-size:13px;line-height:1.4;color:var(--secondary);margin:5px 0}
+#archive-tree{margin:8px 0}
+#archive-tree :is(summary,button){overflow-wrap:anywhere;width:100%;text-align:start}
+#archive-tree>details>summary{font-weight:700}
+
+#deployment-files h3{font-size:15px;line-height:1.3;margin:0}
+#workspace-sidebar #deployment-files .deploy-files-copy{font-size:13px;line-height:1.4;margin:5px 0 9px}

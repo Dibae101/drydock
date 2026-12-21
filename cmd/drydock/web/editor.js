@@ -184,6 +184,18 @@ function updateEditorPosition(){
  editorCaret.textContent='Ln '+line+', Col '+col;
 }
 function showDraftEditor(key){
+ if(key.startsWith('archive:')){
+  const entry=window.drydockArchive?.entry(key.slice(8));
+  if(!entry){selectWorkspaceTab('chat');return;}
+  fileTitle.textContent=entry.Path;
+  editorFileNote.textContent='Imported project source · local · read-only';
+  fileCode.value=entry.Text??'';
+  fileCode.readOnly=true;
+  editorSave.hidden=editorDelete.hidden=true;
+  editorNotice.textContent=typeof entry.Text==='string'?'Nothing was uploaded or executed.':'Preview unavailable for binary, encrypted, or large files.';
+  fileCode.scrollTop=fileCode.scrollLeft=0;fileCode.setSelectionRange(0,0);updateEditorPosition();
+  return;
+ }
  const isOriginal=key.startsWith('original:');
  const path=isOriginal?key.slice('original:'.length):key;
  const file=isOriginal?deploymentFiles.get(path):visibleServerDrafts().get(path);
@@ -231,10 +243,10 @@ function openDraftDialog(intent,path,trigger){
 }
 function openFileGuide(){
  if(typeof window!=='undefined'&&window.drydockWorkflow?.block('files'))return;
- guideAction('Server Files',!serverDraftKey&&draftTargetVerified?
+ guideAction('Deployment drafts',!serverDraftKey&&draftTargetVerified?
   'The target responded, but no configured draft workspace is available. In Cloud Platforms, check the target configuration, then reload Drydock and verify the connection again.':
-  'Choose This computer, AWS, or Azure and verify the connection. Then open Server Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
-  target:true,actionLabel:'Open Server Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}))
+  'Choose This computer, AWS, or Azure and verify the connection. Then open Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
+  target:true,actionLabel:'Open Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}))
  });
 }
 editorGuide.addEventListener('click',openFileGuide);

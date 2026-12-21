@@ -82,7 +82,7 @@
  ];
  const helpFor={
   target:'Choose This computer or configure your AWS or Azure VM, then run the read-only connection check.',
-  repository:'In deployment chat, enter the GitHub URL and wait for the repository preview. For a private repo, register its local checkout first.',
+  repository:'Share a GitHub link in Chat or import a project ZIP in Files. For a private GitHub repository, register its local checkout first.',
   infrastructure:'Choose whether to use the existing target or an infrastructure-as-code tool.',
   build:'Choose what will build and test this release, such as Jenkins or a manually verified artifact.',
   delivery:'Choose how the artifact reaches the selected target, such as Docker & Compose.',
@@ -102,7 +102,7 @@
  function rank(id){return releaseSteps.findIndex(stage=>stage.id===id);}
  const requiredStage={tools:'prepare',integrations:'prepare',files:'prepare',terminal:'repository',deployment:'prepare'};
  const stepLabels={
-  target:'Choose a deployment target',repository:'Add a GitHub repository',
+  target:'Choose a deployment target',repository:'Add a project source',
   infrastructure:'Choose infrastructure',build:'Choose CI and build',
   delivery:'Choose delivery',monitoring:'Choose monitoring',prepare:'Review deployment plan',
   approval:'Review the dry-run requirements',deploy:'Review deployment requirements'
@@ -123,9 +123,9 @@
   document.getElementById('terminal-gate-description').textContent='Choose and verify a target in main chat to run read-only commands.';
   document.getElementById('tools-gate').hidden=!toolsLocked;
   document.getElementById('tools-gate-description').textContent='Browse tools now. To check or install them, finish setup in main chat. Next: '+stepLabels[at]+'.';
-  document.getElementById('files-gate-title').textContent=wouldBlock('files')?stepLabels[at]:'Set up your draft workspace';
+  document.getElementById('files-gate-title').textContent='Draft workspace';
   document.getElementById('files-gate-description').textContent=wouldBlock('files')?
-   'Choose a target and finish the deployment plan in main chat. Your drafts will appear here.':
+   'Source files are available now. Finish setup in Chat to create deployment drafts.':
    'Drydock needs a configured draft workspace before you can create files.';
  }
  function chooseDelivery(method){
@@ -179,10 +179,11 @@
   const targetReady=!!(project.target&&project.probe?.reachable&&!project.pending);
   const card=showMessage(thread,'assistant',targetReady?
    'Paste the repository link into the message box below and send it. I’ll preview the project so we can plan how to deploy it.':
-   'Paste the repository link into the message box below and send it. I’ll save it for this conversation, then ask where you want to deploy before previewing it.');
+   'Paste the repository link below and send it. I’ll preview it now, then help you choose where to deploy.');
   activeCard=card;
   const title=add('h2','Enter your GitHub URL',card,'repo-prompt-heading');
   card.querySelector('.message-text').before(title);
+  action(card,'Import a project ZIP',()=>document.dispatchEvent(new Event('drydock:open-archive')));
   add('p','Using a private repo? Register its local checkout first. Don’t paste an access token.',card,'muted');
   if(targetReady&&project.repo&&!project.repoFresh)
    action(card,'Preview saved repo: '+project.repo,()=>{if(!lane.deployment.busy)scanRepo('https://github.com/'+project.repo);});
@@ -220,7 +221,7 @@
   activeCard=card;
   const heading=add('h2',chatContext().label,card,'repo-prompt-heading');
   card.querySelector('.message-text').before(heading);
-  add('small',targetNames[project.target]+' · '+project.repo,card,'muted');
+  add('small',targetNames[project.target]+' · '+projectSourceLabel(),card,'muted');
   if(project.target==='aws'&&(next?.id==='infrastructure'||!next))
    action(card,'Review AWS security setup',showAWSSecurity);
 
@@ -287,6 +288,7 @@
  document.dispatchEvent(new Event('drydock:workflow-changed'));
  document.addEventListener('drydock:aws-security',showAWSSecurity);
  document.addEventListener('drydock:continue-deployment',()=>writeGuide());
+ document.addEventListener('drydock:choose-repository',promptForRepo);
  function focusComposer(){focusChat();promptInput.focus({preventScroll:true});}
  for(const id of ['starter-pipeline','terminal-next-step','tools-next-step']){
   document.getElementById(id).addEventListener('click',()=>writeGuide());
@@ -300,6 +302,7 @@
    if(!sidePanel.hidden)showSide(false);
    focusChat();
    if(route==='repo'){promptForRepo();return;}
+   if(route==='zip'){document.dispatchEvent(new Event('drydock:open-archive'));return;}
    if(route==='local'){chooseTarget('local');return;}
    activeCard?.remove();clearPendingCloud();
    activeCard=showMessage(thread,'assistant','Where is your Linux server hosted? We’ll connect directly over SSH, without signing in to a cloud account.');

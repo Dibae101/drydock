@@ -28,7 +28,7 @@
  const featureStarter=document.getElementById('feature-chat-starter');
  const sidebarHelp=document.getElementById('feature-help-active');
  const panelTopics={files:'files',project:'project',tools:'integrations',cloud:'cloud',status:'status',settings:'settings'};
- const topics={ssh:'SSH connection',files:'Server files',project:'Projects',integrations:'Integrations',cloud:'Cloud accounts',status:'Server status',terminal:'Terminal commands',settings:'Workspace settings',workflow:'DevOps workflow map',deployment:'Deployment plan',repository:'Repository preview'};
+ const topics={ssh:'SSH connection',files:'Files',project:'Projects',integrations:'Integrations',cloud:'Cloud accounts',status:'Server status',terminal:'Terminal commands',settings:'Workspace settings',workflow:'DevOps workflow map',deployment:'Deployment plan',repository:'Repository preview'};
  const guides={
   ssh:['Enter the server address, SSH username and port in Cloud Platforms → Server connection.', 'On the computer running Drydock, use an authorized local key or load it into your SSH agent. ssh-add -l lists keys; it does not add one.', 'Confirm the host fingerprint with your admin or provider before trusting it. Then use Test connection. Never paste your private key into chat.'],
 
@@ -132,8 +132,8 @@
  }
  function renderFilesGuide(){
   const intro=add('section','',guide,'file-guide-intro');
-  add('span','LOCAL DRAFTS · PROJECT + TARGET',intro,'chat-kicker');
-  add('p','Server Files is where you prepare deployment files before anything runs. It does not browse or edit the remote server, clone a repository, or upload your drafts.',intro);
+  add('span','PROJECT SOURCE AND DEPLOYMENT DRAFTS',intro,'chat-kicker');
+  add('p','Import a project ZIP without a server connection. Files opens the archive as a local, read-only folder tree for this session. Deployment drafts are separate and never edit the remote filesystem.',intro);
   const status=canWriteServerDrafts()?'Ready to create a local draft':!project.probe?.reachable?'Choose and verify a deployment target first':!project.repoFresh?'Preview your GitHub repository first':'Finish the deployment choices in main chat';
   add('strong',status,intro,'file-guide-status');
   const section=(title)=>{const part=add('section','',guide,'file-guide-section');add('h4',title,part);return part;};
@@ -156,7 +156,7 @@
   ])add('li',text,steps);
   const scope=section('Where your drafts go');
   add('p','Saved drafts stay in this browser, scoped to the repository and target. Switching targets hides their files from each other. Deleting a draft in Files removes only that local draft, not anything on a server or GitHub.',scope);
-  const next=add('button',canWriteServerDrafts()?'Return to Server Files':'Show my next step in main chat',guide,'rail-action');next.type='button';
+  const next=add('button',canWriteServerDrafts()?'Return to Files':'Show my next step in main chat',guide,'rail-action');next.type='button';
   next.addEventListener('click',()=>{
    show('closed',{focus:false});
    if(canWriteServerDrafts()) document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}));

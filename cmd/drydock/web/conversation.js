@@ -21,7 +21,7 @@ const sideThread=document.getElementById('btw-thread');
 const sideForm=document.getElementById('btw-form');
 const sideInput=document.getElementById('btw-input');
 const lane={deployment:{history:[],busy:false},side:{history:[],busy:false}};
-let pendingRepo='', hasRepo=false;
+
 let pendingCloud='', pendingTargetActions=null;
 const maybeCredential=/-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:gh[pousr]_[a-z0-9]+|github_pat_[a-z0-9_]+|AKIA[A-Z0-9]{16}|sk-[a-z0-9_-]{12,}|muse-token-[a-z0-9_-]+)\b|(?:api[_ -]?key|token|password)\s*[:=]\s*\S+/i;
 
@@ -321,18 +321,14 @@ async function chooseTarget(id,{echo=true}={}){
 }
 async function continueAfterTarget(){
  if(project.probe?.reachable&&!project.pending)clearPendingCloud();
- if(project.probe?.reachable&&!project.pending&&pendingRepo&&!lane.deployment.busy){
-  const repo=pendingRepo;pendingRepo='';await scanRepo(repo);
- }else document.dispatchEvent(new Event('drydock:continue-deployment'));
+ document.dispatchEvent(new Event('drydock:continue-deployment'));
 }
-async function scanRepo(url){
- if(!project.probe?.reachable||project.pending){pendingRepo=url;document.dispatchEvent(new Event('drydock:continue-deployment'));return;}
+async function scanRepo(url,{cloud=''}={}){
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
  const card=showMessage(thread,'assistant','Checking the repository file listing…');
  try{
   const r=await localPost('/api/repo-preview',{url});
-  hasRepo=true;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
   card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
   if(r.Description)add('p',r.Description,card);
@@ -343,7 +339,9 @@ async function scanRepo(url){
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
   add('small',r.LocalCheckout?'Committed filenames from this computer only. No code or credentials were sent to the model.':r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
-  document.dispatchEvent(new Event('drydock:continue-deployment'));
+  if(cloud&&(!project.probe?.reachable||project.target!==cloud))
+   offerCloudConnection(cloud,{echo:false,intro:'The repository preview is ready.'});
+  else document.dispatchEvent(new Event('drydock:continue-deployment'));
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -388,12 +386,7 @@ targetForm.addEventListener('submit',async e=>{
   showMessage(thread,'user',msg);
   const intent=deploymentTargetIntent(msg.replace(repo,'').trim(),pendingCloud);
   const cloud=Object.hasOwn(serverNames,intent?.target)&&intent?.action!=='cloud'?intent.target:pendingCloud;
-  if(project.probe?.reachable&&!project.pending&&(!cloud||cloud===project.target))await scanRepo(repo);
-  else{
-   pendingRepo=repo;
-   if(cloud)offerCloudConnection(cloud,{echo:false,intro:'I’ll keep that repository link for after the connection is verified.'});
-   else suggestTargets(showMessage(thread,'assistant','I’ve got the repository URL. Where would you like the app to run?'),targetHint(msg.replace(repo,'')));
-  }
+  await scanRepo(repo,{cloud});
   return;
  }
  const intent=deploymentTargetIntent(msg,pendingCloud);

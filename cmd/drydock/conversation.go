@@ -127,6 +127,7 @@ func conversationJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 func registerConversation(mux *http.ServeMux, complete textChat, github *http.Client) {
+	registerArchivePreview(mux)
 	mux.HandleFunc("POST /api/conversation", func(w http.ResponseWriter, r *http.Request) {
 		var in chatRequest
 		if !decodeLocalJSON(w, r, &in) {
