@@ -43,7 +43,7 @@
   }catch(_){return null;}
  }
  function writeSequence(key,reviewed=[],notes=sequence(key)?.notes||{}){localStorage.setItem(key+':sequence',JSON.stringify({reviewed,notes}));}
- function pendingDecision(choices){return ['build','delivery'].find(stage=>!choices[stage]);}
+ function pendingDecision(choices){return ['infrastructure','build','delivery'].find(stage=>!choices[stage]);}
  function recordedSequenceNotes(key){
   const notes=sequence(key)?.notes||{};
   return Object.fromEntries(deploymentRecipeTasks(planChoices(key),project.facts?.Signals||[]).flatMap(task=>{
@@ -109,48 +109,44 @@
   const task=tasks.find(t=>!saved.reviewed.includes(t.id));
   const missing=pendingDecision(choices);
   const toolStep=textByStep.find(step=>step.id===missing);
-  const title='Deployment pipeline';
-  const card=showMessage(thread,'assistant','Target: '+targetNames[project.target]+' · '+projectSourceLabel()+
-   (genericTarget()?' · Use the connected server. No new server is assumed.':' · Use this computer.'));
+  const card=showMessage(thread,'assistant','');
   activeCard=card;
-  card.querySelector('.message-text').before(add('h2',title,card,'repo-prompt-heading'));
+  card.dataset.planningTurn=toolStep?.id||task?.id||'complete';
+  if(toolStep){
+   void deploymentGuidance(card,'sequence','Ask only this decision: '+toolStep.question);
+   const options=optionalChatSuggestions(card);
+   for(const [id,label] of toolStep.choices)action(options,label,()=>composeDeployment(label,{choices:{[toolStep.id]:id},edit:true}));
+  }else if(task){
+   const note=recordedSequenceNotes(key)[task.id];
+   if(note)add('p','Saved answer: '+note,card,'muted');
+   void deploymentGuidance(card,'sequence','Current task: '+task.title+'. '+task.detail);
+   action(card,'Mark reviewed and continue',()=>{
+    if(planKey()!==key||sequenceTask()?.id!==task.id)return;
+    const now=sequence(key);
+    try{writeSequence(key,[...now.reviewed,task.id]);}catch(_){return;}
+    render();writeGuide();
+   });
+  }else void deploymentGuidance(card,'sequence','All planning tasks were reviewed. Briefly confirm that no release has run; ask what the user wants to review next, without taking action.');
+  // The roadmap stays available without flooding the conversation.
+  const overview=add('details','',card,'chat-option-disclosure');
+  add('summary','View deployment plan',overview);
+  add('p',projectSourceLabel()+' · '+targetNames[project.target]+' · Nothing applied',overview,'muted');
   const selected=textByStep.flatMap(s=>s.choices.filter(([id])=>id===choices[s.id]).map(([,label])=>label));
-  if(selected.length)add('p','Your choices: '+selected.join(' · '),card);
-  if(!choices.infrastructure)add('p','Infrastructure: reuse the verified target. Add an infrastructure tool only if you need one.',card);
-  add('p','This is a deployment plan. No commands ran and no resources changed.',card,'muted');
-  const list=add('ol','',card,'repo-signals');
+  if(selected.length)add('p','Your choices: '+selected.join(' · '),overview);
+  const list=add('ol','',overview,'repo-signals');
   for(const item of tasks){
    const row=add('li','',list);
    add('strong',item.title,row);
    add('span',saved.reviewed.includes(item.id)?' · Reviewed':item===task&&!missing?' · Next':' · Planned',row,'muted');
-   if(item===task&&!missing)add('p',item.detail,row);
   }
-  if(toolStep){
-   add('p',toolStep.question,card);
-   const options=optionalChatSuggestions(card);
-   for(const [id,label] of toolStep.choices)action(options,label,()=>composeDeployment(label,{choices:{[toolStep.id]:id},edit:true}));
-   const model=add('div','',card);add('p','',model,'message-text');
-   void deploymentGuidance(model,'sequence','Ask only this decision: '+toolStep.question);
-  }else if(task){
-   const note=recordedSequenceNotes(key)[task.id];
-   if(note)add('p','Saved answer: '+note,card,'muted');
-   const model=add('div','',card);add('p','',model,'message-text');
-   void deploymentGuidance(model,'sequence','Current task: '+task.title+'. '+task.detail);
-   action(card,'Mark reviewed and continue',()=>{
-    if(planKey()!==key||sequenceTask()?.id!==task.id)return;
-    try{writeSequence(key,[...saved.reviewed,task.id]);}catch(_){return;}
-    render();writeGuide();
-   });
-  }else add('p','All planning tasks were reviewed. This preview does not execute releases.',card,'muted');
-  action(card,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
-  add('small','To revise the plan, tell me what to change. For example: “Switch Jenkins to GitHub Actions.”',card,'muted');
+  action(overview,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
   card.scrollIntoView({block:'nearest'});
  }
  function targetNeedsReview(){return !!(targetReview&&targetReview===project.probe&&project.probe?.reachable&&!project.pending);}
  function nextLabel(at){
   const key=planKey(),choices=planChoices(key);
   if(targetNeedsReview())return 'Review connection';
-  if(at==='prepare'&&sequence(key))return (pendingDecision(choices)==='build'?'Choose CI and build':pendingDecision(choices)==='delivery'?'Choose delivery':sequenceTask()?.title)||'Review deployment pipeline';
+  if(at==='prepare'&&sequence(key))return (stepLabels[pendingDecision(choices)]||sequenceTask()?.title)||'Review deployment pipeline';
   if(pendingPlanReview(key,choices)===at){
    const step=textByStep.find(s=>s.id===at);
    return 'Set up '+(step?.choices.find(([id])=>id===choices[at])?.[1]||step?.title);
@@ -352,7 +348,7 @@
    return {phase,label:'Deployment pipeline',task:nextLabel(phase),memory:{decisions:choices,note:[planNote(key),...notes].filter(Boolean).join('\n').slice(0,1500)}};
   }
   return {phase,label:index<0?'':'Step '+(index+1)+' · '+releaseSteps[index+2].title,
-   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:sequenceTask()?.title||''}:{})};
+   ...(key?{memory:{decisions:planChoices(key),note:planNote(key)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
  }
  window.drydockWorkflow={block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
@@ -408,18 +404,15 @@
   if(review){showToolReview(key,textByStep.find(step=>step.id===review),choices[review]);return;}
   const next=textByStep.find(step=>!Object.hasOwn(choices,step.id));
   const lines=textByStep.filter(step=>Object.hasOwn(choices,step.id));
-  const card=showMessage(thread,'assistant',next?
-   next.question:
-   'Deployment plan ready for review · No deployment has run.');
+  const card=showMessage(thread,'assistant','');
   activeCard=card;
   const heading=add('h2',chatContext().label,card,'repo-prompt-heading');
   card.querySelector('.message-text').before(heading);
   add('small',targetNames[project.target]+' · '+projectSourceLabel(),card,'muted');
   if(next){
-   add('p','Reply in your own words, or ask me a question before deciding.',card,'muted');
    const buttons=optionalChatSuggestions(card);
    for(const [value,label] of next.choices)action(buttons,label,()=>recordChoice(key,next,value,label));
-   void deploymentGuidance(card,'choose','Guide me through the current decision one step at a time.');
+   void deploymentGuidance(card,'choose','Ask only this decision: '+next.question);
   }else{
    const hasDrafts=visibleServerDrafts().size>0;
    if(!hasDrafts)add('p','No files have been generated. Open the draft workspace to create or review deployment recipes for this project.',card,'muted');

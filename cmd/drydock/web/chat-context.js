@@ -39,4 +39,16 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset};
+if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,splitDeploymentReply};
+
+// Plain text in, plain text out; markup never reaches innerHTML.
+function splitDeploymentReply(input){
+ const text=String(input??'').trim();
+ const explicit=text.match(/(?:^|\n)\s*\**(?:next question|next)\s*:\s*\**\s*(.+?)\s*\**$/i);
+ if(explicit&&explicit[1].trim().endsWith('?'))
+  return {body:text.slice(0,explicit.index).trim(),question:explicit[1].replace(/^\*+|\*+$/g,'').trim()};
+ const last=text.match(/(?:^|\n+|[.!]\s+)(\*{0,2}[^.!?\n]+\?\*{0,2})$/);
+ if(!last)return {body:text,question:''};
+ return {body:text.slice(0,last.index+last[0].length-last[1].length).trim(),
+  question:last[1].replace(/^\*+|\*+$/g,'').trim()};
+}

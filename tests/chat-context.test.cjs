@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createProjectConversation}=require('../cmd/drydock/web/chat-context.js');
+const {createProjectConversation,splitDeploymentReply}=require('../cmd/drydock/web/chat-context.js');
 test('same project carries turns through target and planning changes',()=>{
  const c=createProjectConversation();
  const before=c.select('owner/Example');
@@ -51,4 +51,16 @@ test('reveals a setup control above the composer without scrolling visible contr
  assert.equal(chatRevealOffset({top:390,bottom:448},viewport),38);
  assert.equal(chatRevealOffset({top:5,bottom:45},viewport),-25);
  assert.equal(chatRevealOffset({top:60,bottom:120},viewport),0);
+});
+
+test('closing decision question is separated without rendering model markup',()=>{
+ for(const [input,body,question] of [
+  ['I reviewed settings.py.\nNext question: What hostname should we use?','I reviewed settings.py.','What hostname should we use?'],
+  ['The server passed the check. **Should we reuse it?**','The server passed the check.','Should we reuse it?'],
+  ['Should we use this server?','','Should we use this server?'],
+  ['No commands ran.','No commands ran.','']
+ ]){
+  assert.equal(splitDeploymentReply(input).body,body);
+  assert.equal(splitDeploymentReply(input).question,question);
+ }
 });

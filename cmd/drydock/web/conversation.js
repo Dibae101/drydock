@@ -234,6 +234,16 @@ async function localPost(endpoint,body){
  if(!r.ok)throw Error((await r.text()).trim());
  return r.json();
 }
+// Format the model's one closing question as a separate, accessible line.
+function renderDecisionReply(node,reply){
+ const parts=splitDeploymentReply(reply);
+ node.textContent=parts.body;
+ if(parts.question){
+  const next=document.createElement('p');next.className='message-text deployment-next-question';
+  add('strong',parts.question,next);node.after(next);
+ }
+ return parts;
+}
 async function deploymentGuidance(card,kind,request){
  const node=card.querySelector('.message-text');
  const retry=add('button','Retry guidance',card,'rail-action');
@@ -242,6 +252,7 @@ async function deploymentGuidance(card,kind,request){
  const scope=snapshot();
  async function run(){
   retry.hidden=true;
+  card.querySelector('.deployment-next-question')?.remove();
   node.textContent='Drydock is thinking…';
   try{
    if(scope!==snapshot())return;
@@ -254,7 +265,9 @@ async function deploymentGuidance(card,kind,request){
     messages:projectConversation.messages(request)
    });
    if(!card.isConnected||scope!==snapshot())return;
-   node.textContent=result.reply;
+   const reply=splitDeploymentReply(result.reply);
+   if(['sequence','choose'].includes(kind)&&(!reply.question||reply.body.split(/\s+/).length>45||/[?]/.test(reply.body)||/^\s*[-*#]\s/m.test(reply.body)))throw Error('Invalid guided turn');
+   renderDecisionReply(node,result.reply);
    labelModelReply(card.closest('article')||card);
    projectConversation.remember(chatEpoch,request,result.reply);
   }catch(_){
@@ -296,8 +309,12 @@ async function talk(mode,message,where,{view=''}={}){
   const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
     sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
-  const card=showMessage(where,'assistant',result.reply);labelModelReply(card);
-  if(mode==='deployment'){highlightDeploymentReply(card.querySelector('.message-text'),draft);projectConversation.remember(chatEpoch,message,result.reply);}
+  const card=showMessage(where,'assistant',mode==='deployment'&&!result.reply.includes('\`\`\`')?'':result.reply);labelModelReply(card);
+  if(mode==='deployment'){
+   if(!result.reply.includes('\`\`\`'))renderDecisionReply(card.querySelector('.message-text'),result.reply);
+   highlightDeploymentReply(card.querySelector('.message-text'),draft);
+   projectConversation.remember(chatEpoch,message,result.reply);
+  }
   else desc.history=[...messages,{role:'assistant',content:result.reply.slice(0,600)}].slice(-6);
   if(mode==='deployment'&&view){
    // The user's explicit view request can open the existing UI; model text is
@@ -324,17 +341,12 @@ async function talk(mode,message,where,{view=''}={}){
    }else if(!project.probe?.reachable&&/\b(?:which|where|options|target|server)\b/i.test(message)){
     suggestTargets(card,targetHint(message));
    }
-   const current=window.drydockWorkflow?.chatContext();
    const noteScope=window.drydockWorkflow?.captureTaskAnswer();
    if(noteScope&&message.length<=320&&!/[?]/.test(message)&&!/^(?:open|show|review|what|which|why|how|can|could|should)\b/i.test(message)){
     const save=add('button','Save answer to current task',card,'rail-action');save.type='button';
     save.addEventListener('click',()=>{if(window.drydockWorkflow?.saveTaskAnswer(noteScope,message))save.remove();});
    }
-   if(current?.label){
-    const resume=add('button','Back to '+current.label,card,'rail-action');
-    resume.type='button';
-    resume.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
-   }
+
   }
  }catch(error){
   wait.remove();
@@ -540,9 +552,8 @@ async function reviewGitHubSource(url,repoCard,r){
  const update=add('strong','Drydock is reading the source files…',status);
  const retry=add('button','Retry model source review',repoCard,'rail-action');retry.type='button';retry.hidden=true;
  function showTargetButton(parent){
-  if(project.probe?.reachable&&!project.pending)return;
-  const next=add('button','Choose a deployment target',parent,'rail-action');next.type='button';
-  next.addEventListener('click',()=>document.dispatchEvent(new Event('drydock:continue-deployment')));
+  const next=add('button',project.probe?.reachable&&!project.pending?'Continue to one decision':'Choose a deployment target',parent,'rail-action');next.type='button';
+  next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
  }
  async function run(){
   try{
@@ -560,7 +571,10 @@ async function reviewGitHubSource(url,repoCard,r){
     const section=add('section','',reportCard,'repo-review-section');
     add('h3',label,section);
     const points=add('ul','',section,'repo-signals');
-    for(const item of items)add('li',item,points);
+    for(const item of items.slice(0,label==='Stack'?2:1)){
+     const point=add('li',label==='What to confirm'?'':item,points);
+     if(label==='What to confirm')add('strong',item,point);
+    }
    }
    const evidence=add('details','',reportCard,'chat-option-disclosure');
    add('summary','Files read · '+report.Revision.slice(0,12),evidence);
@@ -610,7 +624,11 @@ async function scanRepo(url,{cloud=''}={}){
   if(project.repo!==r.Repo)return;
   if(cloud&&(!project.probe?.reachable||project.target!==cloud))
    offerCloudConnection(cloud,{echo:false,intro:'The repository preview is ready.'});
-  else if(!reviewed||project.probe?.reachable)document.dispatchEvent(new Event('drydock:continue-deployment'));
+  // A listing or review does not authorize moving into planning.
+  else if(!reviewed&&project.repo===r.Repo){
+   const next=add('button','Continue when ready',card,'rail-action');next.type='button';
+   next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
+  }
  }catch(error){card.querySelector('.message-text').textContent=error.message;}
  finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
 }
@@ -656,7 +674,8 @@ targetForm.addEventListener('submit',async e=>{
  if(/\b(?:aws|ec2)\b.*\b(?:security|secure|firewall|iam)\b|\b(?:security|secure|firewall|iam)\b.*\b(?:aws|ec2)\b/i.test(msg)){
   showMessage(thread,'user',msg);document.dispatchEvent(new CustomEvent('drydock:aws-security'));return;
  }
- if(/^(?:continue deployment(?: plan)?|plan deployment|start deployment plan)$/i.test(msg)){
+ if(/^(?:please )?(?:continue(?: deployment(?: plan)?)?|next(?: step)?|go on|plan deployment|start deployment plan)[.!]?$/i.test(msg)){
+  showMessage(thread,'user',msg);
   document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));return;
  }
  const optional=msg.match(/^(?:review|install|check)\s+(caddy|jenkins|java|pulumi|gitlab runner|github cli)\s*$/i);
