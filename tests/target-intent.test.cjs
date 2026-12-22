@@ -252,3 +252,9 @@ test('guided task milestones follow setup, CI, delivery, monitoring and exposure
  const tasks=drydockIntent('deploymentRecipeTasks')({infrastructure:'existing',build:'manual',delivery:'docker',monitoring:'existing'},[],true);
  assert.equal(tasks.map(t=>t.id).join(','),'app,build-manual,delivery-docker,monitor-existing,exposure,review');
 });
+
+test('the model’s exact manual artifact reply is a single CI choice',()=>{
+ const route=drydockIntent('deploymentRecipeIntent');
+ assert.equal(JSON.stringify(route('Manually verified artifact')),JSON.stringify({choices:{build:'manual'},edit:false}));
+ assert.equal(route('What is a manually verified artifact?'),null);
+});

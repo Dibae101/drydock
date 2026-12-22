@@ -104,12 +104,15 @@ func serve() error {
 		return err
 	}
 	defer listener.Close()
+	// Finish initialising the embedded workspace before notifying Electron.
+	// The first reload must not race handler and adapter registration.
+	handler := webHandler(".drydock/runs")
 	if desktopSecret != "" {
 		fmt.Fprintln(os.Stdout, "DRYDOCK_DESKTOP_READY")
 		go func() { _, _ = io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
 	}
 	log.Printf("Drydock preview: http://%s", addr)
-	srv := http.Server{Addr: addr, Handler: webHandler(".drydock/runs"), ReadHeaderTimeout: 3 * time.Second,
+	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout: 5 * time.Second, WriteTimeout: museDeadline + 8*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.Serve(listener)
 }
