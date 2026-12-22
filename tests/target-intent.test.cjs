@@ -258,3 +258,10 @@ test('the model’s exact manual artifact reply is a single CI choice',()=>{
  assert.equal(JSON.stringify(route('Manually verified artifact')),JSON.stringify({choices:{build:'manual'},edit:false}));
  assert.equal(route('What is a manually verified artifact?'),null);
 });
+
+test('short offered delivery and monitoring choices route without extra wording',()=>{
+ const route=drydockIntent('deploymentRecipeIntent');
+ for(const [text,field,value] of [['Docker Compose','delivery','docker'],['Native service','delivery','native'],['Existing monitoring','monitoring','existing']])
+  assert.equal(JSON.stringify(route(text)),JSON.stringify({choices:{[field]:value},edit:false}));
+ assert.equal(route('What is Docker Compose?'),null);
+});

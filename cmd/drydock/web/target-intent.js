@@ -167,7 +167,10 @@ function deploymentRecipeIntent(input){
   if(found.length)choices[stage]=found[0];
  }
  if(!Object.keys(choices).length)return null;
- if(Object.keys(choices).length===1&&choices.build==='manual'&&/^(?:a )?manually verified artifact$/.test(msg))return {choices:{build:'manual'},edit:false};
+ if(Object.keys(choices).length===1&&((choices.build==='manual'&&/^(?:a )?manually verified artifact$/.test(msg))||
+    (choices.delivery==='docker'&&/^docker(?: [&+]| and)? compose$/.test(msg))||
+    (choices.delivery==='native'&&/^native service$/.test(msg))||
+    (choices.monitoring==='existing'&&/^existing monitoring$/.test(msg))))return {choices,edit:false};
  if(/\b(?:do not|don't|never)\b/.test(msg))return null;
  if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:reuse|keep|use|choose|deploy|skip|run|no\b)/.test(msg)&&
     !Object.values(labels).flat().some(([id])=>id===msg))return null;
