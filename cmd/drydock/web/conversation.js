@@ -23,6 +23,26 @@ const sideInput=document.getElementById('btw-input');
 const lane={deployment:{busy:false},side:{history:[],busy:false}};
 const projectConversation=createProjectConversation();
 const chatStepControls=createChatStepControls();
+// One scrollport for all Chat text and cards. Expanding a disclosure reveals
+// the complete reply when possible, otherwise the beginning of that section.
+function revealActiveChatRegion(region,{focus=null,bounds=null}={}){
+ requestAnimationFrame(()=>{
+  if(!region?.isConnected||!thread.contains(region))return;
+  const rail=thread.getBoundingClientRect();
+  const composer=targetForm.getBoundingClientRect();
+  const viewport={top:Math.max(0,rail.top),bottom:Math.min(window.innerHeight,rail.bottom,composer.top)};
+  if(focus)focus.focus({preventScroll:true});
+  const reply=region.closest('article')?.getBoundingClientRect();
+  const rect=bounds?bounds():region.getBoundingClientRect();
+  const offset=chatRevealRegionOffset(reply,rect,viewport);
+  if(Math.abs(offset)>1)thread.scrollTop+=offset;
+ });
+}
+thread.addEventListener('toggle',event=>{
+ const opened=event.target;
+ if(opened.tagName==='DETAILS'&&opened.open&&!opened.classList.contains('ssh-inline-steps'))
+  revealActiveChatRegion(opened);
+},true);
 function trackChatStep(button){
  const card=button.closest('article');
  if(card?.parentElement===thread)chatStepControls.add(card,button);

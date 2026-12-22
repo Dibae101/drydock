@@ -230,3 +230,11 @@
 }
 
 #overview #setup-thread button[data-completed-step]:disabled{opacity:.48;cursor:default}
+
+/* Keep long replies in the transcript's one scrollport, with the current
+   connection controls compact and optional SSH instructions expandable. */
+#overview #setup-thread .ssh-inline-guide{gap:8px;padding:12px;margin-block-start:10px;overflow:visible}
+#overview #setup-thread .ssh-inline-guide .ssh-steps{gap:5px;margin-block:8px}
+#overview #setup-thread .ssh-inline-guide .ssh-steps>li{padding:6px 9px}
+#overview #setup-thread .ssh-inline-guide .ssh-step-disclosure>summary{cursor:pointer;font-weight:650}
+#overview #setup-thread{scroll-padding-block:12px 20px}

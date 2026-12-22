@@ -41,6 +41,15 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
+// Prefer showing the complete active reply if it fits. For an oversized
+// reply, reveal the newly expanded section rather than jumping past its start.
+function chatRevealRegionOffset(reply,region,viewport,gap=12){
+ const space=Math.max(0,viewport.bottom-viewport.top-2*gap);
+ const fits=box=>box&&box.bottom-box.top<=space;
+ if(fits(reply))return chatRevealOffset(reply,viewport,gap);
+ if(fits(region))return chatRevealOffset(region,viewport,gap);
+ return region?region.top-(viewport.top+gap):0;
+}
 // Measure before replacing a loading bubble, then follow the final layout only
 // if the reader was already at the end of this scrollport.
 function chatAtEnd(pane,gap=28){
@@ -49,7 +58,7 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
