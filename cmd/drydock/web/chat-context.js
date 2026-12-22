@@ -2,15 +2,23 @@
 // Recent conversation belongs to the active project, not its current stage.
 // Project handoff notes and plan decisions have a separate, durable record.
 function createProjectConversation(){
- let key=null, epoch=0, turns=[], openQuestion=null;
+ let key=null, epoch=0, turns=[], openQuestion=null, offered=null;
  function select(repo, importID){
   const next=JSON.stringify([repo.toLowerCase(),importID||'']);
-  if(key!==next){key=next;epoch++;turns=[];openQuestion=null;}
+  if(key!==next){key=next;epoch++;turns=[];openQuestion=null;offered=null;}
   return epoch;
  }
  return {
   select,
-  clear(){key=null;epoch++;turns=[];openQuestion=null;},
+  clear(){key=null;epoch++;turns=[];openQuestion=null;offered=null;},
+  offer(at,scope,options){
+   if(at!==epoch||!scope)return;
+   const values=Array.isArray(options)?options.filter(x=>typeof x==='string'&&x.trim()&&x.length<=80&&!x.includes('?')).slice(0,3):[];
+   offered={scope,values};
+  },
+  offered(scope,message){
+   return !!scope&&offered?.scope===scope&&offered.values.some(value=>value.trim().toLowerCase()===message.trim().toLowerCase());
+  },
   question(scope){return scope&&openQuestion?.scope===scope?openQuestion.text:"";},
   ask(at,scope,text){if(at===epoch&&scope&&text&&text.length<=360)openQuestion={scope,text};},
   messages(message){return [...turns,{role:'user',content:message}].slice(-7);},
@@ -96,7 +104,16 @@ function planningReplyAnswer(message,focus=''){
   if(/^(?:server ip|ip address|the server ip)(?: later)?$/.test(choice))return {exposure:'ip-later'};
   return null;
  }
- if(focus==='database'&&/^(?:mysql|mariadb)(?: database)?$/.test(choice))return {database:choice.split(' ')[0]};
+ if(focus==='database-location'){
+  if(/^(?:mysql |database )?(?:on |in )?(?:the )?(?:verified |connected |existing |same )server$/.test(choice))return {'database-location':'same-server'};
+  if(/^(?:managed(?:\/external)?|external) (?:mysql|database)$/.test(choice))return {'database-location':'external'};
+  return null;
+ }
+ if(focus==='database'){
+  if(choice==='mysql on the verified server')return {database:'mysql','database-location':'same-server'};
+  if(choice==='managed/external mysql'||choice==='external mysql')return {database:'mysql','database-location':'external'};
+  if(/^(?:mysql|mariadb)(?: database)?$/.test(choice))return {database:choice.split(' ')[0]};
+ }
  if(/^(?:(?:i (?:want to|will)|let's|please) )?(?:(?:use|keep|choose|stick with|switch to) )?(?:the )?(sqlite|postgres(?:ql)?)(?: (?:database|on (?:the )?server|for (?:production|the smoke test)))?$/.test(m))
   return {database:m.includes('sqlite')?'sqlite':'postgres'};
  if(/^(?:(?:please|i want to|let's) )?(?:(?:run|host|use) )?(?:jenkins(?: (?:runs|is|should run))? )?(?:on|in) (?:the |my |our )?(?:same |existing |connected )?(?:linux |test |deployment )?server(?: we connected(?: to)?)?$/.test(m)&&(focus==='jenkins-host'||/\bjenkins\b/.test(m)))

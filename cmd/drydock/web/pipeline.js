@@ -47,11 +47,12 @@
    return (revision||entry.reviewRevision)&&entry.reviewRevision!==revision?{...entry,reviewed:[]}:entry;
   }catch(_){return null;}
  }
- const factLabels={'java-runtime':'Java runtime',exposure:'Access',database:'Database','jenkins-host':'Jenkins location','jenkins-checkout':'Jenkins checkout','jenkins-credential':'Jenkins credential reference','django-host':'Django allowed host','django-debug':'Django debug','django-secret':'Django secret source'};
+ const factLabels={'java-runtime':'Java runtime','database-location':'Database location',exposure:'Access',database:'Database','jenkins-host':'Jenkins location','jenkins-checkout':'Jenkins checkout','jenkins-credential':'Jenkins credential reference','django-host':'Django allowed host','django-debug':'Django debug','django-secret':'Django secret source'};
  const answerLabels={
   'java-runtime':{'8':'Java 8','11':'Java 11','17':'Java 17','21':'Java 21','25':'Java 25'},
   exposure:{private:'Keep the app private','domain-later':'Review HTTPS domain exposure later','ip-later':'Review server IP access later'},
   database:{sqlite:'SQLite',postgres:'PostgreSQL',mysql:'MySQL',mariadb:'MariaDB'},
+  'database-location':{'same-server':'On the verified server','external':'Managed or external database'},
   'django-host':{'server-ip':'the verified server IP'},
   'django-debug':{off:'off'},
   'django-secret':{environment:'DJANGO_SECRET_KEY environment variable'},
@@ -117,6 +118,7 @@
    const facts=planFacts(key,choices);
    if(!facts['java-runtime'])return 'java-runtime';
    if(profile.database&&!facts.database)return 'database';
+   if(profile.database&&facts.database!=='sqlite'&&!facts['database-location'])return 'database-location';
    if(!choices.infrastructure)return managedPlan===key?'iac':'infrastructure';
    if(!choices.build)return 'build';
    const remainingSetup=setupFocus(key,choices);
@@ -149,7 +151,8 @@
   if(proposal&&(proposal.key!==planKey()||proposal.field!==focus||!prettyFact(proposal.field,proposal.value)))return false;
   const answers=proposal?{[proposal.field]:proposal.value}:planningReplyAnswer(message,focus);
   if(typeof guidedDeploymentProfile==='function'&&guidedDeploymentProfile()?.runtime==='java'&&
-     (!answers||Object.keys(answers).length!==1||!Object.hasOwn(answers,focus)))return false;
+     (!answers||!Object.hasOwn(answers,focus)||
+      (Object.keys(answers).length!==1&&!(focus==='database'&&Object.keys(answers).length===2&&answers.database==='mysql'&&answers['database-location']))))return false;
   if(!answers||!sequence(key)||Object.keys(answers).some(id=>id.startsWith('jenkins-')&&choices.build!=='jenkins'))return false;
   if(answers['jenkins-checkout']==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo)))return false;
   const previous=sequence(key), recorded=planFacts(key,choices);
@@ -175,7 +178,7 @@
   targetReview=null;
   render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide(undefined,false,summary);return true;
  }
- function offerPlanningAnswer(card,hint,message){
+ function offerPlanningAnswer(card,hint,message,{exactOffered=false}={}){
   if(!hint||!card?.isConnected||!project.repoFresh||!project.probe?.reachable||project.pending||maybeCredential.test(message))return false;
   const key=planKey(), choices=planChoices(key), focus=decisionFocus(key,choices);
   const field=focus==='iac'?'infrastructure':focus;
@@ -183,6 +186,12 @@
   const label=toolStep?.choices.find(([id])=>id===value)?.[1]||prettyFact(field,value);
   if(!field||field!==hint.field||!label||!sequence(key)||!message.includes(hint.evidence)||!hint.evidence||
    (field==='jenkins-checkout'&&value==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo))))return false;
+  // The model supplied and interpreted the option; the user typed it.
+  // Record only the validated active planning decision. Do not execute.
+  if(exactOffered){
+   const saved=toolStep?composeDeployment(message,{choices:{[field]:value},edit:true,alreadyEchoed:true}):acceptPlanningAnswer(message,{key,field,value});
+   if(saved)return 'accepted';
+  }
   const context=JSON.stringify(chatContext());
   const button=action(card,'Confirm '+(factLabels[field]||toolStep?.title)+': '+label,()=>{
    if(button.disabled||context!==JSON.stringify(chatContext()))return;

@@ -214,7 +214,7 @@ func canSuggestPlanChoice(in chatRequest) bool {
 		return false
 	}
 	switch in.Focus {
-	case "infrastructure", "iac", "build", "delivery", "monitoring", "database", "java-runtime", "exposure", "django-debug", "django-host", "django-secret":
+	case "infrastructure", "iac", "build", "delivery", "monitoring", "database", "database-location", "java-runtime", "exposure", "django-debug", "django-host", "django-secret":
 		return true
 	case "jenkins-host", "jenkins-checkout":
 		return in.Memory.Decisions["build"] == "jenkins"
@@ -364,7 +364,8 @@ var planningFocusPrompts = map[string]string{
 	"build":              "Choose what builds and tests the release. Available choices include GitHub Actions, Jenkins, GitLab CI, and a manually verified artifact.",
 	"delivery":           "Choose how to deliver the artifact. Docker Compose fits a single server; Kubernetes or GitOps requires a cluster. Do not ask again if the deployment target is already verified.",
 	"monitoring":         "Choose how to observe the deployment. Consider existing monitoring, Prometheus, Grafana, or OpenTelemetry as appropriate.",
-	"database":           "Choose the database only. Recommend the database already indicated by this application's source. For Django with SQLite, discuss SQLite or PostgreSQL; for a Java project already configured for MySQL, lead with MySQL and do not suggest a database migration unless explicitly requested. Never ask for secret values.",
+	"database":           "Choose the database only. Recommend the database already indicated by this application's source. Ask which database engine to use; do not ask about its location until the separate database-location decision. For Django with SQLite, discuss SQLite or PostgreSQL; for a Java project already configured for MySQL, lead with MySQL and do not suggest a database migration unless explicitly requested. Never ask for secret values.",
+	"database-location":  "Ask only where the chosen database should run. For MySQL, offer exact suggested replies MySQL on the verified server or Managed/external MySQL. The first uses a private dedicated database on the already verified target; neither choice provisions anything. Never request credential values.",
 	"java-runtime":       "Start with the application setup, not infrastructure or tooling. Ask only which Java version to use. Cite the version in reviewed source if it is known; do not present other versions as compatible without evidence. Offer short exact replies, for example Java 17 when the Maven source specifies it.",
 	"exposure":           "Ask only how the app should eventually be reached: keep it private, review an HTTPS domain later, or review server IP access later. None of these choices publishes the app or changes a firewall.",
 	"jenkins-host":       "Choose where Jenkins itself would run: on the connected deployment server, on a separate Jenkins host, or on this computer for a rehearsal. Distinguish controller location from where the app deploys. No installation or reachability has been verified by this choice.",
@@ -384,6 +385,7 @@ var planDecisionLabels = []struct {
 	{"django-secret", "Django secret source", map[string]string{"environment": "DJANGO_SECRET_KEY read from the environment"}},
 	{"java-runtime", "Java runtime", map[string]string{"8": "Java 8", "11": "Java 11", "17": "Java 17", "21": "Java 21", "25": "Java 25"}},
 	{"database", "Database", map[string]string{"sqlite": "SQLite", "postgres": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB"}},
+	{"database-location", "Database location", map[string]string{"same-server": "On the verified server", "external": "Managed or external database"}},
 	{"exposure", "Access plan", map[string]string{"private": "Keep private", "domain-later": "Review HTTPS domain exposure later", "ip-later": "Review server IP access later"}},
 	{"jenkins-host", "Jenkins location", map[string]string{"same-server": "the connected deployment server", "separate-server": "a separate Jenkins host", "local": "this computer"}},
 	{"jenkins-checkout", "Jenkins checkout", map[string]string{"deploy-key": "a read-only deploy key in Jenkins", "github-app": "a GitHub App", "https": "an HTTPS credential in Jenkins", "public": "anonymous HTTPS for public checkout"}},
@@ -653,7 +655,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 					continue
 				}
 				values, _ := json.Marshal(category.options)
-				prompt += "\nIf the latest request clearly chooses an option for the active decision, acknowledge it as a proposal awaiting confirmation. Do not repeat the question or jump to the next stage; only the app will proceed after confirmation. Offer it on a separate final line: Plan choice: {\"field\":\"" + planChoiceField(in.Focus) + "\",\"value\":\"ID\",\"evidence\":\"verbatim quote of the user's choice\"}. Allowed options: " + string(values) + ". For django-host you may also use domain:<explicit domain>. Require an explicit IP/address or named domain when suggesting a Django hostname; a reply like in the server alone only describes placement, not an allowed host. Do not emit a choice for a question, explanation, or unrelated reply. Do not combine with a workspace action. No silent save."
+				prompt += "\nIf the latest request clearly chooses an option for the active decision, interpret that one answer into the current decision. If it is an exact offered reply, do not ask the user to confirm it again; the app will validate and save the decision before opening the next question. Do not claim saved or executed until the app reports success. Do not repeat the question or jump to multiple later stages. Offer it on a separate final line: Plan choice: {\"field\":\"" + planChoiceField(in.Focus) + "\",\"value\":\"ID\",\"evidence\":\"verbatim quote of the user's choice\"}. Allowed options: " + string(values) + ". For django-host you may also use domain:<explicit domain>. Require an explicit IP/address or named domain when suggesting a Django hostname; a reply like in the server alone only describes placement, not an allowed host. Do not emit a choice for a question, explanation, or unrelated reply. Do not combine with a workspace action. No silent save."
 			}
 		}
 

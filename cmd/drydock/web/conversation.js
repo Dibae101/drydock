@@ -356,6 +356,7 @@ async function deploymentGuidance(card,kind,request){
    renderModelSuggestions(messageCard,result.suggestions);
    if(reply.question){
     projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
+    projectConversation.offer(chatEpoch,workflow?.scope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
     window.drydockWorkflow?.rememberPlanningQuestion?.(workflow?.scope,reply.question,reply.body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
@@ -413,7 +414,13 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
   if(mode==='deployment'){
    let delivered=result.reply;
    if(!result.reply.includes('\`\`\`')){
-    const hasProposal=window.drydockWorkflow?.offerPlanningAnswer?.(card,result.planChoice,message);
+    const exactOffered=projectConversation.offered(workflow?.scope,message);
+    const hasProposal=window.drydockWorkflow?.offerPlanningAnswer?.(card,result.planChoice,message,{exactOffered});
+    if(hasProposal==='accepted'){
+     card.remove();
+     projectConversation.remember(chatEpoch,message,'Recorded the explicitly selected planning option. No action ran.');
+     return;
+    }
     delivered=hasProposal?(splitDeploymentReply(result.reply).body||'Confirm the choice to save it to this plan.'):result.reply;
     renderDecisionReply(card.querySelector('.message-text'),delivered);
    }
@@ -424,6 +431,7 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
    // Remember only the model's question for this decision's scope.
    if(asked&&workflow?.focus&&!view&&!result.planChoice){
     projectConversation.ask(chatEpoch,workflow.scope,asked);
+    projectConversation.offer(chatEpoch,workflow.scope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
     window.drydockWorkflow?.rememberPlanningQuestion?.(workflow.scope,asked,splitDeploymentReply(delivered).body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
@@ -1013,6 +1021,13 @@ targetForm.addEventListener('submit',async e=>{
   const check=add('button','Check saved connection',card,'rail-action');check.type='button';
   check.addEventListener('click',()=>{if(project.target===id&&!sshChatDraft&&!checkingTarget&&!lane.deployment.busy)void chooseTarget(id,{echo:false});});
   return;
+ }
+ // During an active interview the model interprets the user's answer.
+ // Explicit connection checks, drafts and approvals still use the guarded
+ // routes above. No application-specific phrase parser chooses the next tool.
+ const interview=window.drydockWorkflow?.chatContext();
+ if(interview?.phase==='prepare'&&interview.focus&&project.repoFresh&&project.probe?.reachable&&!project.pending){
+  await talk('deployment',msg,thread);return;
  }
  if(window.drydockWorkflow?.acceptPlanningAnswer(msg))return;
  if(window.drydockTaskMap?.handleChat(msg))return;
