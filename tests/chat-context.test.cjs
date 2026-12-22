@@ -144,3 +144,12 @@ test('BTW and guided clarifications stay out of the deployment interview',()=>{
  assert.equal(sideChatIntent('Java 17',true),null);
  assert.equal(sideChatIntent('MySQL',true),null);
 });
+
+test('review-only environment references do not hide literal credentials',()=>{
+ const {draftCredentialText}=require('../cmd/drydock/web/chat-context.js');
+ const guard=/(?:token|password)\s*[:=]\s*\S+/i;
+ for(const valid of ['MYSQL_PASSWORD: ${MYSQL_PASSWORD}','MYSQL_PASSWORD: "${MYSQL_PASSWORD}"'])
+  assert.equal(guard.test(draftCredentialText(valid,guard)),false,valid);
+ for(const invalid of ['MYSQL_PASSWORD: demo','MYSQL_PASSWORD: ${MYSQL_PASSWORD:-demo}','MYSQL_PASSWORD: ${MYSQL_PASSWORD} trailing','MYSQL_PASSWORD: ${MYSQL_PASSWORD}\nTOKEN: demo'])
+  assert.equal(guard.test(draftCredentialText(invalid,guard)),true,invalid);
+});

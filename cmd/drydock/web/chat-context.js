@@ -49,7 +49,7 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+if(typeof module!=='undefined')module.exports={draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -163,4 +163,12 @@ function sideChatIntent(message,guided=false){
  if(byTheWay)return {message:(byTheWay[1]||'').trim()};
  if(guided&&(text.endsWith('?')||/^(?:what|why|how|which|where|when|can|could|should|explain|compare)\b/i.test(text)))return {message:text};
  return null;
+}
+
+function draftCredentialText(value,secretPattern){
+ const ref=/^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,100})[ \t]*[:=][ \t]*(?:\$\{[A-Z_][A-Z0-9_]{0,80}\}|"\$\{[A-Z_][A-Z0-9_]{0,80}\}"|'\$\{[A-Z_][A-Z0-9_]{0,80}\}')[ \t]*$/;
+ return value.split('\n').map(line=>{
+  const match=line.replace(/\r$/,'').match(ref);
+  return match&&!secretPattern.test(match[1])?'':line;
+ }).join('\n');
 }

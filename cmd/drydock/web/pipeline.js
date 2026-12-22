@@ -382,7 +382,7 @@
      target:project.target,phase:'prepare',memory:chatContext().memory,
      messages:[{role:'user',content:'Preview the next requested local deployment file: '+path}]},controller.signal);
     if(!scope()||visibleServerDrafts().has(path))throw Error('The plan or file changed while drafting.');
-    if(result.path!==path||typeof result.content!=='string'||!result.content.trim()||result.content.length>12000||maybeCredential.test(result.content))throw Error('The model did not return a usable draft.');
+    if(result.path!==path||typeof result.content!=='string'||!result.content.trim()||result.content.length>12000||maybeCredential.test(draftCredentialText(result.content,maybeCredential)))throw Error('The model did not return a usable draft.');
     writeServerDraft(path,result.content);
     saved.push(path);renderDraftTree();
    }
@@ -439,7 +439,7 @@
      messages:[{role:'user',content:taskFile?
       'Preview the requested local deployment planning file. Confirmed task: '+JSON.stringify({title:taskFile.title,detail:taskFile.detail,note:taskFile.note}):
       'Preview the next requested local deployment file: '+path}]});
-    if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(result.content))throw Error('Invalid draft');
+    if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(draftCredentialText(result.content,maybeCredential)))throw Error('Invalid draft');
     follow=chatAtEnd(thread);
     status.textContent='Draft for review only. Nothing saved or applied.';
     appendCodeBlock(card,result.content,path,false);
@@ -463,6 +463,7 @@
     follow=chatAtEnd(thread);
     const reason=/timeout|timed out|did not finish/i.test(error.message)?'The model timed out while preparing the draft.':
      /busy/i.test(error.message)?'The model is busy.':
+     /(?:credential-like value|size limit|invalid draft formatting|incomplete code block|empty draft)/i.test(error.message)?error.message:
      'The model didn’t return a usable draft.';
     status.textContent=reason+' No files or server settings changed.';
     if(stillCurrent())action(card,'Retry draft preview',()=>{if(stillCurrent()&&!lane.deployment.busy){card.remove();prepareNextDraft('',taskFile);}});

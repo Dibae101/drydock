@@ -641,3 +641,26 @@ func TestSideChatGetsOnlyPendingQuestionWithoutPlanAuthority(t *testing.T) {
 		t.Fatalf("expected one model call, got %d", calls)
 	}
 }
+
+func TestComposeDraftAllowsOnlyNonLiteralCredentialReferences(t *testing.T) {
+	for _, valid := range []string{
+		"MYSQL_PASSWORD: ${MYSQL_PASSWORD}",
+		"SPRING_DATASOURCE_PASSWORD: \"${DATABASE_PASSWORD}\"",
+		"MYSQL_ROOT_PASSWORD='${MYSQL_ROOT_PASSWORD}'",
+	} {
+		if _, ok := parseDeploymentDraft(valid); !ok {
+			t.Fatalf("reference rejected: %q", valid)
+		}
+	}
+	for _, invalid := range []string{
+		"MYSQL_PASSWORD: example",
+		"MYSQL_PASSWORD: ${MYSQL_PASSWORD:-example}",
+		"MYSQL_PASSWORD: ${MYSQL_PASSWORD} trailing",
+		"MYSQL_PASSWORD: ${MYSQL_PASSWORD}\npassword: example",
+		"MYSQL_PASSWORD: ${MYSQL_PASSWORD}\nTOKEN: literal-example",
+	} {
+		if _, ok := parseDeploymentDraft(invalid); ok {
+			t.Fatalf("literal or ambiguous credential accepted: %q", invalid)
+		}
+	}
+}

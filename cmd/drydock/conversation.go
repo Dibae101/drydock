@@ -313,19 +313,45 @@ var deploymentArtifacts = map[string]deploymentArtifact{
 
 var confirmTaskDraftPath = regexp.MustCompile("^deploy/(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}/){0,7}[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\.(?:md|txt|json|ya?ml|toml)$")
 
+// Only a whole assignment containing a bare environment-variable reference
+// is exempted. Literal values, interpolation defaults and trailing content
+// are still subject to the original credential filter.
+var reviewDraftEnvReference = regexp.MustCompile(`^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,100})[ \t]*[:=][ \t]*(?:\$\{[A-Z_][A-Z0-9_]{0,80}\}|"\$\{[A-Z_][A-Z0-9_]{0,80}\}"|'\$\{[A-Z_][A-Z0-9_]{0,80}\}')[ \t]*$`)
+
+func draftContainsCredential(value string) bool {
+	lines := strings.Split(value, "\n")
+	for i, line := range lines {
+		if m := reviewDraftEnvReference.FindStringSubmatch(strings.TrimSuffix(line, "\r")); len(m) == 2 && !secretPattern.MatchString(m[1]) {
+			lines[i] = ""
+		}
+	}
+	return secretPattern.MatchString(strings.Join(lines, "\n"))
+}
+
 func parseDeploymentDraft(value string) (string, bool) {
+	content, reason := validateDeploymentDraft(value)
+	return content, reason == ""
+}
+func validateDeploymentDraft(value string) (string, string) {
 	value = strings.TrimSpace(value)
 	if strings.HasPrefix(value, "```") && strings.HasSuffix(value, "```") {
 		_, body, ok := strings.Cut(value, "\n")
 		if !ok {
-			return "", false
+			return "", "Draft contained an incomplete code block."
 		}
 		value = strings.TrimSpace(strings.TrimSuffix(body, "```"))
 	}
-	if value == "" || len(value) > 12000 || strings.Contains(value, "```") || secretPattern.MatchString(value) || strings.ContainsRune(value, 0) {
-		return "", false
+	switch {
+	case value == "":
+		return "", "The model returned an empty draft."
+	case len(value) > 12000:
+		return "", "The draft exceeded the size limit."
+	case strings.Contains(value, "```") || strings.ContainsRune(value, 0):
+		return "", "The model returned invalid draft formatting."
+	case draftContainsCredential(value):
+		return "", "The draft contained a credential-like value. Use only bare environment-variable references, not values or defaults."
 	}
-	return value + "\n", true
+	return value + "\n", ""
 }
 
 // A deployment decision is selected by the workspace, not inferred from old chat turns.
@@ -654,6 +680,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		}
 		if knownArtifact {
 			prompt += "\nThe user explicitly asked to preview one local draft: " + artifact.Path + ". For this request only, output just the contents of that one file, no markdown wrapper or explanations. The output is for human review, never execution. Use only recorded facts. Use conspicuous TODO placeholders for unconfirmed runtime versions, inventory, ports, package choices and credentials. Never include secrets, private IPs, passwords, external downloads, disabling verification, unrestricted privileges, or auto-deploy steps. Pipeline files may build and test; they must not apply or deploy. Ansible must not assign privileges or invent inventory hosts; include comments for missing values."
+			if in.DraftKind == "compose" {
+				prompt += "\nFor Compose YAML, reference required credentials using an exact environment-variable reference, e.g. MYSQL_PASSWORD: ${MYSQL_PASSWORD} (not a literal, not a default, not a sample password). Do not include credential values, public listeners, or privileged service settings."
+			}
 			if in.DraftKind == "task-file" {
 				prompt += "\nThe request includes an approved task title, detail and note as quoted context. Draft only the named file as a review artifact, never include scripts or commands that would automatically run installs, checkouts, or release changes."
 			}
@@ -680,9 +709,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		if knownArtifact {
-			content, ok := parseDeploymentDraft(reply)
-			if !ok {
-				http.Error(w, "The model did not return a reviewable draft.", 502)
+			content, reason := validateDeploymentDraft(reply)
+			if reason != "" {
+				http.Error(w, reason, 502)
 				return
 			}
 			conversationJSON(w, map[string]string{"path": artifact.Path, "content": content})
