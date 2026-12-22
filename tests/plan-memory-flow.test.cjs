@@ -111,9 +111,9 @@ test('saving a file changes the memory but does not invalidate the next draft ac
  p.writeSequence(key,['app','delivery-docker','build-github-actions','review']);
  const before=p.draftPlanSignature();
  const brief=()=>p.modelMemoryBrief(key,p.planChoices(key),p.focus());
- assert.match(brief(),/Draft not saved: Docker image/);
+ assert.match(brief(),/Draft not saved: Dockerfile/);
  p.writes.set('deploy/Dockerfile','test draft');
- assert.match(brief(),/Saved local draft: Docker image/);
+ assert.match(brief(),/Saved local draft: Dockerfile/);
  assert.equal(before,p.draftPlanSignature());
  p.savePlan(key,{infrastructure:'existing',build:'jenkins',delivery:'docker'});
  assert.notEqual(before,p.draftPlanSignature());

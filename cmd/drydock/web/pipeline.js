@@ -311,7 +311,7 @@
  function draftArtifacts(choices){
   return [
    ...(choices.infrastructure==='ansible'?[['ansible','Ansible host setup','deploy/ansible/setup.yaml']]:[]),
-   ...(choices.delivery==='docker'?[['dockerfile','Docker image','deploy/Dockerfile'],['compose','Compose services','deploy/compose.yaml']]:[]),
+   ...(choices.delivery==='docker'?[['dockerfile','Dockerfile','deploy/Dockerfile'],['compose','Compose services','deploy/compose.yaml']]:[]),
    ...(choices.build==='jenkins'?[['jenkins','Jenkins build and test','deploy/Jenkinsfile']]:choices.build==='github-actions'?[['github-actions','GitHub Actions build and test','deploy/github-actions.yaml']]:[])
   ];
  }
