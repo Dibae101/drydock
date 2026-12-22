@@ -29,27 +29,28 @@ type chatTurn struct {
 	Content string `json:"content"`
 }
 type chatRequest struct {
-	Mode             string
-	Target           string
-	Phase            string
-	Source           string
-	Guide            string
-	Task             string
-	Focus            string
-	OpenQuestion     string
-	SideQuestion     string
-	DraftKind        string
-	DraftPath        string
-	CanPreviewDraft  bool
-	TerminalEvidence []terminalChatEvidence
-	Memory           *planChatMemory
-	SSHContext       *sshChatContext
-	View             string
-	Connection       string
-	RepoReview       string
-	ProjectName      string
-	RepoBranch       string
-	Messages         []chatTurn
+	Mode              string
+	Target            string
+	Phase             string
+	Source            string
+	Guide             string
+	Task              string
+	Focus             string
+	OpenQuestion      string
+	SideQuestion      string
+	EligibleDecisions []string
+	DraftKind         string
+	DraftPath         string
+	CanPreviewDraft   bool
+	TerminalEvidence  []terminalChatEvidence
+	Memory            *planChatMemory
+	SSHContext        *sshChatContext
+	View              string
+	Connection        string
+	RepoReview        string
+	ProjectName       string
+	RepoBranch        string
+	Messages          []chatTurn
 }
 type terminalChatEvidence struct {
 	ID     string
@@ -146,6 +147,35 @@ func splitSuggestedReplies(reply string) (string, []string) {
 		}
 	}
 	return body, out
+}
+
+// An advisory task from the model. It is deliberately not an executable
+// command, configuration change, or approval.
+type modelNextTask struct {
+	Title   string `json:"title"`
+	Feature string `json:"feature"`
+	Field   string `json:"field,omitempty"`
+}
+
+var modelTaskFeatures = map[string]bool{"none": true, "project-files": true, "deployment-files": true, "tools": true, "cloud": true, "status": true, "terminal": true, "map": true}
+
+func splitModelNextTask(reply string) (string, *modelNextTask) {
+	body, payload, found := strings.Cut(reply, "\nNext task: ")
+	if !found {
+		return reply, nil
+	}
+	body = strings.TrimSpace(body)
+	if len(payload) > 420 || body == "" || secretPattern.MatchString(payload) {
+		return body, nil
+	}
+	d := json.NewDecoder(strings.NewReader(payload))
+	d.DisallowUnknownFields()
+	var task modelNextTask
+	if d.Decode(&task) != nil || d.Decode(new(any)) != io.EOF || !modelTaskFeatures[task.Feature] ||
+		strings.TrimSpace(task.Title) == "" || len(task.Title) > 85 || strings.ContainsAny(task.Title, "\n\r\x00") {
+		return body, nil
+	}
+	return body, &task
 }
 
 type planChoiceHint struct {
@@ -484,6 +514,21 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		focus, knownFocus := planningFocusPrompts[in.Focus]
+		if len(in.EligibleDecisions) > 0 {
+			valid := in.Mode == "deployment" && in.Phase == "prepare" && (in.Guide == "sequence" || in.Guide == "choose" || in.Guide == "options") && len(in.EligibleDecisions) <= 5
+			for _, id := range in.EligibleDecisions {
+				if _, ok := planningFocusPrompts[id]; !ok {
+					valid = false
+				}
+				if in.Memory != nil && in.Memory.Decisions[planChoiceField(id)] != "" {
+					valid = false
+				}
+			}
+			if !valid {
+				http.Error(w, "Invalid eligible planning decisions.", 400)
+				return
+			}
+		}
 		if in.SideQuestion != "" && (in.Mode != "side" || len(in.SideQuestion) > 420 ||
 			strings.ContainsAny(in.SideQuestion, "\n\r") || secretPattern.MatchString(in.SideQuestion)) {
 			http.Error(w, "Invalid side-chat context.", http.StatusBadRequest)
@@ -552,6 +597,16 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		explicitSuggestions := userAskedQuestion && strings.Contains(strings.ToLower(latest), "suggest replies")
 		suggestReplies := in.Mode == "deployment" && (in.Guide == "choose" || in.Guide == "options" || in.Guide == "sequence" || in.Guide == "tool" ||
 			(in.Guide == "" && in.View == "" && !knownArtifact && in.SSHContext == nil && len(in.TerminalEvidence) == 0 && explicitSuggestions))
+		modelTaskTurn := in.Mode == "deployment" && in.Phase == "prepare" && in.Focus != "" &&
+			(in.Guide == "sequence" || in.Guide == "choose" || in.Guide == "options")
+		if modelTaskTurn {
+			prompt += "\nYou are leading this interview. Give one task, one tool decision, and one question only. Name the current task using your own concise title, based on the project and remaining decision. After the question append exactly one line: Next task: {\"title\":\"Task title\",\"feature\":\"none\"}. Feature must be none, project-files, deployment-files, tools, cloud, status, terminal, or map. Choose none unless opening that existing view would genuinely help with the current question. The feature only opens a view and never executes a command or grants approval. If you append Suggested replies, place them after the Next task line."
+		}
+		if modelTaskTurn && len(in.EligibleDecisions) > 0 {
+			ids, _ := json.Marshal(in.EligibleDecisions)
+			prompt += "\nChoose exactly one still-open decision from this eligible set: " + string(ids) + ". This set is the currently safe stage, not a predetermined question. Put its ID in the field property of Next task JSON. Ask only about that selected field. Do not invent or jump to a later stage."
+		}
+
 		if suggestReplies {
 			prompt += "\nWhen you have useful, context-specific example answers to the one open question, append one final line: Suggested replies: [\"first possible user reply\",\"second possible user reply\"]. Use at most three brief replies. They are examples for the user to edit and send, not decisions or actions. Do not suggest a value already confirmed, a command, secrets, a deployment, or unrelated actions. Omit this line if suggestions would not help. Do not emit any Workspace action when you append Suggested replies. Do not put a suggestion list in the conversational prose unless the user asked for options."
 		}
@@ -638,7 +693,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		if len(decisions) > 0 {
 			prompt += "\nSaved planning decisions (not executed or approved): " + strings.Join(decisions, "; ") + "."
 		}
-		if knownFocus {
+		if knownFocus && len(in.EligibleDecisions) <= 1 {
 			prompt += "\nAuthoritative current decision: " + focus + " Resolve bare follow-ups like what are my options about this decision, never an older one. Answer a different subject only if explicitly asked. Do not claim another choice, including a branch, was saved from conversational inference; the saved decisions above are the only confirmed planning choices. Never ask the user to repeat them. For clarification or objections, answer directly and do not repeat the same question unless explicitly asked what is pending."
 		}
 		if in.OpenQuestion != "" {
@@ -724,7 +779,30 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		if suggestReplies {
 			reply, suggestedReplies = splitSuggestedReplies(reply)
 		}
+		var nextTask *modelNextTask
+		if modelTaskTurn {
+			reply, nextTask = splitModelNextTask(reply)
+			if nextTask != nil && nextTask.Field != "" {
+				allowed := false
+				for _, candidate := range in.EligibleDecisions {
+					if candidate == nextTask.Field {
+						allowed = true
+						break
+					}
+				}
+				if !allowed {
+					nextTask = nil
+				}
+			}
+		}
+		if modelTaskTurn && len(in.EligibleDecisions) > 1 && (nextTask == nil || nextTask.Field == "") {
+			http.Error(w, "Muse did not select one valid next planning decision. Retry guidance.", 502)
+			return
+		}
 		result := map[string]any{"reply": reply}
+		if nextTask != nil {
+			result["nextTask"] = nextTask
+		}
 		if len(suggestedReplies) != 0 {
 			result["suggestions"] = suggestedReplies
 		}

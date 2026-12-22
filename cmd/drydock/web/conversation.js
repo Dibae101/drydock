@@ -338,7 +338,7 @@ async function deploymentGuidance(card,kind,request){
    const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
    const result=await localPost('/api/conversation',{
-    mode:'deployment',guide:kind,...currentRepoReview(),target:project.probe?.reachable?project.target:'',
+    mode:'deployment',guide:kind,...(['sequence','choose','options'].includes(kind)&&workflow?.eligibleDecisions?.length?{eligibleDecisions:workflow.eligibleDecisions}:{}),...currentRepoReview(),target:project.probe?.reachable?project.target:'',
     ...projectSourceContext(),
     ...workflowConversationFields(workflow),
     messages:projectConversation.messages(request)
@@ -355,9 +355,20 @@ async function deploymentGuidance(card,kind,request){
    labelModelReply(messageCard);
    renderModelSuggestions(messageCard,result.suggestions);
    if(reply.question){
-    projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
-    projectConversation.offer(chatEpoch,workflow?.scope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
-    window.drydockWorkflow?.rememberPlanningQuestion?.(workflow?.scope,reply.question,reply.body);
+    const task=result.nextTask;
+    const savedTask=task&&window.drydockWorkflow?.recordModelTask?.(workflow?.scope,task,reply.question);
+    const effectiveScope=savedTask?window.drydockWorkflow?.chatContext()?.scope:workflow?.scope;
+    if(savedTask&&task.feature!=='none'){
+     const featureNames={'project-files':'Project files','deployment-files':'Deployment files',tools:'Tool Library',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal',map:'Task map'};
+     if(Object.hasOwn(featureNames,task.feature)){
+      const feature=add('button','Open '+featureNames[task.feature],messageCard,'rail-action');
+      feature.type='button';trackChatStep(feature);
+      feature.addEventListener('click',()=>{if(!feature.disabled&&chatEpoch===activeConversation()&&effectiveScope===window.drydockWorkflow?.chatContext()?.scope)showWorkspaceFromChat(task.feature,'',{receipt:false});});
+     }
+    }
+    projectConversation.ask(chatEpoch,effectiveScope,reply.question);
+    projectConversation.offer(chatEpoch,effectiveScope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
+    window.drydockWorkflow?.rememberPlanningQuestion?.(effectiveScope,reply.question,reply.body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
   }catch(_){

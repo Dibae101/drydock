@@ -664,3 +664,23 @@ func TestComposeDraftAllowsOnlyNonLiteralCredentialReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestModelTaskMetadataExposesOnlyAdvisoryRegisteredFeatures(t *testing.T) {
+	const question = "What should build the release?"
+	for _, tc := range []struct {
+		raw string
+		ok  bool
+	}{
+		{`{"title":"Choose CI runner","feature":"tools"}`, true},
+		{`{"title":"Pick runtime","feature":"none"}`, true},
+		{`{"title":"Run script","feature":"shell"}`, false},
+		{`{"title":"Publish service","feature":"deploy"}`, false},
+		{`{"title":"Choose CI","feature":"tools","command":"run"}`, false},
+		{`{"title":"password: example","feature":"tools"}`, false},
+	} {
+		body, task := splitModelNextTask(question + "\nNext task: " + tc.raw)
+		if body != question || (task != nil) != tc.ok {
+			t.Fatalf("unexpected task parse for %q", tc.raw)
+		}
+	}
+}

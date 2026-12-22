@@ -23,7 +23,7 @@ function plan(store=new Map(),key='verified-profile/komickart',profile=null){
  const section=(start,end)=>pipeline.slice(pipeline.indexOf(start),pipeline.indexOf(end));
  vm.runInContext(src+section(' function draftArtifacts(', ' const draftsReady=')+
   section(' function modelMemoryBrief(', ' function chatContext('),context);
- const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, offerPlanningAnswer, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature,captureTaskAnswer,saveTaskAnswer})',context);
+ const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, offerPlanningAnswer, recordModelTask, modelTaskNodes, decisionCandidates, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature,captureTaskAnswer,saveTaskAnswer})',context);
  return {...flow,project,writes,redraws:()=>redraws,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
 }
 test('the KomicKart replay records each answer and resumes the next decision after reload',()=>{
@@ -179,4 +179,39 @@ test('model interpretation of an explicitly offered answer saves without another
  assert.equal(p.planFacts(key).database,'mysql');
  assert.equal(p.focus(),'database-location');
  assert.equal(p.offerPlanningAnswer(card,{field:'database',value:'mysql',evidence:'MySQL'},'MySQL',{exactOffered:true}),false);
+});
+
+test('model-authored tasks appear in project memory and map with the real answer, and cannot cross scope',()=>{
+ const store=new Map(), profile={runtime:'java',database:true};
+ const p=plan(store,'guided-scope',profile),key=p.planKey(),rev='1'.repeat(40);
+ p.project.facts.Revision=rev;p.writeSequence(key);
+ const scope=JSON.stringify([key,'java-runtime']);
+ const task={title:'Set the application runtime',feature:'tools'};
+ assert.equal(p.recordModelTask(scope,{...task,feature:'shell'},'Which Java version?'),false);
+ assert.equal(p.recordModelTask('wrong',task,'Which Java version?'),false);
+ assert.equal(p.recordModelTask(scope,task,'Which Java version?'),true);
+ let nodes=p.modelTaskNodes(key,p.planChoices(key),p.focus());
+ assert.equal(nodes[0].title,task.title);
+ assert.equal(nodes[0].status,'next');
+ assert.equal(p.acceptPlanningAnswer('Java 17'),true);
+ nodes=p.modelTaskNodes(key,p.planChoices(key),p.focus());
+ assert.equal(nodes[0].status,'confirmed');
+ assert.equal(nodes[0].evidence,'Java 17');
+ assert.match(p.modelMemoryBrief(key,p.planChoices(key),p.focus()),/Model task confirmed: Set the application runtime/);
+ const other=plan(store,'other-project',profile);other.project.facts.Revision=rev;
+ assert.equal(other.modelTaskNodes(other.planKey(),other.planChoices(other.planKey()),'java-runtime').length,0);
+ p.project.facts.Revision='2'.repeat(40);
+ assert.equal(p.modelTaskNodes(key,p.planChoices(key),'java-runtime').length,0);
+});
+
+test('Muse can choose either unresolved setup question but cannot skip to delivery',()=>{
+ const p=plan(new Map(),'model-order',{runtime:'java',database:true}),key=p.planKey();
+ p.project.facts.Revision='3'.repeat(40);p.writeSequence(key);
+ assert.equal(p.decisionCandidates(key,p.planChoices(key)).join(','),'java-runtime,database');
+ const scope=JSON.stringify([key,'java-runtime']);
+ assert.equal(p.recordModelTask(scope,{title:'Deploy it',feature:'tools',field:'delivery'},'Which delivery?'),false);
+ assert.equal(p.recordModelTask(scope,{title:'Review database',feature:'project-files',field:'database'},'Which database engine?'),true);
+ assert.equal(p.focus(),'database');
+ assert.equal(p.acceptPlanningAnswer('MySQL'),true);
+ assert.equal(p.decisionCandidates(key,p.planChoices(key)).join(','),'java-runtime,database-location');
 });
