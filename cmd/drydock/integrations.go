@@ -129,7 +129,7 @@ func serveIntegrations(mux *http.ServeMux) {
 	})
 }
 func integrationRead(r *http.Request) bool {
-	return (r.Host == "localhost:8765" || r.Host == "127.0.0.1:8765") && r.Header.Get("X-Drydock-Conversation") == "1"
+	return workspaceLoopback(r.Host) && r.Header.Get("X-Drydock-Conversation") == "1"
 }
 func validIntegrationTarget(target string) bool {
 	return target == "local" || target == "aws" || target == "azure"

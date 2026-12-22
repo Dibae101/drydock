@@ -13,11 +13,14 @@ function showTheme(value) {
  });
 }
 showTheme(chosenTheme);
-document.querySelectorAll('[data-drydock-theme]').forEach(control => {
+document.addEventListener('DOMContentLoaded',()=>{
+ showTheme(chosenTheme);
+ document.querySelectorAll('[data-drydock-theme]').forEach(control => {
  control.addEventListener('click', () => {
   const value = control.dataset.drydockTheme;
   if (!themes.includes(value)) return;
   showTheme(value);
   try { localStorage.setItem('drydock.appearance',value); } catch (_) {}
  });
+});
 });

@@ -15,6 +15,7 @@ const editorCreate=document.getElementById('workspace-create');
 const editorNotice=document.getElementById('workspace-editor-status');
 const editorCaret=document.getElementById('workspace-caret');
 const editorGutter=document.getElementById('workspace-line-numbers');
+const editorFileKind=document.getElementById('workspace-file-kind');
 const editorFileNote=document.getElementById('workspace-file-note');
 const editorDialog=document.getElementById('workspace-file-dialog');
 const editorDialogTitle=document.getElementById('workspace-dialog-title');
@@ -46,7 +47,7 @@ async function loadDraftProfiles(){
   const data=await response.json();
   draftProfiles={};
   if(data.local==='local')draftProfiles.local=data.local;
-  for(const target of ['aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
+  for(const target of ['server','aws','azure'])if(typeof data[target]==='string'&&/^[a-f0-9]{64}$/.test(data[target]))draftProfiles[target]=data[target];
  }catch(_){draftProfiles={};}
  selectDraftScope(currentDraftTarget,currentDraftRepo);
  document.dispatchEvent(new Event('drydock:workspace-ready'));
@@ -63,7 +64,6 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
    else unsavedDraftScopes.delete(serverDraftKey);
   }
   for(const [key,entry] of openTabs){
-   if(key==='parcel')continue;
    entry.slot.remove();openTabs.delete(key);
    if(activeTab===key)selectWorkspaceTab('chat');
   }
@@ -81,17 +81,18 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
  editorCreate.hidden=!canWriteServerDrafts();
  editorGuide.hidden=canWriteServerDrafts();
  editorLock.hidden=canWriteServerDrafts();
- if (!canWriteServerDrafts()) {
-  if (editorDialog.open) editorDialog.close();
+ if (!canWriteServerDrafts()&&editorDialog.open) editorDialog.close();
+ if (!canReadServerDrafts()) {
   for (const [key,entry] of openTabs) {
    if (!validServerDraftPath(key)) continue;
    entry.slot.remove();openTabs.delete(key);
    if (activeTab===key) selectWorkspaceTab('chat');
   }
  }
- if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat'&&activeTab!=='parcel')showDraftEditor(activeTab);
+ if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat')showDraftEditor(activeTab);
  renderDraftTree();
 }
+document.addEventListener('drydock:workflow-changed',()=>selectDraftScope(currentDraftTarget,currentDraftRepo));
 function canWriteServerDrafts(){return !!serverDraftKey&&draftTargetVerified&&!(typeof window!=='undefined'&&window.drydockWorkflow?.wouldBlock('files'));}
 function writeServerDraft(path,value){
  if(!canWriteServerDrafts())throw Error('Choose a platform and verify its connection before changing deployment drafts.');
@@ -105,9 +106,11 @@ function writeServerDraft(path,value){
  else localStorage.removeItem(serverDraftKey);
  serverDraftRaw=next.size?payload:null;
  serverDrafts=next;
+ document.dispatchEvent(new Event('drydock:drafts-changed'));
 }
+function canReadServerDrafts(){return !!serverDraftKey&&draftTargetVerified;}
 function visibleServerDrafts(){
- if(!canWriteServerDrafts())return new Map();
+ if(!canReadServerDrafts())return new Map();
  return new Map([...serverDrafts].map(([path,content])=>[path,{name:path.split('/').at(-1),path,content,status:'Local draft'}]));
 }
 function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0);}
@@ -132,6 +135,46 @@ exportLegacyDrafts.addEventListener('click',()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(_){}
 });
+// Built-in, dependency-free icons shared by project and deployment trees.
+function explorerIcon(type,glyph=''){
+ const shapes={
+  folder:['M2 6h6l2 2h8v8H2Z','M2 16V6h5l2 2h7v2m-14 6h14l2-6H5Z'],
+  image:['M2 3h16v14H2Zm0 11 5-5 4 4 3-2 4 4m-5-8h.01'],
+  container:['m10 2 7 4v8l-7 4-7-4V6Zm0 8v8M3 6l7 4 7-4'],
+  file:['M4 2h7l5 5v11H4Zm7 0v5h5']
+ };
+ const icon=document.createElement('span');
+ icon.className='explorer-file-icon';icon.dataset.icon=type;icon.setAttribute('aria-hidden','true');
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('focusable','false');
+ for(const [i,shape] of (shapes[type]||shapes.file).entries()){
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',shape);
+  if(type==='folder')path.setAttribute('class',i?'explorer-folder-open':'explorer-folder-closed');
+  svg.append(path);
+ }
+ icon.append(svg);
+ if(glyph){const tag=document.createElement('span');tag.className='explorer-type-tag';tag.textContent=glyph;icon.append(tag);}
+ return icon;
+}
+function decorateTreeRow(row,label,folder=false){
+ const types={
+  js:['script','JS'],mjs:['script','JS'],jsx:['script','JS'],ts:['script','TS'],tsx:['script','TS'],
+  json:['config','{}'],yaml:['config','Y'],yml:['config','Y'],toml:['config','T'],
+  py:['runtime','Py'],go:['runtime','Go'],rs:['runtime','Rs'],java:['runtime','J'],cs:['runtime','C♯'],
+  html:['markup','<>'],htm:['markup','<>'],css:['markup','#'],scss:['markup','#'],
+  md:['docs','M'],txt:['docs',''],sh:['terminal','>'],bash:['terminal','>'],ps1:['terminal','>'],
+  png:['image',''],jpg:['image',''],jpeg:['image',''],webp:['image',''],svg:['image',''],gif:['image',''],
+  lock:['config',''],ini:['config',''],conf:['config','']
+ };
+ const lower=label.toLowerCase();
+ const [type,glyph]=folder?['folder','']:lower==='dockerfile'||lower.startsWith('dockerfile.')?['container','']:
+  (Object.hasOwn(types,lower.split('.').at(-1))?types[lower.split('.').at(-1)]:['file','']);
+ row.classList.add('explorer-tree-row');
+ const icon=explorerIcon(type,glyph);
+ const caption=document.createElement('span');caption.className='explorer-tree-label';caption.textContent=label;
+ row.replaceChildren(icon,caption);row.title=label;
+}
 function renderDraftTree(note=editorFetchNote){
  editorFetchNote=note;
  editorTreeStatus.hidden=!note;
@@ -156,15 +199,16 @@ function renderDraftTree(note=editorFetchNote){
    folder.dataset.folder=dir;
    folder.open=depth===0||expanded.has(dir)||activeTab.startsWith(dir);
    add('li','',listing).append(folder);
-   add('summary','▱ '+name,folder);
+   decorateTreeRow(add('summary','',folder),name,true);
    draw(child,folder,dir,depth+1);
   }
   for(const file of node.files){
-   const button=add('button',file.name,add('li','',listing),'tree-file');
+   const button=add('button','',add('li','',listing),'tree-file');
+   decorateTreeRow(button,file.name);
    button.type='button';
    button.dataset.file=file.path;
    if(activeTab===file.path)button.setAttribute('aria-current','true');
-   if(serverDrafts.has(file.path))button.title='Local draft';
+   if(serverDrafts.has(file.path))button.title=file.path+' · Local draft';
    button.addEventListener('click',()=>{openWorkspaceTab(file.path,file.name);fileCode.focus();});
   }
  }
@@ -185,6 +229,21 @@ function updateEditorPosition(){
  editorCaret.textContent='Ln '+line+', Col '+col;
 }
 function showDraftEditor(key){
+ if(key.startsWith('archive:')){
+  const entry=window.drydockArchive?.entry(key.slice(8));
+  if(!entry){selectWorkspaceTab('chat');return;}
+  fileTitle.textContent=entry.Path;
+  editorFileKind.textContent='Project files';
+  fileCode.setAttribute('aria-label','Project file contents');
+  document.getElementById('file-pane')?.setAttribute('aria-label','Project file preview');
+  editorFileNote.textContent='Imported project source · local · read-only';
+  fileCode.value=entry.Text??'';
+  fileCode.readOnly=true;
+  editorSave.hidden=editorDelete.hidden=true;
+  editorNotice.textContent=typeof entry.Text==='string'?'Nothing was uploaded or executed.':'Preview unavailable for binary, encrypted, or large files.';
+  fileCode.scrollTop=fileCode.scrollLeft=0;fileCode.setSelectionRange(0,0);updateEditorPosition();
+  return;
+ }
  const isOriginal=key.startsWith('original:');
  const path=isOriginal?key.slice('original:'.length):key;
  const file=isOriginal?deploymentFiles.get(path):visibleServerDrafts().get(path);
@@ -192,12 +251,15 @@ function showDraftEditor(key){
  const editable=!isOriginal&&canWriteServerDrafts()&&validServerDraftPath(path)&&file.content.length<=64000;
  const pending=!isOriginal&&unsavedServerDrafts.has(path);
  fileTitle.textContent=file.path;
+ editorFileKind.textContent='Deployment files';
+ fileCode.setAttribute('aria-label','Deployment file contents');
+ document.getElementById('file-pane')?.setAttribute('aria-label','Deployment file editor');
  editorFileNote.textContent=isOriginal?'Built-in original · read-only':serverDrafts.has(path)?'Local draft · not applied':file.status+' · edits create a local draft';
  fileCode.value=pending?unsavedServerDrafts.get(path):file.content;
  fileCode.readOnly=!editable;
  editorSave.hidden=editorDelete.hidden=!editable;
  editorSave.disabled=!pending;
- editorNotice.textContent=!editable&&!isOriginal?'Verify this target to edit the draft.':pending?'Unsaved edits':'No server changes are made here.';
+ editorNotice.textContent=!editable&&!isOriginal?'Saved local draft. Refresh the project source and finish setup in Chat before editing.':pending?'Unsaved edits':'No server changes are made here.';
  fileCode.scrollTop=fileCode.scrollLeft=0;
  fileCode.setSelectionRange(0,0);
  updateEditorPosition();
@@ -232,10 +294,10 @@ function openDraftDialog(intent,path,trigger){
 }
 function openFileGuide(){
  if(typeof window!=='undefined'&&window.drydockWorkflow?.block('files'))return;
- guideAction('Server Files',!serverDraftKey&&draftTargetVerified?
+ guideAction('Deployment drafts',!serverDraftKey&&draftTargetVerified?
   'The target responded, but no configured draft workspace is available. In Cloud Platforms, check the target configuration, then reload Drydock and verify the connection again.':
-  'Choose This computer, AWS, or Azure and verify the connection. Then open Server Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
-  target:true,actionLabel:'Open Server Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'files'}))
+  'Choose This computer, AWS, or Azure and verify the connection. Then open Files → New file and pick a path under deploy/. Drafts stay in this browser; nothing is written to the server.',{
+  target:true,actionLabel:'Open Files',action:()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'}))
  });
 }
 editorGuide.addEventListener('click',openFileGuide);
@@ -274,6 +336,9 @@ editorDialogConfirm.addEventListener('click',()=>{
 editorSave.addEventListener('click',saveVisibleServerDraft);
 editorPath.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();editorDialogConfirm.click();}});
 document.addEventListener('DOMContentLoaded',()=>{
+ for(const [id,type,glyph] of [['deploy-compose-sample','container',''],['deploy-docker-sample','container',''],['deploy-ansible-sample','config','A']]){
+  document.getElementById(id).prepend(explorerIcon(type,glyph));
+ }
  const input=document.getElementById('workspace-source');
  input.addEventListener('input',()=>{
   if(input.readOnly)return;

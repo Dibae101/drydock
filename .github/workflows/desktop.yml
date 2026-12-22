@@ -1,0 +1,95 @@
+name: Drydock desktop
+on:
+  push:
+    branches: [drydock/integrations-overview]
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            os: darwin
+            arch: arm64
+            flag: --mac --arm64
+            exe: drydock
+          - runner: macos-15
+            os: darwin
+            arch: amd64
+            flag: --mac --x64
+            exe: drydock
+          - runner: windows-2025
+            os: windows
+            arch: amd64
+            flag: --win --x64
+            exe: drydock.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Test and build the bundled engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ matrix.os }}" == windows ]]; then
+            # Unix credential/profile tests require POSIX file modes.
+            go test ./cmd/drydock -run 'TestDesktop|TestWindows'
+          else
+            go test ./...
+          fi
+          node --test tests/*.cjs
+          node --check desktop/main.cjs
+          VERSION=$(node -p "require('./desktop/package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "desktop-v$VERSION" ]]; then
+            echo "Release tag must match the desktop package version"; exit 1
+          fi
+          mkdir -p desktop/engine
+          CGO_ENABLED=0 GOOS=${{ matrix.os }} GOARCH=${{ matrix.arch }} go build -trimpath -ldflags "-X main.desktopVersion=$VERSION" -o desktop/engine/${{ matrix.exe }} ./cmd/drydock
+      - name: Package desktop app
+        working-directory: desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npm run package -- ${{ matrix.flag }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drydock-${{ matrix.os }}-${{ matrix.arch }}
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: desktop-assets
+          merge-multiple: true
+      - name: Publish preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd desktop-assets && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" desktop-assets/* --verify-tag --repo "$GITHUB_REPOSITORY" --prerelease --title "Drydock Desktop ${GITHUB_REF_NAME#desktop-v}" --notes "Desktop preview for Apple silicon and Intel Macs, and Windows x64. Packages are not notarized or publisher-signed. Install manually; the update check does not replace the running app."

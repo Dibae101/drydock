@@ -12,11 +12,14 @@ import (
 
 func TestPreviewServesAssetsAndActualDemo(t *testing.T) {
 	h := webHandler(t.TempDir())
-	for path, expected := range map[string]string{"/": "Run Parcel check", "/app.js": "fetch('/api/runs'", "/style.css": ":root"} {
+	for path, expected := range map[string]string{"/": "No active project", "/app.js": "function selectWorkspaceTab", "/style.css": ":root"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), expected) {
 			t.Fatalf("missing preview asset %s: %d", path, w.Code)
+		}
+		if path == "/" && (strings.Contains(w.Body.String(), "WORKSPACE EXPLORER") || strings.Contains(w.Body.String(), "Run Parcel check") || strings.Contains(w.Body.String(), "verified-rehearsal")) {
+			t.Fatal("unexpected Explorer heading, demo, or rehearsal in the deployment workspace")
 		}
 	}
 	w := httptest.NewRecorder()

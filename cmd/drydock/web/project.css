@@ -63,4 +63,48 @@
 .project-stage.locked strong{font-weight:600;color:var(--secondary)}
 #project-next-step{margin-bottom:7px}
 
-#verified-rehearsal[hidden]{display:none}
+
+.project-memory{margin:12px 0;padding:10px;border:1px solid var(--border);border-radius:9px}
+.project-memory summary{cursor:pointer;font-weight:750}
+.project-memory .memory-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;margin:8px 0;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.project-memory .muted{font-size:12px;line-height:1.4}
+#project-memory-form label{display:block;font-size:13px;font-weight:700;margin:6px 0}
+#project-memory-note{width:100%;box-sizing:border-box;resize:vertical;border:1px solid var(--border);background:var(--canvas);color:inherit;border-radius:6px;padding:7px;font:inherit;font-size:13px}
+
+.project-panel-header{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.project-panel-header h2,.project-empty h3,.project-tracker h3{margin:0}
+.project-empty,.project-panel .project-tracker{padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:0 0 12px}
+.project-empty p{font-size:13px;color:var(--secondary);line-height:1.45;margin:5px 0 10px}
+.project-panel .project-tracker h3{font-size:16px;overflow-wrap:anywhere;margin-bottom:9px}
+.project-panel .project-milestones{margin:10px 0 0}
+.project-panel .project-saved ol{margin:4px 0 0;padding:0;list-style:none}
+
+
+/* Projects use one type scale; the workspace title carries the emphasis. */
+#panel-project{--project-title-size:20px;--project-label-size:14px;--project-copy-size:13px}
+#panel-project .project-empty h3,#panel-project .project-tracker h3{
+ font-size:var(--project-title-size);line-height:1.25;font-weight:750;letter-spacing:-.02em
+}
+#workspace-sidebar #panel-project .project-empty p,
+#workspace-sidebar #panel-project .project-memory .muted,
+#panel-project .project-choice small,#panel-project .project-saved-empty span,
+#panel-project .project-memory .memory-row{
+ font-size:var(--project-copy-size);line-height:1.45;color:var(--secondary)
+}
+#panel-project .project-empty p{margin:6px 0 12px}
+#panel-project .project-choice strong,#panel-project .project-saved-empty strong,
+#panel-project .project-disclosure{font-size:var(--project-label-size);line-height:1.4;font-weight:650}
+#panel-project .project-disclosure{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-height:40px;box-sizing:border-box;list-style:none;border-radius:8px;padding:8px 10px
+}
+#panel-project .project-disclosure::-webkit-details-marker{display:none}
+#panel-project .project-disclosure:hover{background:var(--hover)}
+#panel-project details[open]>.project-disclosure{border-end-start-radius:0;border-end-end-radius:0}
+#panel-project .project-disclosure:focus-visible,#panel-project .project-choice:focus-visible{
+ outline:2px solid var(--accent);outline-offset:-2px
+}
+#panel-project .project-saved #recent-projects{padding:4px 6px 6px;margin:0}
+#panel-project .project-saved-empty{display:grid;gap:3px;padding:6px 5px}
+#panel-project .project-choice{padding:8px 5px;border-radius:7px;gap:3px}
+#panel-project .project-memory>.project-disclosure{margin:-6px -6px 0;padding-inline:6px}

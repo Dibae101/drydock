@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -62,21 +63,40 @@ func (b *boundedTerminalWriter) Write(p []byte) (int, error) {
 var errCommandProfile = errors.New("SSH profile not available")
 
 func executeTargetCommand(ctx context.Context, target, script string) (commandOutput, error) {
+	return executeBoundTargetCommand(ctx, target, script, "", "")
+}
+func terminalProfileMatches(profile sshProfile, target, scope, auth string) bool {
+	return profile.scope(target) == scope && (auth == "agent" && profile.Agent || auth == "key" && !profile.Agent)
+}
+func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth string) (commandOutput, error) {
 	var cmd *exec.Cmd
 	switch target {
 	case "local":
+		if runtime.GOOS == "windows" {
+			var err error
+			cmd, err = windowsTerminalCommand(ctx, script)
+			if err != nil {
+				return commandOutput{}, err
+			}
+			break
+		}
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-s")
 		cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "LC_ALL=C"}
-	case "aws", "azure":
-		args, ok, err := sshProfileArgs(target)
+	case "server", "aws", "azure":
+		profile, ok, err := loadSSHProfile(target)
 		if !ok || err != nil {
 			return commandOutput{}, errCommandProfile
 		}
-		cmd = exec.CommandContext(ctx, "/usr/bin/ssh", append(args, "/bin/sh", "-s")...)
+		if scope != "" && !terminalProfileMatches(profile, target, scope, auth) {
+			return commandOutput{}, errDifferentSSHProfile
+		}
+		cmd = exec.CommandContext(ctx, "/usr/bin/ssh", append(profile.args(), "/bin/sh", "-s")...)
 	default:
 		return commandOutput{}, errCommandProfile
 	}
-	cmd.Stdin = strings.NewReader("export LC_ALL=C\n" + script + "\n")
+	if target != "local" || runtime.GOOS != "windows" {
+		cmd.Stdin = strings.NewReader("export LC_ALL=C\n" + script + "\n")
+	}
 	var bounded boundedTerminalWriter
 	cmd.Stdout = &bounded
 	cmd.Stderr = io.Discard
@@ -105,10 +125,10 @@ func executeTargetCommand(ctx context.Context, target, script string) (commandOu
 	return commandOutput{}, err
 }
 
-func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, string) (commandOutput, error)) {
+func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, string, string, string) (commandOutput, error)) {
 	slots := make(chan struct{}, 2)
 	mux.HandleFunc("GET /api/terminal/commands", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Drydock-Conversation") != "1" || (r.Host != "localhost:8765" && r.Host != "127.0.0.1:8765") {
+		if r.Header.Get("X-Drydock-Conversation") != "1" || !workspaceLoopback(r.Host) {
 			http.Error(w, "Local workspace request required.", http.StatusForbidden)
 			return
 		}
@@ -120,13 +140,15 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 			return
 		}
 		var in struct {
-			Target string
-			ID     string
+			Target  string
+			ID      string
+			Profile string
+			Auth    string
 		}
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
-		if in.Target != "local" && in.Target != "aws" && in.Target != "azure" {
+		if in.Target != "local" && !isSSHTarget(in.Target) {
 			http.Error(w, "Choose a server.", http.StatusBadRequest)
 			return
 		}
@@ -141,6 +163,14 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 			http.Error(w, "Choose a read-only command from the list.", http.StatusBadRequest)
 			return
 		}
+		if in.Target != "local" && (!profileScopePattern.MatchString(in.Profile) || (in.Auth != "agent" && in.Auth != "key")) {
+			http.Error(w, "Verify the exact SSH profile before running a command.", http.StatusConflict)
+			return
+		}
+		if in.Target == "local" && (in.Profile != "" || in.Auth != "") {
+			http.Error(w, "Local checks do not use an SSH profile.", http.StatusBadRequest)
+			return
+		}
 		select {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
@@ -150,7 +180,11 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		result, err := execute(ctx, in.Target, script)
+		result, err := execute(ctx, in.Target, script, in.Profile, in.Auth)
+		if errors.Is(err, errDifferentSSHProfile) {
+			http.Error(w, "The saved SSH profile changed. Verify the intended server before retrying.", http.StatusConflict)
+			return
+		}
 		if errors.Is(err, errCommandProfile) {
 			http.Error(w, "This SSH target is not configured.", http.StatusConflict)
 			return

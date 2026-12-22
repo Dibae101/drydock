@@ -1,14 +1,4 @@
 'use strict';
-const run = document.getElementById('run');
-const status = document.getElementById('status');
-const summary = document.getElementById('summary');
-const list = document.getElementById('stages');
-const detail = document.getElementById('detail');
-const names = {
- failed: ['Initial fixture check', 'FAILED', 'failed'],
- repair_proposed: ['Database host correction', 'PROPOSED', 'pending'],
- verified: ['Independent recheck', 'PASSED', 'passed']
-};
 const add = (tag, text, parent, className = '') => {
  const item = document.createElement(tag);
  item.className = className;
@@ -16,77 +6,10 @@ const add = (tag, text, parent, className = '') => {
  parent.append(item);
  return item;
 };
-function inspect(stage, button) {
- for (const other of list.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
- detail.replaceChildren();
- const [title, label, color] = names[stage.stage];
- add('strong', title, detail);
- add('p', label, detail, color);
- const obs = stage.latestObservation;
- add('p', obs.detail || 'The correction is proposed. It does not count as a pass until checked.', detail);
- if (obs.check) add('code', obs.check, detail);
- add('p', 'Fixture revision · ' + stage.revision.slice(0, 12), detail, 'muted');
-}
-function show(result) {
-  list.replaceChildren();
-  let first;
-  for (const stage of result.stages) {
-   const [title, label, color] = names[stage.stage];
-   const button = add('button', '', add('li', '', list), 'stage');
-   button.type = 'button';
-   add('span', title, button);
-   add('span', label, button, 'pill ' + color);
-   button.addEventListener('click', () => inspect(stage, button));
-   first ||= button;
-  }
-  first.click();
-  openWorkspaceTab("parcel", "Parcel evidence");
-  const last = result.stages.at(-1);
-  status.textContent = last.stage === 'verified' && last.latestObservation.passed ? 'Verified' : 'Not verified';
-  summary.textContent = 'Static result only; no live service ran';
-}
-const saved = document.getElementById('saved');
-async function refreshHistory() {
- try {
-  const response = await fetch('/api/runs', {cache:'no-store'});
-  if (!response.ok) throw Error('History unavailable');
-  const rows = await response.json();
-  saved.replaceChildren();
-  if (!rows.length) add('li','No saved runs yet.',saved,'muted');
-  for (const row of rows) {
-   const b = add('button', 'Parcel · ' + new Date(row.createdAt).toLocaleString(), add('li','',saved),'stage');
-   b.type='button';
-   b.addEventListener('click', () => show(row.result));
-  }
- } catch (_) { saved.textContent = 'Saved runs are unavailable.'; }
-}
-refreshHistory();
-run.addEventListener('click', async () => {
- run.disabled = true;
- status.textContent = 'Checking…';
- summary.textContent = 'Running the offline fixture';
- try {
-  const response = await fetch('/api/runs', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-  if (!response.ok) throw Error('Cannot read results');
-  const {result} = await response.json();
-  if (result.mode !== 'offline-static-fixture' || !Array.isArray(result.stages) ||
-      result.stages.length !== 3 || result.stages.some(s => !Object.hasOwn(names, s.stage))) throw Error('Unexpected results');
-  show(result);
-  await refreshHistory();
- } catch (_) {
-  status.textContent = 'Unavailable';
-  summary.textContent = 'Could not complete the local fixture check';
-  list.replaceChildren();
-  add('li', 'No result available. Try again when the local server is running.', list, 'muted');
-  detail.textContent = 'No evidence is available for this attempt.';
- } finally {
-  run.disabled = false;
- }
-});
 const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
-const targetNames = {local: 'This computer', aws: 'AWS', azure: 'Azure'};
+const targetNames = {local: 'This computer', server: 'Linux server', aws: 'AWS', azure: 'Azure'};
 async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
  if (checkingTarget) return;
  const card=quiet?null:add('div','',thread,'bubble');
@@ -110,10 +33,6 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
    add('p','Choose a deployment method to see only its required tools.',card,'muted');
   }
   for(const gap of s.gaps) add('p',gap,card);
-  if(selected==='aws'){
-   const security=add('button','Review AWS security setup',card,'rail-action');security.type='button';
-   security.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:aws-security')));
-  }
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
  }catch(_){showWaterfall(selected,null);if(state)state.textContent='Could not verify readiness. No server changes were made.';}
  finally{btn.disabled=false;card?.scrollIntoView({block:'nearest'});}
@@ -123,13 +42,14 @@ const fileCode=document.getElementById('workspace-source');
 const fileTitle=document.getElementById('workspace-path');
 const selectedServer=document.getElementById('selected-server');
 const connectionState=document.getElementById('connection-state');
-const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane'),parcel:document.getElementById('parcel-pane')};
+const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane')};
 const openTabs=new Map();
 const deploymentFiles=new Map();
 let activeTab='chat', checkedTarget='', checkingTarget=false;
 function selectWorkspaceTab(key){
+ document.dispatchEvent(new Event('drydock:view-selected'));
  activeTab=key;
- const pane=key==='chat'?'chat':key==='parcel'?'parcel':'file';
+ const pane=key==='chat'?'chat':'file';
  for(const [name,element] of Object.entries(panes)) element.hidden=name!==pane;
  if(key==='chat') document.getElementById('chat-tab').setAttribute('aria-current','true');
  else document.getElementById('chat-tab').removeAttribute('aria-current');

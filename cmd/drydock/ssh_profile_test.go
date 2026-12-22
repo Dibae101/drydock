@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -83,5 +85,152 @@ func TestReadinessRejectsMismatchedProfileWithoutContactingAnotherHost(t *testin
 	}
 	if _, err := sshCheck(context.Background(), &targetCheck{Target: "aws"}, strings.Repeat("b", 64), "agent"); err != errDifferentSSHProfile {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceSSHProfileSaveRequiresLocalOriginAndTrustedProbe(t *testing.T) {
+	root := t.TempDir()
+	oldDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(oldDir); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("HOME", root)
+	t.Setenv("SSH_AUTH_SOCK", "test-agent")
+	trust := filepath.Join(root, ".ssh", "drydock_known_hosts")
+	if err := os.MkdirAll(filepath.Dir(trust), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(trust, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"DRYDOCK_AWS_SSH_HOST", "DRYDOCK_AWS_SSH_USER", "DRYDOCK_AWS_SSH_KEY", "DRYDOCK_AWS_KNOWN_HOSTS"} {
+		t.Setenv(name, "")
+	}
+	mux := http.NewServeMux()
+	calls := 0
+	registerSSHProfileSave(mux, func(ctx context.Context, in sshSaveRequest) (string, error) {
+		return saveWorkspaceSSHProfile(ctx, in, func(_ context.Context, p sshProfile) error {
+			calls++
+			if p.Trust != trust || !p.Agent || !strings.Contains(strings.Join(p.args(), " "), "StrictHostKeyChecking=yes") {
+				t.Fatal("untrusted probe configuration")
+			}
+			if p.Host == "unverified.example" {
+				return errors.New("fixture host key mismatch")
+			}
+			return nil
+		})
+	})
+	for _, tt := range []struct {
+		origin, host  string
+		replace       bool
+		status, calls int
+	}{
+		{"https://other.example", "test.example", false, 403, 0},
+		{"http://127.0.0.1:8765", "unverified.example", false, 400, 1},
+		{"http://127.0.0.1:8765", "test.example", false, 200, 2},
+		{"http://127.0.0.1:8765", "other.example", false, 400, 2},
+		{"http://127.0.0.1:8765", "unverified.example", true, 400, 3},
+	} {
+		req := localConversationRequest("/api/ssh/profile", fmt.Sprintf(`{"target":"aws","host":%q,"user":"deploy","port":2222,"agent":true,"replace":%t}`, tt.host, tt.replace))
+		req.Header.Set("Origin", tt.origin)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tt.status || calls != tt.calls {
+			t.Fatalf("status %d calls %d: %s", rec.Code, calls, rec.Body.String())
+		}
+		if tt.calls < 2 {
+			if _, present, _ := loadSSHProfile("aws"); present {
+				t.Fatal("unverified profile saved")
+			}
+		} else {
+			if p, present, err := loadSSHProfile("aws"); err != nil || !present || p.Host != "test.example" {
+				t.Fatal("verified profile lost after a rejected replacement")
+			}
+		}
+	}
+}
+
+func TestSavedSSHProfileSummaryIsLocalAndNeverIncludesPaths(t *testing.T) {
+	t.Setenv("DRYDOCK_AWS_SSH_HOST", "saved-server.example")
+	t.Setenv("DRYDOCK_AWS_SSH_USER", "deploy")
+	t.Setenv("DRYDOCK_AWS_SSH_KEY", "/private/test-key")
+	t.Setenv("DRYDOCK_AWS_KNOWN_HOSTS", "/private/test-trust")
+	mux := http.NewServeMux()
+	registerSSHProfileSave(mux, func(context.Context, sshSaveRequest) (string, error) {
+		t.Fatal("GET should not save or contact a server")
+		return "", nil
+	})
+	for _, tt := range []struct {
+		host, origin, header string
+		code                 int
+	}{
+		{"localhost:8765", "", "ssh-profile", 200},
+		{"localhost:8765", "https://foreign.example", "ssh-profile", 403},
+		{"localhost:8765", "", "", 403},
+		{"other.example:8765", "", "ssh-profile", 403},
+	} {
+		req := httptest.NewRequest("GET", "http://"+tt.host+"/api/ssh/profile?target=aws", nil)
+		req.Header.Set("Origin", tt.origin)
+		req.Header.Set("X-Drydock-Workspace", tt.header)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != tt.code {
+			t.Fatalf("status %d, want %d", w.Code, tt.code)
+		}
+		if w.Code == 200 && (!strings.Contains(w.Body.String(), "saved-server.example") || strings.Contains(w.Body.String(), "/private/")) {
+			t.Fatal("unexpected saved-profile summary")
+		}
+	}
+}
+
+func TestGenericLinuxServerKeepsProfilesAndTrustSeparate(t *testing.T) {
+	for target, want := range map[string]string{
+		"server": "ssh-server.json", "aws": "ssh-aws.json", "azure": "ssh-azure.json",
+	} {
+		path, err := profilePath(target)
+		if err != nil || path != filepath.Join(".drydock", want) {
+			t.Fatalf("%s: %q %v", target, path, err)
+		}
+	}
+	if _, err := profilePath("../server"); err == nil {
+		t.Fatal("unexpected provider accepted")
+	}
+
+	t.Setenv("DRYDOCK_SERVER_SSH_HOST", "fixture-server.example")
+	t.Setenv("DRYDOCK_SERVER_SSH_USER", "deploy")
+	t.Setenv("DRYDOCK_SERVER_SSH_KEY", "/tests/private/key")
+	t.Setenv("DRYDOCK_SERVER_KNOWN_HOSTS", "/tests/private/trusted-hosts")
+	p, configured, err := loadSSHProfile("server")
+	if err != nil || !configured || p.Host != "fixture-server.example" {
+		t.Fatalf("generic profile not loaded: %v %v", configured, err)
+	}
+	if p.scope("server") == p.scope("aws") || !strings.Contains(strings.Join(p.args(), " "), "StrictHostKeyChecking=yes") {
+		t.Fatal("generic target lost scope isolation or trusted host check")
+	}
+
+	request := httptest.NewRequest("GET", "/api/readiness?target=server&auth=key&profile="+p.scope("aws"), nil)
+	request.Header.Set("X-Drydock-Check", "readiness")
+	result := httptest.NewRecorder()
+	mux := http.NewServeMux()
+	registerTargets(mux)
+	mux.ServeHTTP(result, request)
+	if result.Code != 200 || !strings.Contains(result.Body.String(), "does not match the saved profile") {
+		t.Fatalf("mismatched scope not rejected: %d %s", result.Code, result.Body.String())
+	}
+
+	request = httptest.NewRequest("GET", "http://localhost:8765/api/workspace/profiles", nil)
+	request.Header.Set("X-Drydock-Workspace", "profiles")
+	result = httptest.NewRecorder()
+	workspaceProfiles(result, request)
+	if result.Code != 200 || !strings.Contains(result.Body.String(), p.scope("server")) || strings.Contains(result.Body.String(), "/tests/private/") {
+		t.Fatalf("generic profile scope unavailable: %d %s", result.Code, result.Body.String())
 	}
 }

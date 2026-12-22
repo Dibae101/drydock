@@ -153,9 +153,7 @@ func localDockerRehearsal(ctx context.Context, s dockerSpec) error {
 }
 
 func dockerLocalOrigin(r *http.Request) bool {
-	switch r.Host {
-	case "127.0.0.1:8765", "localhost:8765":
-	default:
+	if !workspaceLoopback(r.Host) {
 		return false
 	}
 	return r.Header.Get("Origin") == "http://"+r.Host
@@ -349,7 +347,7 @@ func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
 		send(w, &snapshot)
 	})
 	mux.HandleFunc("GET /api/docker/install-status", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Drydock-Conversation") != "1" || (r.Host != "127.0.0.1:8765" && r.Host != "localhost:8765") {
+		if r.Header.Get("X-Drydock-Conversation") != "1" || !workspaceLoopback(r.Host) {
 			http.Error(w, "Local workspace request required.", 403)
 			return
 		}

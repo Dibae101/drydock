@@ -9,8 +9,8 @@ function runtime(initial=null){
  const data=new Map(initial===null?[]:[[scope,initial]]);
  const deploymentFiles=new Map([[path,{content:'trusted original',status:'Built-in',name:'compose.yaml',path}]]);
  const stub={addEventListener(){}};
- const sandbox=vm.createContext({deploymentFiles,openTabs:new Map(),activeTab:'chat',
-  document:{getElementById:()=>stub,addEventListener(){}},
+ const sandbox=vm.createContext({Event,deploymentFiles,openTabs:new Map(),activeTab:'chat',
+  document:{getElementById:()=>stub,addEventListener(){},dispatchEvent(){}},
   localStorage:{getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)}});
  vm.runInContext(code,sandbox);
  vm.runInContext("renderDraftTree=()=>{}; draftProfiles={local:'local'}; selectDraftScope('local','',true);",sandbox);

@@ -1,0 +1,103 @@
+/* Conversation styling is scoped to the central chat, not the IDE controls. */
+#overview{
+ --reading-width:760px;
+ --chat-accent-tint:#000;
+ /* Keep the text/background pair together in every interaction state. */
+ --chat-accent-hover:color-mix(in srgb,var(--accent) 86%,var(--chat-accent-tint));
+ --chat-accent-pressed:color-mix(in srgb,var(--accent) 74%,var(--chat-accent-tint));
+}
+#overview #setup-thread{gap:22px}
+#overview #setup-thread>.assistant-message{max-width:100%;width:100%;box-sizing:border-box}
+#overview #setup-thread>.assistant-message:not(.review-card)>.message-label{
+ font-size:13px;letter-spacing:0;gap:8px;margin-block-end:5px
+}
+#overview #setup-thread>.assistant-message:not(.review-card)>.message-label::before{
+ width:25px;height:25px;border-radius:8px;background:var(--accent-soft) url('/drydock.svg') center/19px 19px no-repeat
+}
+#overview #setup-thread .message-text{font-size:15.5px;line-height:1.65}
+#overview #setup-thread>.person{padding:11px 15px;border-radius:18px;max-width:min(86%,600px)}
+#overview #target-check{border-radius:21px;padding:10px 12px 9px;box-shadow:0 4px 14px color-mix(in srgb,var(--ink) 9%,transparent)}
+#overview #target-check #target-prompt{font-size:16px;padding:8px 7px;min-height:34px}
+#overview #target-check .composer-send{
+ min-height:42px;border-radius:999px;padding-inline:14px;background:var(--ink);border-color:var(--ink);color:var(--canvas);font-weight:650
+}
+#overview #target-check .composer-send:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 87%,var(--canvas))}
+#overview #target-check .composer-send:active:not(:disabled){background:color-mix(in srgb,var(--ink) 77%,var(--canvas))}
+#overview #target-check .composer-send:disabled{opacity:.52;cursor:not-allowed}
+#overview #target-check :is(#voice-input,.side-chat-menu>summary){min-height:40px;border-radius:999px}
+#overview #setup-thread .chat-action-row{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin-top:12px}
+#overview :is(#setup-thread,#active-source-card) :where(
+ .assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,
+ .workflow-welcome-actions>.rail-action,.active-source-actions>.rail-action,.ssh-verify-action
+):where(:not([hidden])){
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:42px;max-width:100%;box-sizing:border-box;padding:8px 13px;
+ border-radius:11px;line-height:1.3;font-size:13px;font-weight:650;white-space:normal;
+ background:var(--panel);color:var(--ink);border:1px solid var(--border)
+}
+#overview #setup-thread :is(.assistant-message>.rail-action,.suggested-targets>.rail-action){margin:6px 6px 0 0}
+#overview :is(#setup-thread,#active-source-card) :where(
+ .assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,
+ .workflow-welcome-actions>.rail-action,.active-source-actions>.rail-action,.ssh-verify-action
+):where(:hover:not(:disabled,[hidden])){background:var(--hover);border-color:var(--accent)}
+/* Primary variants set both colors, rather than inheriting a neutral hover. */
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action){
+ background:var(--chat-action-bg,var(--accent));border-color:var(--chat-action-bg,var(--accent));color:var(--accent-ink)
+}
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action):hover:not(:disabled){
+ --chat-action-bg:var(--chat-accent-hover)
+}
+#overview :is(#starter-pipeline,#active-source-continue,#btw-form button,.chat-primary-action,.ssh-verify-action):active:not(:disabled){
+ --chat-action-bg:var(--chat-accent-pressed)
+}
+#overview :is(#setup-thread,#active-source-card,#target-check,#btw-form) :is(button,summary):focus-visible{
+ outline:2px solid var(--focus);outline-offset:2px
+}
+#overview :is(#setup-thread,#active-source-card,#btw-form) button:disabled{opacity:.55;cursor:not-allowed}
+#overview #setup-thread .chat-primary-action::after{
+ content:"";height:6px;width:6px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);margin-inline:2px 1px
+}
+#overview #setup-thread .chat-connection-review{
+ border:1px solid var(--border);background:var(--panel);border-radius:16px;padding:13px 15px
+}
+#overview #setup-thread .chat-connection-review h2{font-size:17px;margin-block:5px}
+#overview #setup-thread .chat-connection-review .deployment-model-guidance{margin-block:8px}
+@media(max-width:540px){
+ #overview #setup-thread{gap:16px}
+ #overview #target-check{border-radius:16px;padding:6px 7px}
+ #overview #target-check #target-prompt{min-height:28px;padding-block:4px}
+ #overview #setup-thread .chat-action-row{gap:6px}
+ #overview #setup-thread .chat-connection-review{padding:11px}
+ #overview #setup-thread .chat-action-row>.rail-action{flex:1 1 155px}
+}
+@media(max-height:570px){
+ #overview #target-check{padding-block:5px}
+ #overview #target-check #target-prompt{min-height:25px;padding-block:4px}
+ #overview #target-check :is(.composer-send,#voice-input,.side-chat-menu>summary){min-height:34px}
+}
+
+/* Display dependencies even when the project is shown on a narrow screen. */
+.plan-dependency-list{padding-inline-start:1.6rem;list-style:decimal}
+.plan-dependency-list>li{border-inline-start:2px solid var(--border);padding-inline-start:.65rem;margin-block:.38rem}
+
+/* The welcome panel shares a bounded scrollport with the transcript. Compact
+   it based on the space above the composer, not on the outer window height. */
+#overview #setup-thread{
+ container:drydock-transcript / size;
+ contain:paint;
+ overscroll-behavior-y:contain;
+ scroll-padding-block-end:12px;
+}
+@container drydock-transcript (max-height:440px){
+ #overview #chat-starters{padding-block:4px 8px;margin-block:auto}
+ #overview #chat-starters .welcome-mark{width:34px;height:34px;margin-block-end:3px}
+ #overview #chat-starters h1{font-size:clamp(24px,3.8vw,34px);margin-block:2px 6px}
+ #overview #chat-starters [data-deployment-start]>p{font-size:13px;line-height:1.42}
+ #overview #chat-starters .workflow-starters{gap:6px;margin-block-end:6px}
+ #overview #chat-starters .workflow-starters>button{padding:7px 10px}
+ #overview #chat-starters .workflow-starters small{margin-block-start:2px}
+ #overview #chat-starters .workflow-welcome{margin-block-start:6px}
+}
+#overview .workflow-mode-control{margin-inline-end:auto}
+#overview #workflow-mode{font:inherit;font-size:12px;font-weight:700;color:var(--ink);background:var(--surface);min-height:33px;padding:3px 7px;border:1px solid var(--border);border-radius:8px}
+#overview #workflow-mode:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
