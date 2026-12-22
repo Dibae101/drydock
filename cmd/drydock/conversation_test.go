@@ -664,3 +664,36 @@ func TestComposeDraftAllowsOnlyNonLiteralCredentialReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestModelTaskMetadataExposesOnlyAdvisoryRegisteredFeatures(t *testing.T) {
+	const question = "What should build the release?"
+	for _, tc := range []struct {
+		raw string
+		ok  bool
+	}{
+		{`{"title":"Choose CI runner","feature":"tools"}`, true},
+		{`{"title":"Pick runtime","feature":"none"}`, true},
+		{`{"title":"Run script","feature":"shell"}`, false},
+		{`{"title":"Publish service","feature":"deploy"}`, false},
+		{`{"title":"Choose CI","feature":"tools","command":"run"}`, false},
+		{`{"title":"password: example","feature":"tools"}`, false},
+	} {
+		body, task := splitModelNextTask(question + "\nNext task: " + tc.raw)
+		if body != question || (task != nil) != tc.ok {
+			t.Fatalf("unexpected task parse for %q", tc.raw)
+		}
+	}
+}
+
+func TestDatabaseInstallationAndBasicMonitoringAreDistinctChoices(t *testing.T) {
+	for _, tc := range []struct{ field, value, answer string }{
+		{"database-mode", "native", "Native database service"},
+		{"database-mode", "container", "Separate database container"},
+		{"monitoring", "basic", "Container logs and health checks"},
+	} {
+		_, hint := splitPlanChoice("I understand.\nPlan choice: {\"field\":\""+tc.field+"\",\"value\":\""+tc.value+"\",\"evidence\":\""+tc.answer+"\"}", tc.field, tc.answer)
+		if hint == nil || hint.Value != tc.value {
+			t.Fatalf("missing choice %s/%s", tc.field, tc.value)
+		}
+	}
+}

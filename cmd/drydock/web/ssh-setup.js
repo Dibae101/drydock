@@ -283,8 +283,8 @@ function showSSHKeyLoadingGuide(parent){
    const list=add('ol','',panels,'ssh-steps');
    function step(title,note,command){
     const item=add('li','',list);
-    const row=inline?item:add('details','',item,'ssh-step-disclosure');
-    add(inline?'strong':'summary',title,row);add('p',note,row);
+    const row=add('details','',item,'ssh-step-disclosure');
+    add('summary',title,row);add('p',note,row);
     if(command)appendCodeBlock(row,command,windows?'PowerShell on this computer':'Terminal on this computer',command.includes('StrictHostKeyChecking'));
     return row;
    }
@@ -412,20 +412,14 @@ function showSSHKeyLoadingGuide(parent){
     renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:method.value==='agent',client:selected,inline:true,current});
    }
    function reveal(control,focus=false){
-    if(!control)return;
-    requestAnimationFrame(()=>{
-     if(!details.open||!control.isConnected||!current())return;
-     const transcript=surface.closest('#setup-thread');
-     if(!transcript)return;
-     const rail=transcript.getBoundingClientRect();
-     const composer=document.getElementById('target-check')?.getBoundingClientRect();
-     const boundary={top:Math.max(0,rail.top),bottom:Math.min(window.innerHeight,rail.bottom,composer?.top??Infinity)};
-     if(focus)control.focus({preventScroll:true});
-     const offset=chatRevealOffset(control.getBoundingClientRect(),boundary);
-     if(offset)transcript.scrollTop+=offset;
-    });
+    if(!control||!details.open||!current())return;
+    revealActiveChatRegion(controls,{focus:focus?control:null,bounds:()=>{
+     const selectors=controls.getBoundingClientRect();
+     const next=steps.querySelector('.ssh-inline-verify')?.getBoundingClientRect();
+     return {top:selectors.top,bottom:Math.max(selectors.bottom,next?.bottom??0)};
+    }});
    }
-   details.addEventListener('toggle',()=>{if(details.open&&!client.value)reveal(client,true);});
+   details.addEventListener('toggle',()=>{if(details.open)reveal(client,!client.value);});
    client.addEventListener('change',()=>{
     details.open=true;show();reveal(authLabel.hidden?client:method);
    });

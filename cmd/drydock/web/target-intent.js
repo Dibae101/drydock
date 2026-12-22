@@ -156,7 +156,7 @@ function deploymentRecipeIntent(input){
   infrastructure:[['terraform',/\bterraform\b/],['opentofu',/\bopen\s?tofu\b/],['pulumi',/\bpulumi\b/],['ansible',/\bansible\b/],['existing',/\b(?:skip (?:terraform|iac|infrastructure)|no (?:terraform|iac)|existing (?:target|infrastructure)|(?:reuse|keep|use) (?:it|this (?:computer|machine)|the existing (?:target|server)) as[- ]is|without (?:terraform|iac))\b/]],
   build:[['jenkins',/\bjenkins\b/],['github-actions',/\bgithub actions\b/],['gitlab-runner',/\bgitlab(?: ci| runner)?\b/],['manual',/\b(?:manual build|manually verified artifact|prebuilt artifact|skip ci|no ci)\b/]],
   delivery:[['docker',/\b(?:docker(?: compose)?|compose)\b/],['kubernetes',/\b(?:kubernetes|k8s)\b/],['argocd',/\bargo\s?cd\b/],['flux',/\bflux\b/],['native',/\b(?:run natively|native (?:service|delivery)|without docker|no docker)\b/]],
-  monitoring:[['prometheus',/\bprometheus\b/],['grafana',/\bgrafana\b/],['otel',/\b(?:opentelemetry|otel)\b/],['existing',/\b(?:skip monitoring|no monitoring|existing monitoring)\b/]]
+  monitoring:[['prometheus',/\bprometheus\b/],['grafana',/\bgrafana\b/],['otel',/\b(?:opentelemetry|otel)\b/],['basic',/\bcontainer logs and health checks\b/],['existing',/\b(?:skip monitoring|no monitoring|existing monitoring)\b/]]
  };
  for(const [stage,options] of Object.entries(labels)){
   let found=options.filter(([,re])=>re.test(msg)).map(([id])=>id);
@@ -170,7 +170,7 @@ function deploymentRecipeIntent(input){
  if(Object.keys(choices).length===1&&((choices.build==='manual'&&/^(?:a )?manually verified artifact$/.test(msg))||
     (choices.delivery==='docker'&&/^docker(?: [&+]| and)? compose$/.test(msg))||
     (choices.delivery==='native'&&/^native service$/.test(msg))||
-    (choices.monitoring==='existing'&&/^existing monitoring$/.test(msg))))return {choices,edit:false};
+    (choices.monitoring==='existing'&&/^existing monitoring$/.test(msg))||(choices.monitoring==='basic'&&/^container logs and health checks$/.test(msg))))return {choices,edit:false};
  if(/\b(?:do not|don't|never)\b/.test(msg))return null;
  if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:reuse|keep|use|choose|deploy|skip|run|no\b)/.test(msg)&&
     !Object.values(labels).flat().some(([id])=>id===msg))return null;
@@ -196,7 +196,7 @@ function deploymentRecipeTasks(choices,signals=[],guided=false){
   const deliveryAt=tasks.findIndex(task=>task.id.startsWith('delivery-'));
   if(deliveryAt>=0&&buildAt>deliveryAt){const [buildTask]=tasks.splice(buildAt,1);tasks.splice(deliveryAt,0,buildTask);}
  }
- if(choices.monitoring&&(guided||choices.monitoring!=='existing'))tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
+ if(choices.monitoring&&(guided||choices.monitoring!=='existing'))tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:choices.monitoring==='basic'?'Define container log access and app/database health checks; metrics history, dashboards and alerts are not included.':'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
  if(guided)tasks.push({id:'exposure',title:'Review application access',detail:'Confirm private access or review an explicit route later. Do not open a port or change DNS without separate approval.'});
  tasks.push({id:'review',title:staticNative?'Review the static site rehearsal':'Review release, health check and rollback',detail:staticNative?'Review the selected revision, file checks, and target. If publishing is requested later, review the publish destination, HTTP checks, and rollback separately. Nothing is published in this preview.':'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
  return tasks;

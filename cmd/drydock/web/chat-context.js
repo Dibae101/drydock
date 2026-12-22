@@ -2,15 +2,23 @@
 // Recent conversation belongs to the active project, not its current stage.
 // Project handoff notes and plan decisions have a separate, durable record.
 function createProjectConversation(){
- let key=null, epoch=0, turns=[], openQuestion=null;
+ let key=null, epoch=0, turns=[], openQuestion=null, offered=null;
  function select(repo, importID){
   const next=JSON.stringify([repo.toLowerCase(),importID||'']);
-  if(key!==next){key=next;epoch++;turns=[];openQuestion=null;}
+  if(key!==next){key=next;epoch++;turns=[];openQuestion=null;offered=null;}
   return epoch;
  }
  return {
   select,
-  clear(){key=null;epoch++;turns=[];openQuestion=null;},
+  clear(){key=null;epoch++;turns=[];openQuestion=null;offered=null;},
+  offer(at,scope,options){
+   if(at!==epoch||!scope)return;
+   const values=Array.isArray(options)?options.filter(x=>typeof x==='string'&&x.trim()&&x.length<=80&&!x.includes('?')).slice(0,3):[];
+   offered={scope,values};
+  },
+  offered(scope,message){
+   return !!scope&&offered?.scope===scope&&offered.values.some(value=>value.trim().toLowerCase()===message.trim().toLowerCase());
+  },
   question(scope){return scope&&openQuestion?.scope===scope?openQuestion.text:"";},
   ask(at,scope,text){if(at===epoch&&scope&&text&&text.length<=360)openQuestion={scope,text};},
   messages(message){return [...turns,{role:'user',content:message}].slice(-7);},
@@ -41,6 +49,15 @@ function chatRevealOffset(control,viewport,gap=10){
  if(control.top<viewport.top+gap)return control.top-viewport.top-gap;
  return 0;
 }
+// Prefer showing the complete active reply if it fits. For an oversized
+// reply, reveal the newly expanded section rather than jumping past its start.
+function chatRevealRegionOffset(reply,region,viewport,gap=12){
+ const space=Math.max(0,viewport.bottom-viewport.top-2*gap);
+ const fits=box=>box&&box.bottom-box.top<=space;
+ if(fits(reply))return chatRevealOffset(reply,viewport,gap);
+ if(fits(region))return chatRevealOffset(region,viewport,gap);
+ return region?region.top-(viewport.top+gap):0;
+}
 // Measure before replacing a loading bubble, then follow the final layout only
 // if the reader was already at the end of this scrollport.
 function chatAtEnd(pane,gap=28){
@@ -49,7 +66,7 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -87,7 +104,21 @@ function planningReplyAnswer(message,focus=''){
   if(/^(?:server ip|ip address|the server ip)(?: later)?$/.test(choice))return {exposure:'ip-later'};
   return null;
  }
- if(focus==='database'&&/^(?:mysql|mariadb)(?: database)?$/.test(choice))return {database:choice.split(' ')[0]};
+ if(focus==='database-location'){
+  if(/^(?:mysql |database )?(?:on |in )?(?:the )?(?:verified |connected |existing |same )server$/.test(choice))return {'database-location':'same-server'};
+  if(/^(?:managed(?:\/external)?|external) (?:mysql|database)$/.test(choice))return {'database-location':'external'};
+  return null;
+ }
+ if(focus==='database-mode'){
+  if(/^(?:native database(?: service)?(?: directly on linux)?|native mysql(?: service)?|install mysql directly on linux)$/.test(choice))return {'database-mode':'native'};
+  if(/^(?:separate (?:private )?database container|mysql container|container)$/.test(choice))return {'database-mode':'container'};
+  return null;
+ }
+ if(focus==='database'){
+  if(choice==='mysql on the verified server')return {database:'mysql','database-location':'same-server'};
+  if(choice==='managed/external mysql'||choice==='external mysql')return {database:'mysql','database-location':'external'};
+  if(/^(?:mysql|mariadb)(?: database)?$/.test(choice))return {database:choice.split(' ')[0]};
+ }
  if(/^(?:(?:i (?:want to|will)|let's|please) )?(?:(?:use|keep|choose|stick with|switch to) )?(?:the )?(sqlite|postgres(?:ql)?)(?: (?:database|on (?:the )?server|for (?:production|the smoke test)))?$/.test(m))
   return {database:m.includes('sqlite')?'sqlite':'postgres'};
  if(/^(?:(?:please|i want to|let's) )?(?:(?:run|host|use) )?(?:jenkins(?: (?:runs|is|should run))? )?(?:on|in) (?:the |my |our )?(?:same |existing |connected )?(?:linux |test |deployment )?server(?: we connected(?: to)?)?$/.test(m)&&(focus==='jenkins-host'||/\bjenkins\b/.test(m)))

@@ -154,6 +154,15 @@ if(typeof document!=='undefined'){
     add('small','Depends on',details,'task-map-kicker');
     add('p',node.needs.map(id=>refs.get(id)?.title||'(changed or removed dependency)').join(' → '),details,'muted');
    }
+   const modelFeatures={'project-files':'Project files','deployment-files':'Deployment files',tools:'Tool Library',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal',map:'Task map'};
+   if(node.id.startsWith('model-task-')&&node.status==='next'&&Object.hasOwn(modelFeatures,node.feature)&&node.feature!=='map'){
+    button(details,'Open '+modelFeatures[node.feature],()=>{
+     const now=snapshot();
+     const current=now.milestones.find(item=>item.id===node.id);
+     if(now.key!==map.key||now.revision!==map.revision||current?.status!=='next'||current.feature!==node.feature)return;
+     showWorkspaceFromChat(node.feature,'',{receipt:false});
+    });
+   }
    if(node.path&&map.readyFiles.includes(node.path))
     button(details,'Open local draft',()=>{if(snapshot().key===map.key&&snapshot().readyFiles.includes(node.path))openWorkspaceTab(node.path,node.path.split('/').at(-1));});
    if(node.id.startsWith('file-')&&node.status==='next')button(details,'Preview next draft',()=>sendToChat('prepare next draft',true));

@@ -23,6 +23,26 @@ const sideInput=document.getElementById('btw-input');
 const lane={deployment:{busy:false},side:{history:[],busy:false}};
 const projectConversation=createProjectConversation();
 const chatStepControls=createChatStepControls();
+// One scrollport for all Chat text and cards. Expanding a disclosure reveals
+// the complete reply when possible, otherwise the beginning of that section.
+function revealActiveChatRegion(region,{focus=null,bounds=null}={}){
+ requestAnimationFrame(()=>{
+  if(!region?.isConnected||!thread.contains(region))return;
+  const rail=thread.getBoundingClientRect();
+  const composer=targetForm.getBoundingClientRect();
+  const viewport={top:Math.max(0,rail.top),bottom:Math.min(window.innerHeight,rail.bottom,composer.top)};
+  if(focus)focus.focus({preventScroll:true});
+  const reply=region.closest('article')?.getBoundingClientRect();
+  const rect=bounds?bounds():region.getBoundingClientRect();
+  const offset=chatRevealRegionOffset(reply,rect,viewport);
+  if(Math.abs(offset)>1)thread.scrollTop+=offset;
+ });
+}
+thread.addEventListener('toggle',event=>{
+ const opened=event.target;
+ if(opened.tagName==='DETAILS'&&opened.open&&!opened.classList.contains('ssh-inline-steps'))
+  revealActiveChatRegion(opened);
+},true);
 function trackChatStep(button){
  const card=button.closest('article');
  if(card?.parentElement===thread)chatStepControls.add(card,button);
@@ -318,7 +338,7 @@ async function deploymentGuidance(card,kind,request){
    const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
    const result=await localPost('/api/conversation',{
-    mode:'deployment',guide:kind,...currentRepoReview(),target:project.probe?.reachable?project.target:'',
+    mode:'deployment',guide:kind,...(['sequence','choose','options'].includes(kind)&&workflow?.eligibleDecisions?.length?{eligibleDecisions:workflow.eligibleDecisions}:{}),...currentRepoReview(),target:project.probe?.reachable?project.target:'',
     ...projectSourceContext(),
     ...workflowConversationFields(workflow),
     messages:projectConversation.messages(request)
@@ -335,8 +355,20 @@ async function deploymentGuidance(card,kind,request){
    labelModelReply(messageCard);
    renderModelSuggestions(messageCard,result.suggestions);
    if(reply.question){
-    projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
-    window.drydockWorkflow?.rememberPlanningQuestion?.(workflow?.scope,reply.question,reply.body);
+    const task=result.nextTask;
+    const savedTask=task&&window.drydockWorkflow?.recordModelTask?.(workflow?.scope,task,reply.question);
+    const effectiveScope=savedTask?window.drydockWorkflow?.chatContext()?.scope:workflow?.scope;
+    if(savedTask&&task.feature!=='none'){
+     const featureNames={'project-files':'Project files','deployment-files':'Deployment files',tools:'Tool Library',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal',map:'Task map'};
+     if(Object.hasOwn(featureNames,task.feature)){
+      const feature=add('button','Open '+featureNames[task.feature],messageCard,'rail-action');
+      feature.type='button';trackChatStep(feature);
+      feature.addEventListener('click',()=>{if(!feature.disabled&&chatEpoch===activeConversation()&&effectiveScope===window.drydockWorkflow?.chatContext()?.scope)showWorkspaceFromChat(task.feature,'',{receipt:false});});
+     }
+    }
+    projectConversation.ask(chatEpoch,effectiveScope,reply.question);
+    projectConversation.offer(chatEpoch,effectiveScope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
+    window.drydockWorkflow?.rememberPlanningQuestion?.(effectiveScope,reply.question,reply.body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
   }catch(_){
@@ -393,7 +425,13 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
   if(mode==='deployment'){
    let delivered=result.reply;
    if(!result.reply.includes('\`\`\`')){
-    const hasProposal=window.drydockWorkflow?.offerPlanningAnswer?.(card,result.planChoice,message);
+    const exactOffered=projectConversation.offered(workflow?.scope,message);
+    const hasProposal=window.drydockWorkflow?.offerPlanningAnswer?.(card,result.planChoice,message,{exactOffered});
+    if(hasProposal==='accepted'){
+     card.remove();
+     projectConversation.remember(chatEpoch,message,'Recorded the explicitly selected planning option. No action ran.');
+     return;
+    }
     delivered=hasProposal?(splitDeploymentReply(result.reply).body||'Confirm the choice to save it to this plan.'):result.reply;
     renderDecisionReply(card.querySelector('.message-text'),delivered);
    }
@@ -404,6 +442,7 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
    // Remember only the model's question for this decision's scope.
    if(asked&&workflow?.focus&&!view&&!result.planChoice){
     projectConversation.ask(chatEpoch,workflow.scope,asked);
+    projectConversation.offer(chatEpoch,workflow.scope,(result.suggestions||[]).filter(x=>typeof x==='string'&&!maybeCredential.test(x)));
     window.drydockWorkflow?.rememberPlanningQuestion?.(workflow.scope,asked,splitDeploymentReply(delivered).body);
     document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    }
@@ -993,6 +1032,13 @@ targetForm.addEventListener('submit',async e=>{
   const check=add('button','Check saved connection',card,'rail-action');check.type='button';
   check.addEventListener('click',()=>{if(project.target===id&&!sshChatDraft&&!checkingTarget&&!lane.deployment.busy)void chooseTarget(id,{echo:false});});
   return;
+ }
+ // During an active interview the model interprets the user's answer.
+ // Explicit connection checks, drafts and approvals still use the guarded
+ // routes above. No application-specific phrase parser chooses the next tool.
+ const interview=window.drydockWorkflow?.chatContext();
+ if(interview?.phase==='prepare'&&interview.focus&&project.repoFresh&&project.probe?.reachable&&!project.pending){
+  await talk('deployment',msg,thread);return;
  }
  if(window.drydockWorkflow?.acceptPlanningAnswer(msg))return;
  if(window.drydockTaskMap?.handleChat(msg))return;

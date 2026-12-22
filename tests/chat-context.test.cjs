@@ -153,3 +153,25 @@ test('review-only environment references do not hide literal credentials',()=>{
  for(const invalid of ['MYSQL_PASSWORD: demo','MYSQL_PASSWORD: ${MYSQL_PASSWORD:-demo}','MYSQL_PASSWORD: ${MYSQL_PASSWORD} trailing','MYSQL_PASSWORD: ${MYSQL_PASSWORD}\nTOKEN: demo'])
   assert.equal(guard.test(draftCredentialText(invalid,guard)),true,invalid);
 });
+
+test('expanded chat regions reveal the complete reply when it fits and the active section otherwise',()=>{
+ const {chatRevealRegionOffset}=require('../cmd/drydock/web/chat-context.js');
+ const viewport={top:20,bottom:420};
+ assert.equal(chatRevealRegionOffset({top:180,bottom:560},{top:250,bottom:410},viewport,10),150);
+ assert.equal(chatRevealRegionOffset({top:10,bottom:900},{top:330,bottom:510},viewport,10),100);
+ assert.equal(chatRevealRegionOffset({top:10,bottom:900},{top:300,bottom:820},viewport,10),270);
+ assert.equal(chatRevealRegionOffset({top:40,bottom:400},{top:180,bottom:250},viewport,10),0);
+});
+
+test('model-offered replies are exact, scoped and cannot carry into another project or question',()=>{
+ const {createProjectConversation}=require('../cmd/drydock/web/chat-context.js');
+ const c=createProjectConversation(), epoch=c.select('owner/service');
+ c.offer(epoch,'phase1',['Use a private database','Managed database']);
+ assert.equal(c.offered('phase1','Use a private database'),true);
+ assert.equal(c.offered('phase1','Use a private database and deploy'),false);
+ assert.equal(c.offered('phase2','Use a private database'),false);
+ c.select('owner/other');
+ assert.equal(c.offered('phase1','Use a private database'),false);
+ c.offer(epoch,'phase1',['Use a private database']);
+ assert.equal(c.offered('phase1','Use a private database'),false);
+});
