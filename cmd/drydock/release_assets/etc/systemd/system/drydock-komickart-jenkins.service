@@ -1,0 +1,13 @@
+[Unit]
+Description=Drydock KomicKart private Jenkins test controller
+After=network-online.target user@1001.service
+Wants=network-online.target user@1001.service
+[Service]
+User=drydock-ci
+Group=drydock-ci
+Environment=JENKINS_HOME=/home/drydock-ci/komickart/jenkins
+ExecStart=/usr/bin/java -Xms128m -Xmx768m -Djenkins.install.runSetupWizard=false -jar /opt/drydock-komickart/jenkins.war --httpListenAddress=127.0.0.1 --httpPort=18081
+Restart=on-failure
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target

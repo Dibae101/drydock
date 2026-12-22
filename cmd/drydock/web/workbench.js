@@ -11,7 +11,7 @@
  let selected=null, remembered='project';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
-  document.dispatchEvent(new Event('drydock:view-selected'));
+  if(activeTab==='terminal')selectWorkspaceTab('chat');
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
   if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
@@ -27,6 +27,7 @@
  const fileTabs=[...document.querySelectorAll('#files-view-picker [role=tab]')];
  function showFilesView(view,{focus=false}={}){
   if(!fileTabs.some(tab=>tab.dataset.filesView===view))return;
+  if(activeTab==='terminal')selectWorkspaceTab('chat');
   if(selected!=='files')show('files');
   for(const tab of fileTabs){
    const active=tab.dataset.filesView===view;
@@ -80,35 +81,165 @@
  const picker=document.getElementById('view-picker');
  const query=document.getElementById('view-query');
  const results=document.getElementById('view-results');
- const options=buttons.map(button=>[button.getAttribute('aria-label'),()=>show(button.dataset.panelToggle)]);
- options.push(['About Drydock',()=>document.getElementById('about-toggle').click()]);
- options.push(['Chat',()=>{selectWorkspaceTab('chat');document.getElementById('target-prompt').focus();}],['Terminal',()=>setDrydockTerminal(true)]);
+ const panelCopy={
+  files:['Files','Browse project source and deployment files.'],
+  project:['Project','See the source, target, and decisions so far.'],
+  map:['Task map','Inspect deployment steps and their dependencies.'],
+  tools:['Integrations','Explore deployment tools and setup guides.'],
+  cloud:['Cloud platforms','Manage SSH and cloud connections.'],
+  status:['Server status','Check the connection and selected server.'],
+  settings:['Settings','Change preferences or refresh the local build.'],
+ };
+ const makeItem=(label,description,action,icon)=>({label,description,action,icon});
+ const about=document.getElementById('about-toggle');
+ about.addEventListener('click',()=>{if(activeTab==='terminal')selectWorkspaceTab('chat');},{capture:true});
+ const options=[
+  makeItem('Chat','Return to your deployment conversation.',()=>{selectWorkspaceTab('chat');document.getElementById('target-prompt').focus();},document.querySelector('#chat-tab svg')),
+  makeItem('Terminal','Open the shell or view live task output.',()=>setDrydockTerminal(true,{startLocal:true}),document.querySelector('#terminal-tab svg')),
+  ...buttons.map(button=>makeItem(...panelCopy[button.dataset.panelToggle],()=>show(button.dataset.panelToggle),button.querySelector('svg'))),
+  makeItem('About Drydock','See how the deployment workflow fits together.',()=>about.click(),about.querySelector('svg')),
+ ];
+ const empty=document.getElementById('view-empty');
+ let highlighted=-1;
+ function highlight(index,{scroll=false}={}){
+  const choices=[...results.querySelectorAll('button[role=option]')];
+  highlighted=choices.length?(index+choices.length)%choices.length:-1;
+  choices.forEach((button,i)=>button.setAttribute('aria-selected',String(i===highlighted)));
+  const active=choices[highlighted];
+  if(active){
+   query.setAttribute('aria-activedescendant',active.id);
+   if(scroll)active.scrollIntoView({block:'nearest'});
+  }else query.removeAttribute('aria-activedescendant');
+ }
  function populate(){
-  const filter=query.value.trim().toLowerCase();
+  const filter=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   results.replaceChildren();
-  for(const [label,action] of options.filter(([label])=>label.toLowerCase().includes(filter))){
+  const matches=options.filter(({label,description})=>filter.every(word=>(label+' '+description).toLowerCase().includes(word)));
+  empty.hidden=matches.length>0;
+  matches.forEach(({label,description,action,icon},index)=>{
    const item=document.createElement('li');
+   item.setAttribute('role','presentation');
    const button=document.createElement('button');
-   button.type='button';button.textContent=label;
+   button.type='button';button.id='view-choice-'+index;button.setAttribute('role','option');
+   button.tabIndex=-1;
+   const badge=add('span','',button,'view-choice-icon');
+   badge.setAttribute('aria-hidden','true');
+   if(icon)badge.append(icon.cloneNode(true));
+   const copy=add('span','',button,'view-choice-copy');
+   add('strong',label,copy);add('span',description,copy,'view-choice-description');
+   const cue=add('span','↵',button,'view-choice-enter');cue.setAttribute('aria-hidden','true');
+   button.addEventListener('pointermove',()=>highlight(index));
    button.addEventListener('click',()=>{picker.close();action();});
    item.append(button);results.append(item);
-  }
+  });
+  highlight(0);
  }
  function openPicker(){
   if(picker.open||document.querySelector('dialog[open]'))return;
-  query.value='';populate();picker.showModal();query.focus();
+  query.value='';populate();picker.showModal();query.setAttribute('aria-expanded','true');query.focus();
  }
+ picker.addEventListener('close',()=>query.setAttribute('aria-expanded','false'));
  document.getElementById('quick-open').addEventListener('click',openPicker);
  document.addEventListener('keydown',event=>{
   if(event.defaultPrevented||event.isComposing||!(event.metaKey||event.ctrlKey)||event.key.toLowerCase()!=='k'||document.querySelector('dialog[open]'))return;
   event.preventDefault();openPicker();
  });
  query.addEventListener('input',populate);
- query.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
+ query.addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+   event.preventDefault();highlight(highlighted+(event.key==='ArrowDown'?1:-1),{scroll:true});return;
+  }
+  if(event.key==='Enter'){event.preventDefault();results.querySelector('[aria-selected=true]')?.click();}
+ });
+
  show(null);
 }
 
 const drydockTerminalPanel=document.getElementById('terminal-panel');
+const manualShellButton=document.getElementById('terminal-manual-open');
+const sshShellButton=document.getElementById('terminal-ssh-open');
+const manualShellNote=document.getElementById('terminal-manual-note');
+const manualShellStop=document.getElementById('terminal-manual-stop');
+const manualShellSpace=document.getElementById('terminal-manual-space');
+const shellBridge=window.drydockManualShell;
+let manualShellActive=false,manualShellVisible=false,manualKind=null,manualProfile=null,openDefaultShell=()=>{};
+function shellTheme(){return document.documentElement.dataset.theme==='dark'?'dark':'light';}
+function manualShellBounds(){
+ if(!manualShellVisible||drydockTerminalPanel.hidden||document.hidden||document.querySelector('dialog[open],#setup-panel:not([hidden]),#btw-panel:not([hidden])'))return null;
+ const {x,y,width,height}=manualShellSpace.getBoundingClientRect();
+ return width>100&&height>100?{x,y,width,height}:null;
+}
+function syncManualShell(){
+ if(manualShellActive)shellBridge.layout(manualShellBounds(),shellTheme());
+}
+function showManualShell(visible){
+ manualShellVisible=visible;
+ if(!manualShellSpace)return;
+ manualShellSpace.hidden=!visible;
+ drydockTerminalPanel.classList.toggle('terminal-manual-active',visible);
+ manualShellButton.textContent=visible&&manualKind==='local'?'Task output':'Local shell';
+ sshShellButton.textContent=visible&&manualKind==='ssh'?'Task output':'SSH shell';
+ manualShellStop.hidden=!manualShellActive;
+ syncManualShell();
+}
+if(manualShellButton&&shellBridge){
+ manualShellButton.hidden=false;sshShellButton.hidden=false;
+ const observer=new ResizeObserver(syncManualShell);
+ observer.observe(manualShellSpace);
+ const changes=new MutationObserver(syncManualShell);
+ changes.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['hidden','open','data-theme']});
+ window.addEventListener('resize',syncManualShell);
+ document.addEventListener('visibilitychange',syncManualShell);
+ function note(message=''){
+  manualShellNote.textContent=message;
+  manualShellNote.hidden=!message;
+ }
+ function openSSHSetup(){
+  note('Check or create a saved SSH profile, then choose SSH shell again.');
+  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:project.target||'server'}));
+ }
+ async function openShell(kind){
+  note();
+  if(manualShellVisible&&manualKind===kind){showManualShell(false);return;}
+  if(manualShellActive&&manualKind!==kind){note('End the current shell before switching between Local and SSH.');return;}
+  let profile=null;
+  if(kind==='ssh'){
+   const {target,probe,pending}=project;
+   if(!['server','aws','azure'].includes(target)||pending||!probe?.reachable||!probe.sshScope||!probe.sshAuth){
+    openSSHSetup();return;
+   }
+   profile={target,profile:probe.sshScope,auth:probe.sshAuth};
+  }
+  manualShellButton.disabled=sshShellButton.disabled=true;
+  manualKind=kind;showManualShell(true);
+  try{
+   const bounds=manualShellBounds();
+   const result=bounds&&await shellBridge.open(bounds,shellTheme(),profile);
+   if(result?.status!=='opened'){
+    showManualShell(false);
+    if(result?.status==='verify')openSSHSetup();
+    else if(result?.status==='end-first')note('End the open shell before connecting a different profile.');
+    else if(result?.status!=='cancelled')note('The '+(kind==='ssh'?'SSH':'local')+' shell could not open.');
+    return;
+   }
+   manualShellActive=true;manualProfile=profile;
+   showManualShell(true);
+  }catch{showManualShell(false);note('The shell could not open.');}
+  finally{manualShellButton.disabled=sshShellButton.disabled=false;}
+ }
+ openDefaultShell=()=>{if(activeTab==='terminal'&&!manualShellActive&&!manualShellButton.disabled)void openShell('local');};
+ document.addEventListener('drydock:ssh-profile-forgotten',async({detail})=>{
+  if(manualShellActive&&manualKind==='ssh'&&manualProfile?.target===detail.target&&manualProfile.profile===detail.profile.Scope){
+   await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;showManualShell(false);note('SSH shell closed because its saved profile was removed.');
+  }
+ });
+ manualShellButton.addEventListener('click',()=>openShell('local'));
+ sshShellButton.addEventListener('click',()=>openShell('ssh'));
+ manualShellStop.addEventListener('click',async()=>{
+  await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;note();showManualShell(false);
+ });
+}
 const drydockTerminalToggle=document.getElementById('terminal-toggle');
 const drydockTerminalOutput=document.getElementById('terminal-output');
 const drydockTerminalTarget=document.getElementById('terminal-target');
@@ -121,25 +252,115 @@ function resetTerminalOnProjectChange(){
  ++drydockTerminalSequence;
  drydockTerminalTarget.textContent='No command run';
  drydockTerminalOutput.replaceChildren();
+ const welcome=add('section','',drydockTerminalOutput,'terminal-welcome');
+ add('strong','Start a shell',welcome);
+ add('p','Choose Local shell or connect to a verified server with SSH shell. Approved deployment output is shown here separately.',welcome);
 }
 document.addEventListener('drydock:repo',resetTerminalOnProjectChange);
 document.addEventListener('drydock:source-cleared',resetTerminalOnProjectChange);
 
-function setDrydockTerminal(open){
- drydockTerminalPanel.hidden=!open;
- drydockTerminalToggle.setAttribute('aria-expanded',String(open));
+function setDrydockTerminal(open,{startLocal=false}={}){
+ const entering=activeTab!=='terminal';
+ selectWorkspaceTab(open?'terminal':'chat');
+ document.getElementById(open?'terminal-tab':'chat-tab').focus({preventScroll:true});
+ if(open&&entering&&startLocal)requestAnimationFrame(openDefaultShell);
 }
-// Navigation hides the dock without clearing output or interrupting a running check.
-document.addEventListener('drydock:view-selected',()=>setDrydockTerminal(false));
-document.getElementById('about-toggle').addEventListener('click',()=>setDrydockTerminal(false));
-drydockTerminalToggle.addEventListener('click',()=>setDrydockTerminal(drydockTerminalPanel.hidden));
-document.getElementById('status-terminal').addEventListener('click',()=>setDrydockTerminal(drydockTerminalPanel.hidden));
-document.getElementById('terminal-close').addEventListener('click',()=>{setDrydockTerminal(false);drydockTerminalToggle.focus();});
+drydockTerminalToggle.addEventListener('click',()=>setDrydockTerminal(true,{startLocal:true}));
+document.getElementById('terminal-close').addEventListener('click',()=>setDrydockTerminal(false));
+
+function terminalReceipt(card,report){
+ if(!report?.results?.length)return;
+ const row=add('div','',card,'terminal-receipt');
+ for(const result of report.results){
+  const line=add('span','',row,'terminal-receipt-item');
+  add('code',result.command,line);
+  add('span',result.status==='completed'?'Passed':'Did not complete',line,result.status==='completed'?'passed':'muted');
+ }
+ const view=add('button','View output',row,'rail-action');view.type='button';
+ view.addEventListener('click',()=>{
+  if(report.log!==drydockTerminalSequence){
+   view.disabled=true;view.textContent='Output replaced by a newer check';return;
+  }
+  showManualShell(false);setDrydockTerminal(true);
+ });
+}
+// A run receipt tracks the real Terminal execution; it is not model text.
+function terminalLiveReceipt(card){
+ const lines=new Map();
+ const previews=new Map();
+ let receipt,view,log;
+ function open(run){
+  log=run;
+  receipt=add('div','',card,'terminal-receipt');
+  receipt.setAttribute('role','status');
+  view=add('button','View Terminal',receipt,'rail-action');view.type='button';
+  view.addEventListener('click',()=>{
+   if(log!==drydockTerminalSequence){
+    view.disabled=true;view.textContent='Output replaced by a newer check';return;
+   }
+   showManualShell(false);setDrydockTerminal(true);
+  });
+ }
+ return event=>{
+  const follow=chatAtEnd(thread);
+  if(!receipt)open(event.log);
+  if(event.status==='running'){
+   const line=add('span','',receipt,'terminal-receipt-item');
+   receipt.insertBefore(line,view);
+   add('code',event.command,line);
+   lines.set(event.id,add('span','Running…',line,'muted'));
+  }else if(event.status==='output'){
+   let preview=previews.get(event.id);
+   if(!preview){
+    preview=add('pre','',receipt,'terminal-live-output');
+    preview.setAttribute('aria-live','off');
+    receipt.insertBefore(preview,view);
+    previews.set(event.id,preview);
+   }
+   preview.textContent=(preview.textContent+event.line+'\n').split('\n').slice(-7).join('\n').slice(-700);
+  }else{
+   const state=lines.get(event.id);
+   if(!state)return;
+   state.textContent=event.status==='completed'?'Passed':event.status==='cancelled'?'Stopped':'Did not complete';
+   state.className=event.status==='completed'?'passed':'muted';
+  }
+  followChatEnd(thread,follow);
+ };
+}
+async function streamTerminalCheck(payload,signal,onLine,path='/api/terminal/run'){
+ const type='application/x-ndjson';
+ const response=await fetch(path,{signal,method:'POST',headers:{
+  'Content-Type':'application/json','X-Drydock-Conversation':'1','Accept':type
+ },body:JSON.stringify(payload)});
+ if(!response.ok)throw Error((await response.text()).trim());
+ if(!response.headers.get('Content-Type')?.startsWith(type))return response.json();
+ if(!response.body)throw Error('Terminal returned no output stream.');
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let pending='',received=0;
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   received+=value.byteLength;
+   if(received>192000)throw Error('Terminal output exceeded its limit.');
+   pending+=decoder.decode(value,{stream:true});
+   let end;
+   while((end=pending.indexOf('\n'))!==-1){
+    const row=JSON.parse(pending.slice(0,end));
+    pending=pending.slice(end+1);
+    if(typeof row.line==='string')onLine(row.line);
+    else if(row.error)throw Error(row.error);
+    else if(row.result)return row.result;
+   }
+  }
+  throw Error('Terminal stopped before reporting a result.');
+ }finally{await reader.cancel().catch(()=>{});}
+}
+
 function beginDrydockTerminal(target, command){
  const id=++drydockTerminalSequence;
  drydockTerminalTarget.textContent=target;
  drydockTerminalOutput.replaceChildren();
- setDrydockTerminal(true);
  writeDrydockTerminal(id,command,null,true);
  return id;
 }
@@ -219,7 +440,7 @@ function writeDrydockTerminal(id,text,at,command=false){
    (target!=='local'&&(!probe.sshScope||!probe.sshAuth)))return null;
   return {target,probe,scope:terminalProject,profile:target==='local'?{}:{profile:probe.sshScope,auth:probe.sshAuth}};
  }
- async function runCatalogChecks(ids,{signal=null}={}){
+ async function runCatalogChecks(ids,{signal=null,onProgress=null}={}){
   const context=terminalContext();
   if(!context)throw Error('Verify the selected target before running checks.');
   if(busy)throw Error('Terminal is busy with another check.');
@@ -237,28 +458,43 @@ function writeDrydockTerminal(id,text,at,command=false){
    for(const item of items){
     if(!current())throw Error('The target or project changed. No remaining checks were run.');
     writeDrydockTerminal(log,item.Command,null,true);
-    let result;
-    try{result=await localPost('/api/terminal/run',{target:context.target,id:item.ID,...context.profile},signal||undefined);}
+    const notify=(status,line)=>onProgress?.({log,id:item.ID,command:item.Command,status,line});
+    notify('running');
+    let result,streamed=false;
+    try{result=await streamTerminalCheck({target:context.target,id:item.ID,...context.profile},signal||undefined,line=>{
+     if(!current()||!line)return;
+     streamed=true;
+     writeDrydockTerminal(log,line);
+     notify('output',line);
+    });}
     catch(error){
      if(current())writeDrydockTerminal(log,error.message||'Could not complete this check.');
-     results.push({id:item.ID,status:'failed',output:''});
+     notify(signal?.aborted?'cancelled':'failed');
+     results.push({id:item.ID,status:'failed',output:'',command:item.Command});
      break;
     }
-    if(!current())throw Error('The target or project changed. No remaining checks were run.');
-    if(result.Output)writeDrydockTerminal(log,result.Output);
+    if(!current()){notify('cancelled');throw Error('The target or project changed. No remaining checks were run.');}
+    if(!streamed&&result.Output){
+     writeDrydockTerminal(log,result.Output);
+     notify('output',result.Output);
+    }else if(streamed&&result.Output?.endsWith('[Output truncated]')){
+     writeDrydockTerminal(log,'[Output truncated]');
+     notify('output','[Output truncated]');
+    }
     const status=result.Status==='completed'?'completed':'nonzero';
+    notify(status);
     writeDrydockTerminal(log,status==='completed'?'Completed · no changes made.':'Command returned a nonzero status.');
     let measured=String(result.Output||'').trim();
     if(item.ID==='disk'){
      const fields=measured.split('\n').at(-1)?.trim().split(/\s+/)||[];
      measured=fields.length>=5?'Filesystem usage: '+fields[4]+' used; '+fields[3]+' available.':'';
     }
-    results.push({id:item.ID,status,output:maybeCredential.test(measured)?'':measured.replace(/[^\x20-\x7e\n]/g,'').slice(0,390)});
+    results.push({id:item.ID,status,command:item.Command,output:maybeCredential.test(measured)?'':measured.replace(/[^\x20-\x7e\n]/g,'').slice(0,390)});
    }
-   return {target:context.target,results};
+   return {target:context.target,log,results};
   }finally{busy=false;sync();}
  }
- window.drydockTerminal={runCatalogChecks,verified:()=>!!terminalContext()};
+ window.drydockTerminal={runCatalogChecks,addReceipt:terminalReceipt,liveReceipt:terminalLiveReceipt,hasManualShell:()=>manualShellActive,isBusy:()=>busy,verified:()=>!!terminalContext()};
  menu.addEventListener('click',()=>{
   if(locked())return;
   controls.hidden=!controls.hidden;
@@ -292,8 +528,17 @@ function writeDrydockTerminal(id,text,at,command=false){
   event.preventDefault();
   const item=available.get(command.value);
   if(!item||!verified()||busy)return;
-  try{await runCatalogChecks([item.ID]);}
-  catch(error){hint.textContent=error.message||'The command could not be completed.';}
+  const card=showMessage(thread,'assistant','Running a read-only check in Terminal…');
+  const status=card.querySelector('.message-text');
+  const onProgress=terminalLiveReceipt(card);
+  try{
+   const report=await runCatalogChecks([item.ID],{onProgress});
+   status.textContent=report.results.every(result=>result.status==='completed')?
+    'Terminal check finished. Nothing changed.':'The Terminal check did not complete.';
+  }catch(error){
+   status.textContent=error.message||'The command could not be completed.';
+   hint.textContent=status.textContent;
+  }
 
  });
 }

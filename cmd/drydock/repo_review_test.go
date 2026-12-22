@@ -54,6 +54,16 @@ func TestPublicRepoSourceReviewUsesPinnedSelectedEvidence(t *testing.T) {
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "This is a CLI.") || !strings.Contains(w.Body.String(), sha) {
 		t.Fatalf("source review: %d %s", w.Code, w.Body.String())
 	}
+	missing := http.NewServeMux()
+	registerRepoSourceReview(missing, func(_ *http.Request, _ []chatTurn) (string, error) {
+		return "", errMuseNotConfigured
+	}, client)
+	w = httptest.NewRecorder()
+	missing.ServeHTTP(w, localConversationRequest("/api/repo-review", "{\"url\":\"https://github.com/sample/project\"}"))
+	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "not configured") {
+		t.Fatalf("missing model not distinguished: %d %s", w.Code, w.Body.String())
+	}
+
 }
 
 func TestRepoReviewSummaryAndRuntimeEvidence(t *testing.T) {
@@ -69,5 +79,26 @@ func TestRepoReviewSummaryAndRuntimeEvidence(t *testing.T) {
 	ex := repoExcerpt("greatcart/settings.py", []byte("unrelated\nDATABASES = {\n    'ENGINE': 'django.db.backends.sqlite3',\n    'PASSWORD': 'never-send-this',\n}\n"))
 	if !strings.Contains(ex.Text, "django.db.backends.sqlite3") || strings.Contains(ex.Text, "never-send-this") || !ex.Excerpt {
 		t.Fatalf("incorrect evidence %q", ex.Text)
+	}
+}
+
+func TestSourceDiscoveryHandlesSingleFileAndNestedServices(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		rank int
+	}{
+		{"resize_images.py", 10},
+		{"services/payments/pom.xml", 9},
+		{"services/payments/src/main/java/example/Payments.java", 10},
+		{"worker/src/entry.gleam", 10},
+		{".private/process.py", 0},
+		{"secrets/loader.py", 0},
+		{"services/target/generated.java", 0},
+		{"frontend/node_modules/package.json", 0},
+		{"test.env", 0},
+	} {
+		if rank := reviewSourceRank(tc.path); rank != tc.rank {
+			t.Errorf("%s rank %d, want %d", tc.path, rank, tc.rank)
+		}
 	}
 }

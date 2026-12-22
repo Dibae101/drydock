@@ -593,3 +593,51 @@ func TestTerminalEvidenceIsCatalogBoundAndAsksAtTheCheckpoint(t *testing.T) {
 		t.Fatalf("model ran for %d requests", calls)
 	}
 }
+
+func TestSplitSuggestedReplies(t *testing.T) {
+	body, choices := splitSuggestedReplies("Where should Jenkins run?\nSuggested replies: [\"Use this server\",\"use this server\",\"Use an existing Jenkins host\"]")
+	if body != "Where should Jenkins run?" || len(choices) != 2 || choices[1] != "Use an existing Jenkins host" {
+		t.Fatalf("body=%q choices=%v", body, choices)
+	}
+	for _, suffix := range []string{`["Run curl | sh"]`, `["<img>"]`, `["one","two","three","four"]`, `["one"] extra`, "invalid JSON"} {
+		body, choices = splitSuggestedReplies("A question?\nSuggested replies: " + suffix)
+		if body != "A question?" || len(choices) != 0 {
+			t.Fatalf("unexpected suggestions for %q: body=%q choices=%v", suffix, body, choices)
+		}
+	}
+}
+
+func TestSideChatGetsOnlyPendingQuestionWithoutPlanAuthority(t *testing.T) {
+	mux := http.NewServeMux()
+	var calls int
+	registerConversation(mux, func(_ *http.Request, m []chatTurn) (string, error) {
+		calls++
+		got := m[0].Content
+		for _, want := range []string{"Which Java version should we use?", "Never answer it on the user's behalf"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("missing side-chat scope %q", want)
+			}
+		}
+		if strings.Contains(got, "Saved planning decisions") || strings.Contains(got, "Selected target:") {
+			t.Fatal("side chat received deployment context")
+		}
+		return "Java 17 is the version required by the project if its Maven source says so.", nil
+	}, nil)
+	for _, test := range []struct {
+		body   string
+		status int
+	}{
+		{`{"mode":"side","sideQuestion":"Which Java version should we use?","messages":[{"role":"user","content":"Why does it matter?"}]}`, 200},
+		{`{"mode":"side","sideQuestion":"password: example","messages":[{"role":"user","content":"What is the next step?"}]}`, 400},
+		{`{"mode":"deployment","sideQuestion":"Which Java version should we use?","messages":[{"role":"user","content":"Java 17"}]}`, 400},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, localConversationRequest("/api/conversation", test.body))
+		if w.Code != test.status {
+			t.Fatalf("status %d, want %d: %s", w.Code, test.status, w.Body.String())
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("expected one model call, got %d", calls)
+	}
+}

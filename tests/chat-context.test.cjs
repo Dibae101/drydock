@@ -106,3 +106,41 @@ test('expanding a pending reply follows the bottom but does not move an older re
  followChatEnd(pane,reading);
  assert.equal(pane.scrollTop,270);
 });
+
+test('previous chat step buttons stay visible but cannot become actionable again',()=>{
+ const {createChatStepControls}=require('../cmd/drydock/web/chat-context.js');
+ const controls=createChatStepControls();
+ const old={}, current={}, prior={dataset:{}}, same={dataset:{}}, next={dataset:{}};
+ controls.stamp(old);
+ controls.add(old,prior);
+ controls.add(old,same);
+ assert.equal(prior.disabled,undefined);
+ controls.stamp(current);
+ controls.add(current,next);
+ assert.equal(prior.disabled,true);
+ assert.equal(same.dataset.completedStep,'true');
+ assert.equal(next.disabled,undefined);
+ const late={dataset:{}};
+ controls.add(old,late);
+ assert.equal(late.disabled,true);
+ assert.equal(next.disabled,undefined);
+ controls.advance();
+ assert.equal(next.disabled,true);
+ const lateAfterAnswer={dataset:{}};
+ controls.add(current,lateAfterAnswer);
+ assert.equal(lateAfterAnswer.disabled,true);
+ const fresh={}, enabled={dataset:{}};
+ controls.stamp(fresh);
+ controls.add(fresh,enabled);
+ assert.equal(enabled.disabled,undefined);
+});
+
+test('BTW and guided clarifications stay out of the deployment interview',()=>{
+ const {sideChatIntent}=require('../cmd/drydock/web/chat-context.js');
+ assert.deepEqual(sideChatIntent('BTW: Why Java 17?'),{message:'Why Java 17?'});
+ assert.deepEqual(sideChatIntent('/btw'),{message:''});
+ assert.deepEqual(sideChatIntent('What is Maven?',true),{message:'What is Maven?'});
+ assert.equal(sideChatIntent('What is Maven?',false),null);
+ assert.equal(sideChatIntent('Java 17',true),null);
+ assert.equal(sideChatIntent('MySQL',true),null);
+});

@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd /home/drydock-steps-ci/simple-steps
+exec 9>chat-release.lock
+flock -n 9 || { echo 'A Chat release is already running.'; exit 1; }
+base=http://127.0.0.1:18084
+c=(curl -fsS --max-time 12 --netrc-file jenkins.netrc)
+job=$("${c[@]}" "$base/job/simple-steps/api/json?tree=nextBuildNumber,inQueue,lastBuild[building]" -g)
+number=$(printf '%s' "$job" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d["inQueue"] and not (d["lastBuild"] or {}).get("building"); print(int(d["nextBuildNumber"]))') || { echo 'Jenkins already has a queued or running Simple Steps release.'; exit 1; }
+cookie=$(mktemp); trap 'rm -f "$cookie"' EXIT
+crumb=$("${c[@]}" -c "$cookie" "$base/crumbIssuer/api/json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["crumbRequestField"]+": "+d["crumb"])')
+"${c[@]}" -b "$cookie" -H "$crumb" -X POST "$base/job/simple-steps/build" || { echo 'Jenkins did not accept the request.'; exit 1; }
+printf 'Jenkins build #%s queued for Simple Steps.\n' "$number"
+offset=0
+for i in $(seq 1 95); do
+  f=$(mktemp)
+  if "${c[@]}" "$base/job/simple-steps/$number/consoleText" > "$f" 2>/dev/null; then
+    tail -n "+$((offset+1))" "$f" | grep -E '^(HEAD is now at [0-9a-f]+ |Step [0-9]+/[0-9]+ : (FROM|USER|EXPOSE) |Successfully (built|tagged) |System check identified no issues|Operations to perform:|Running migrations:| Container drydock-simple-steps-(web|proxy)-[0-9]+  (Starting|Started|Healthy)|200 /(store/|accounts/login/|static/css/bootstrap.css)?$|PASS: Simple Steps frontend assets,|Removed test product, image, cart and session$|Finished: (SUCCESS|FAILURE|ABORTED)$)' || true
+    offset=$(wc -l < "$f")
+  fi
+  rm -f "$f"
+  result=$("${c[@]}" "$base/job/simple-steps/$number/api/json?tree=result" 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin).get("result") or "")' 2>/dev/null || true)
+  case "$result" in SUCCESS) printf 'Jenkins build #%s passed.\n' "$number"; exit 0;; FAILURE|ABORTED|UNSTABLE|NOT_BUILT) printf 'Jenkins build #%s: %s.\n' "$number" "$result"; exit 1;; esac
+  sleep 3
+done
+echo 'Stopped waiting for Jenkins; check the build before retrying.'
+exit 2

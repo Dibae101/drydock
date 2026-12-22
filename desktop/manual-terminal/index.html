@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'none'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drydock · Local Terminal</title>
+<link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="terminal.css">
+<script src="../node_modules/@xterm/xterm/lib/xterm.js" defer></script>
+<script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js" defer></script>
+<script src="terminal.js" defer></script>
+</head>
+<body>
+<header><h1 id="terminal-heading">Local Terminal</h1><p id="terminal-description">Commands run on this Mac as you. Input and output stay out of Chat.</p></header>
+<main id="screen" aria-label="Writable local terminal"></main>
+<footer id="status" role="status">Opening a local shell…</footer>
+</body>
+</html>

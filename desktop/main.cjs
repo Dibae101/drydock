@@ -1,42 +1,125 @@
 'use strict';
-const {app, BrowserWindow, dialog, session, shell}=require('electron');
-const {randomBytes}=require('node:crypto');
+const {app, BrowserWindow, dialog, ipcMain, Menu, session, shell}=require('electron');
+const {createHash,randomBytes}=require('node:crypto');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createInterface}=require('node:readline');
 const origin='http://127.0.0.1:8766';
-let engine, win;
-function startEngine(secret){
+const {installManualTerminal}=require('./manual-terminal/main.cjs');
+let engine, win, runningBuild, refreshing=false;
+function modelSettingsPath(){return path.join(app.getPath('userData'),'local-muse.json');}
+function modelEnv(){
+ if(process.env.DRYDOCK_MUSE_TOKEN||process.env.DRYDOCK_MUSE_TOKEN_FILE)return {};
+ try{
+  const config=modelSettingsPath();
+  const info=fs.lstatSync(config);
+  if(!info.isFile()||info.size>8192)return {};
+  const {tokenFile}=JSON.parse(fs.readFileSync(config,'utf8'));
+  if(typeof tokenFile==='string'&&path.isAbsolute(tokenFile))return {DRYDOCK_MUSE_TOKEN_FILE:tokenFile};
+ }catch{}
+ return {};
+}
+async function configureLocalMuse(){
+ const picked=await dialog.showOpenDialog(win,{title:'Choose the local Muse gateway token file',buttonLabel:'Use token file',properties:['openFile','showHiddenFiles']});
+ if(picked.canceled||picked.filePaths.length!==1)return;
+ try{
+  const tokenFile=picked.filePaths[0],info=fs.lstatSync(tokenFile);
+  if(!info.isFile()||info.size<1||info.size>1024||(process.platform!=='win32'&&(info.mode&0o077)))
+   throw Error('Not a private regular file');
+  const settings=modelSettingsPath(),temporary=settings+'.'+randomBytes(12).toString('hex');
+  try{
+   fs.writeFileSync(temporary,JSON.stringify({tokenFile}),{mode:0o600,flag:'wx'});
+   fs.renameSync(temporary,settings);
+  }finally{fs.rmSync(temporary,{force:true});}
+ }catch{
+  await dialog.showMessageBox(win,{type:'error',message:'Could not save the Muse connection',detail:'Choose a private token file from your local Muse gateway. Do not select an SSH private key.'});
+  return;
+ }
+ await dialog.showMessageBox(win,{message:'Muse token file selected',detail:'Quit and reopen Drydock to use the local gateway. Drydock stores the file location, not a copy of the token.'});
+}
+function installMenu(){
+ const nativeMac=process.platform==='darwin';
+ const model={label:'Connect local Muse…',click:()=>{void configureLocalMuse();}};
+ Menu.setApplicationMenu(Menu.buildFromTemplate([
+  ...(nativeMac?[{label:app.name,submenu:[{role:'about'},{type:'separator'},model,{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{role:'quit'}]}]:
+   [{label:'File',submenu:[model,{type:'separator'},{role:'quit'}]}]),
+  {role:'editMenu'},{role:'viewMenu'},{role:'windowMenu'}
+ ]));
+}
+function enginePath(){
  const exe=process.platform==='win32'?'drydock.exe':'drydock';
- const binary=path.join(app.isPackaged?process.resourcesPath:__dirname,'engine',exe);
+ return path.join(app.isPackaged?process.resourcesPath:__dirname,'engine',exe);
+}
+function buildMarker(){
+ const p=enginePath(),stat=fs.lstatSync(p);
+ if(!stat.isFile()||stat.size===0||stat.size>256*1024*1024)throw Error('No ready local build.');
+ return createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+}
+function startEngine(secret){
+ const binary=enginePath();
+ const marker=app.isPackaged?null:buildMarker();
  const workspace=path.join(app.getPath('userData'),'workspace');
  fs.mkdirSync(workspace,{recursive:true,mode:0o700});
  return new Promise((resolve,reject)=>{
-  engine=spawn(binary,['serve'],{cwd:workspace,env:{...process.env,DRYDOCK_DESKTOP_SESSION:secret},stdio:['pipe','pipe','ignore'],windowsHide:true});
-  const reader=createInterface({input:engine.stdout});
-  const timer=setTimeout(()=>reject(new Error('The bundled workspace did not start.')),10000);
-  engine.once('error',()=>{clearTimeout(timer);reject(new Error('The bundled Drydock engine could not start.'));});
-  engine.once('exit',()=>{clearTimeout(timer);reject(new Error('The workspace stopped. Check whether another Drydock Desktop process is running.'));});
-  reader.on('line',line=>{if(line==='DRYDOCK_DESKTOP_READY'){clearTimeout(timer);resolve();}});
+  const child=spawn(binary,['serve'],{cwd:workspace,env:{...process.env,...modelEnv(),DRYDOCK_DESKTOP_SESSION:secret},stdio:['pipe','pipe','ignore'],windowsHide:true});
+  engine=child;
+  const reader=createInterface({input:child.stdout});
+  const timer=setTimeout(()=>{child.kill();reject(new Error('The bundled workspace did not start.'));},10000);
+  child.once('error',()=>{clearTimeout(timer);if(engine===child)engine=null;reject(new Error('The bundled Drydock engine could not start.'));});
+  child.once('exit',()=>{clearTimeout(timer);if(engine===child)engine=null;reject(new Error('The workspace stopped. Check whether another Drydock Desktop process is running.'));});
+  reader.on('line',line=>{if(line==='DRYDOCK_DESKTOP_READY'){clearTimeout(timer);runningBuild=marker;resolve();}});
+
+ });
+}
+async function stopEngine(){
+ const old=engine;
+ if(!old||old.exitCode!==null||old.signalCode!==null)return;
+ await new Promise((resolve,reject)=>{
+  function done(){clearTimeout(timer);resolve();}
+  const timer=setTimeout(()=>{old.removeListener('exit',done);reject(Error('The previous build did not stop.'));},3000);
+  old.once('exit',done);
+  old.kill();
+ });
+}
+function installLocalRefresh(secret){
+ if(app.isPackaged)return;
+ ipcMain.handle('drydock:refresh-local-build',async event=>{
+  const sender=event.senderFrame;
+  if(!win||event.sender!==win.webContents||sender!==win.webContents.mainFrame||
+     sender.url!==origin+'/')return {status:'unavailable'};
+  if(refreshing)return {status:'busy'};
+  let marker;
+  try{marker=buildMarker();}catch{return {status:'missing'};}
+  if(engine&&marker===runningBuild)return {status:'unchanged'};
+  refreshing=true;
+  try{await stopEngine();await startEngine(secret);return {status:'refreshed'};}
+  catch{return {status:engine?'busy':'failed'};}
+  finally{refreshing=false;}
  });
 }
 async function launch(){
+ installManualTerminal(()=>win,origin,enginePath,()=>path.join(app.getPath('userData'),'workspace'));
+ installMenu();
  const secret=randomBytes(32).toString('hex');
  await startEngine(secret);
+ installLocalRefresh(secret);
  const isolated=session.fromPartition('persist:drydock-desktop');
  isolated.setPermissionRequestHandler((_web,_permission,callback)=>callback(false));
  isolated.setPermissionCheckHandler(()=>false);
  isolated.webRequest.onBeforeSendHeaders({urls:[origin+'/*']},(details,done)=>done({requestHeaders:{...details.requestHeaders,'X-Drydock-Desktop':secret}}));
  win=new BrowserWindow({title:'Drydock',width:1250,height:820,minWidth:760,minHeight:570,show:false,webPreferences:{
-  session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false
+  session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,
+  preload:path.join(__dirname,'local-refresh.cjs'),
+  additionalArguments:app.isPackaged?[]:['--drydock-local-build']
  }});
  win.webContents.on('will-navigate',(event,url)=>{if(new URL(url).origin!==origin)event.preventDefault();});
  win.webContents.on('will-redirect',(event,url)=>{if(new URL(url).origin!==origin)event.preventDefault();});
  win.webContents.setWindowOpenHandler(({url})=>{
   try{
    const next=new URL(url);
-   if(next.protocol==='https:'&&!next.username&&!next.password) void shell.openExternal(next.href);
+   const localPreview=next.protocol==='http:'&&next.hostname==='127.0.0.1'&&/^[0-9]{4,5}$/.test(next.port)&&/^\/drydock-static-preview\/[a-f0-9]{32}\/$/.test(next.pathname)&&!next.search&&!next.hash;
+   if((next.protocol==='https:'||localPreview)&&!next.username&&!next.password) void shell.openExternal(next.href);
   }catch{}
   return {action:'deny'};
  });

@@ -42,17 +42,25 @@ const fileCode=document.getElementById('workspace-source');
 const fileTitle=document.getElementById('workspace-path');
 const selectedServer=document.getElementById('selected-server');
 const connectionState=document.getElementById('connection-state');
-const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane')};
+const panes={chat:document.getElementById('chat-pane'),file:document.getElementById('file-pane'),terminal:document.getElementById('terminal-panel')};
 const openTabs=new Map();
 const deploymentFiles=new Map();
 let activeTab='chat', checkedTarget='', checkingTarget=false;
+let chatScroll=0, chatWasAtEnd=true;
 function selectWorkspaceTab(key){
- document.dispatchEvent(new Event('drydock:view-selected'));
+ const transcript=document.getElementById('setup-thread');
+ const previous=activeTab;
+ if(previous==='chat'&&key!=='chat'){chatScroll=transcript.scrollTop;chatWasAtEnd=chatAtEnd(transcript);}
  activeTab=key;
- const pane=key==='chat'?'chat':'file';
+ const pane=key==='chat'||key==='terminal'?key:'file';
  for(const [name,element] of Object.entries(panes)) element.hidden=name!==pane;
- if(key==='chat') document.getElementById('chat-tab').setAttribute('aria-current','true');
- else document.getElementById('chat-tab').removeAttribute('aria-current');
+ for(const id of ['chat','terminal']){
+  const control=document.getElementById(id+'-tab');
+  if(key===id)control.setAttribute('aria-current','true');else control.removeAttribute('aria-current');
+ }
+ const shortcut=document.getElementById('terminal-toggle');
+ if(key==='terminal')shortcut.setAttribute('aria-current','true');else shortcut.removeAttribute('aria-current');
+ if(key==='chat'&&previous!=='chat')transcript.scrollTop=chatWasAtEnd?transcript.scrollHeight:chatScroll;
  for(const [path,entry] of openTabs) {
   if(path===key) entry.button.setAttribute('aria-current','true');
   else entry.button.removeAttribute('aria-current');
@@ -75,14 +83,15 @@ function openWorkspaceTab(key,label){
   close.setAttribute('aria-label','Close '+label);
   close.addEventListener('click',()=>{
    slot.remove();openTabs.delete(key);
-   if(activeTab===key||openTabs.size===0){selectWorkspaceTab('chat');promptInput.focus();}
+   if(activeTab===key){selectWorkspaceTab('chat');promptInput.focus();}
    else openTabs.get(activeTab)?.button.focus();
   });
   openTabs.set(key,{button,slot});
  }
  selectWorkspaceTab(key);
 }
-document.getElementById('chat-tab').addEventListener('click',()=>{selectWorkspaceTab('chat');promptInput.focus();});
+document.getElementById('chat-tab').addEventListener('click',()=>{selectWorkspaceTab('chat');promptInput.focus({preventScroll:true});});
+document.getElementById('terminal-tab').addEventListener('click',()=>setDrydockTerminal(true,{startLocal:true}));
 for(const choice of document.querySelectorAll('[data-prompt]')) choice.addEventListener('click',()=>{
  if(checkingTarget)return;
  promptInput.value=choice.dataset.prompt;

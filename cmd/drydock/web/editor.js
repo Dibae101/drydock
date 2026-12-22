@@ -89,7 +89,7 @@ function selectDraftScope(target, repo, verified=draftTargetVerified&&target===c
    if (activeTab===key) selectWorkspaceTab('chat');
   }
  }
- if(wasEditable!==canWriteServerDrafts()&&activeTab!=='chat')showDraftEditor(activeTab);
+ if(wasEditable!==canWriteServerDrafts()&&openTabs.has(activeTab))showDraftEditor(activeTab);
  renderDraftTree();
 }
 document.addEventListener('drydock:workflow-changed',()=>selectDraftScope(currentDraftTarget,currentDraftRepo));
@@ -108,12 +108,30 @@ function writeServerDraft(path,value){
  serverDrafts=next;
  document.dispatchEvent(new Event('drydock:drafts-changed'));
 }
+function writeAgentDraftBundle(drafts){
+ if(!canWriteServerDrafts())throw Error('Finish the project and target setup before saving deployment drafts.');
+ if(!Array.isArray(drafts)||drafts.length<1||drafts.length>5)throw Error('Invalid draft bundle.');
+ const next=new Map(serverDrafts);
+ for(const draft of drafts){
+  const {Path:path,Content:value}=draft;
+  if(!validServerDraftPath(path)||typeof value!=='string'||value.length>5200||maybeCredential.test(value))
+   throw Error('A proposed draft did not pass validation.');
+  if((next.has(path)&&next.get(path)!==value)||unsavedServerDrafts.has(path))
+   throw Error('A file named '+path+' already exists. Existing files were not changed.');
+  next.set(path,value);
+ }
+ const payload=JSON.stringify([...next]);
+ if(next.size>100||payload.length>512000)throw Error('Draft storage is full.');
+ if(localStorage.getItem(serverDraftKey)!==serverDraftRaw)throw Error('Drafts changed in another tab. Refresh before saving.');
+ localStorage.setItem(serverDraftKey,payload);serverDraftRaw=payload;serverDrafts=next;
+ document.dispatchEvent(new Event('drydock:drafts-changed'));
+}
 function canReadServerDrafts(){return !!serverDraftKey&&draftTargetVerified;}
 function visibleServerDrafts(){
  if(!canReadServerDrafts())return new Map();
  return new Map([...serverDrafts].map(([path,content])=>[path,{name:path.split('/').at(-1),path,content,status:'Local draft'}]));
 }
-function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0);}
+function hasUnsavedDrafts(){return unsavedServerDrafts.size>0||[...unsavedDraftScopes.values()].some(drafts=>drafts.size>0)||!!window.drydockArchive?.hasEdits();}
 function draftDeleteSnapshot(){
  return serverDraftKey?{key:serverDraftKey,raw:localStorage.getItem(serverDraftKey)}:null;
 }
@@ -235,13 +253,23 @@ function showDraftEditor(key){
   fileTitle.textContent=entry.Path;
   editorFileKind.textContent='Project files';
   fileCode.setAttribute('aria-label','Project file contents');
-  document.getElementById('file-pane')?.setAttribute('aria-label','Project file preview');
-  editorFileNote.textContent='Imported project source · local · read-only';
+  document.getElementById('file-pane')?.setAttribute('aria-label','Project file editor');
+  editorFileNote.textContent='Local project copy · opens without running code';
   fileCode.value=entry.Text??'';
   fileCode.readOnly=true;
   editorSave.hidden=editorDelete.hidden=true;
-  editorNotice.textContent=typeof entry.Text==='string'?'Nothing was uploaded or executed.':'Preview unavailable for binary, encrypted, or large files.';
+  editorNotice.textContent='Opening the local file…';
   fileCode.scrollTop=fileCode.scrollLeft=0;fileCode.setSelectionRange(0,0);updateEditorPosition();
+  void window.drydockArchive.load(entry.Path).then(file=>{
+   if(activeTab!==key||window.drydockArchive?.entry(entry.Path)!==entry)return;
+   fileCode.value=file.text;fileCode.readOnly=false;editorSave.hidden=false;editorSave.disabled=!file.dirty;
+   editorFileNote.textContent='Local project copy · edits are not pushed or deployed';
+   editorNotice.textContent=file.dirty?'Unsaved edits':'Changes are saved only in this local copy.';
+   fileCode.setSelectionRange(0,0);updateEditorPosition();
+  }).catch(err=>{
+   if(activeTab===key&&window.drydockArchive?.entry(entry.Path)===entry)
+    editorNotice.textContent=err.message||'The local file is not editable.';
+  });
   return;
  }
  const isOriginal=key.startsWith('original:');
@@ -264,7 +292,23 @@ function showDraftEditor(key){
  fileCode.setSelectionRange(0,0);
  updateEditorPosition();
 }
-function saveVisibleServerDraft(){
+async function saveVisibleServerDraft(){
+ if(activeTab.startsWith('archive:')){
+  if(fileCode.readOnly||editorSave.disabled)return;
+  const key=activeTab,entry=window.drydockArchive?.entry(key.slice(8));
+  editorSave.disabled=true;editorNotice.textContent='Saving the local copy…';
+  try{
+   const dirty=await window.drydockArchive.save(key.slice(8));
+   if(activeTab!==key||window.drydockArchive?.entry(key.slice(8))!==entry)return;
+   editorSave.disabled=!dirty;
+   editorNotice.textContent=dirty?'New edits are still unsaved.':'Saved locally. Nothing was pushed or deployed.';
+  }catch(err){
+   if(activeTab===key&&window.drydockArchive?.entry(key.slice(8))===entry){
+    editorSave.disabled=false;editorNotice.textContent=err.message||'Could not save the local file.';
+   }
+  }
+  return;
+ }
  if(fileCode.readOnly||!unsavedServerDrafts.has(activeTab))return;
  try{
   writeServerDraft(activeTab,fileCode.value);
@@ -342,6 +386,10 @@ document.addEventListener('DOMContentLoaded',()=>{
  const input=document.getElementById('workspace-source');
  input.addEventListener('input',()=>{
   if(input.readOnly)return;
+  if(activeTab.startsWith('archive:')){
+   const dirty=window.drydockArchive.change(activeTab.slice(8),input.value);
+   editorSave.disabled=!dirty;editorNotice.textContent=dirty?'Unsaved edits':'No unsaved edits.';updateEditorPosition();return;
+  }
   const file=visibleServerDrafts().get(activeTab);
   if(file&&file.content!==input.value)unsavedServerDrafts.set(activeTab,input.value);
   else unsavedServerDrafts.delete(activeTab);

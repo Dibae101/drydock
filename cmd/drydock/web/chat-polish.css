@@ -25,7 +25,7 @@
 #overview #target-check .composer-send:active:not(:disabled){background:color-mix(in srgb,var(--ink) 77%,var(--canvas))}
 #overview #target-check .composer-send:disabled{opacity:.52;cursor:not-allowed}
 #overview #target-check :is(#voice-input,.side-chat-menu>summary){min-height:40px;border-radius:999px}
-#overview #setup-thread .chat-action-row{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin-top:12px}
+#overview #setup-thread .chat-action-row:not([hidden]){display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin-top:12px}
 #overview :is(#setup-thread,#active-source-card) :where(
  .assistant-message>.rail-action,.suggested-targets>.rail-action,.chat-action-row>.rail-action,
  .workflow-welcome-actions>.rail-action,.active-source-actions>.rail-action,.ssh-verify-action
@@ -101,3 +101,132 @@
 #overview .workflow-mode-control{margin-inline-end:auto}
 #overview #workflow-mode{font:inherit;font-size:12px;font-weight:700;color:var(--ink);background:var(--surface);min-height:33px;padding:3px 7px;border:1px solid var(--border);border-radius:8px}
 #overview #workflow-mode:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* Leave room for the last action and its keyboard focus ring in the scrollport. */
+#overview #setup-thread{padding-block-end:18px;scroll-padding-block-end:18px}
+#overview #setup-thread .chat-action-row{max-inline-size:100%}
+
+/* Keep the active project outside the transcript so its title and controls
+   never scroll underneath the message box or obscure the latest reply. */
+#overview #chat-pane{
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(0,1fr) auto auto auto;
+}
+#overview #chat-pane > #active-source-card{
+ grid-row:1;box-sizing:border-box;
+ width:min(var(--reading-width),calc(100% - 2 * var(--chat-inset)));
+ margin:10px auto 0;padding:10px 12px;min-inline-size:0;
+}
+#overview #chat-pane > #setup-thread{grid-row:2;min-block-size:0}
+#overview #chat-pane > #target-check{grid-row:3;min-inline-size:0}
+#overview #chat-pane > #show-server-status{grid-row:4}
+#overview #chat-pane > #voice-controls{grid-row:5}
+#overview #active-source-title{font-size:clamp(17px,2.5vw,22px)}
+#overview #active-source-card .active-source-actions{margin-block-start:7px}
+#overview #active-source-card .active-source-actions>.rail-action{min-height:32px;padding:5px 9px;font-size:12px}
+@media(max-height:610px){
+ #overview #chat-pane > #active-source-card{margin-block-start:6px;padding:7px 9px}
+ #overview #active-source-card .active-source-actions{margin-block-start:5px;gap:4px}
+}
+
+/* Hold back answer actions until the request that informs them is done. */
+#overview #chat-pane:has(#setup-thread [data-chat-waiting]) .chat-suggestion-dropdown,
+#overview #setup-thread [data-chat-waiting] > :is(button.rail-action,.chat-action-row),
+#overview #chat-pane:has(#setup-thread [data-chat-waiting]) .chat-connection-review > .chat-action-row{
+ display:none
+}
+
+/* Show the project welcome card only before a conversation starts. */
+#overview #chat-pane:has(#setup-thread > .bubble) > #active-source-card{display:none}
+
+/* Native scrolling remains available; these controls advertise real overflow. */
+.drydock-scroll-controls{
+ position:fixed;z-index:7;display:grid;gap:3px;padding:3px;border:1px solid var(--border);
+ border-radius:10px;background:var(--panel);box-shadow:0 2px 8px color-mix(in srgb,var(--ink) 15%,transparent);
+}
+.drydock-scroll-controls[hidden]{display:none}
+.drydock-scroll-controls button{
+ width:26px;height:25px;display:grid;place-items:center;padding:0;
+ border:0;border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer;
+}
+.drydock-scroll-controls button:not([aria-disabled="true"]):hover{background:var(--hover);color:var(--accent)}
+.drydock-scroll-controls button[aria-disabled="true"]{opacity:.4;cursor:default}
+.drydock-scroll-controls button:focus-visible{outline:2px solid var(--focus);outline-offset:-1px}
+.drydock-scroll-controls svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7}
+
+/* Only the current reply offers suggestions. Follow the reply’s reading edge. */
+#overview .chat-suggestion-dropdown{
+ width:fit-content;max-width:100%;margin-block:5px 0;margin-inline:0;
+}
+#overview .chat-suggestion-dropdown[open]{width:min(100%,390px)}
+#overview .chat-suggestion-dropdown > summary{
+ display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;
+ width:max-content;max-width:100%;min-height:31px;margin-inline-start:0;padding:4px 8px;
+ border:1px solid transparent;border-radius:8px;background:transparent;color:var(--secondary);
+ font-size:13px;font-weight:650;line-height:1.3;
+}
+#overview .chat-suggestion-dropdown > summary::-webkit-details-marker{display:none}
+#overview .chat-suggestion-dropdown > summary::before{
+ content:"";width:14px;height:14px;flex:none;
+ background:linear-gradient(currentColor,currentColor) center 3px/10px 1.5px,
+            linear-gradient(currentColor,currentColor) center 7px/10px 1.5px,
+            linear-gradient(currentColor,currentColor) center 11px/6px 1.5px;
+ background-repeat:no-repeat;
+}
+#overview .chat-suggestion-dropdown > summary::after{
+ content:"";flex:none;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+ transform:translateY(-2px) rotate(45deg);
+}
+#overview .chat-suggestion-dropdown[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+#overview .chat-suggestion-dropdown > summary:hover,
+#overview .chat-suggestion-dropdown[open] > summary{background:var(--hover);color:var(--ink)}
+#overview #setup-thread .chat-suggestion-dropdown > .suggested-targets{
+ display:grid;gap:1px;margin-block-start:4px;padding:4px;
+ border:1px solid var(--border);border-radius:11px;background:var(--panel);
+ box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+#overview #setup-thread .chat-suggestion-dropdown > .suggested-targets > .rail-action{
+ display:flex;justify-content:space-between;text-align:start;min-height:37px;
+ width:100%;margin:0;padding:7px 10px;border:0;border-radius:7px;background:transparent;
+ font-size:13px;overflow-wrap:anywhere;
+}
+#overview #setup-thread .chat-suggestion-dropdown > .suggested-targets > .rail-action:hover{background:var(--hover)}
+#overview #setup-thread .chat-suggestion-dropdown > .suggested-targets > .rail-action::after{
+ content:"";flex:none;width:6px;height:6px;
+ border:solid var(--secondary);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);
+}
+#overview #setup-thread .chat-suggestion-dropdown .setup-choice-group > .chat-setup-choice{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:0;
+ align-items:start;padding:8px 10px;
+}
+#overview #setup-thread .chat-suggestion-dropdown .chat-setup-choice > strong{grid-area:1/1;line-height:1.3}
+#overview #setup-thread .chat-suggestion-dropdown .chat-setup-choice > small{
+ grid-area:2/1;margin-block-start:3px;font-size:12px;line-height:1.35;font-weight:450;
+}
+#overview #setup-thread .chat-suggestion-dropdown .chat-setup-choice::after{
+ grid-column:2;grid-row:1/span 2;align-self:center;margin-inline-end:2px;
+}
+
+#overview #setup-thread .terminal-live-output{
+ width:100%;margin:3px 0;padding:8px 10px;border:1px solid var(--border);
+ border-radius:8px;background:var(--code);color:var(--ink);white-space:pre-wrap;
+ overflow-wrap:anywhere;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+
+#overview #setup-thread > .bubble:has(~ .bubble) .chat-suggestion-dropdown{display:none}
+#overview #setup-thread .suggestion-reply-tail{
+ display:flex;align-items:flex-start;flex-wrap:wrap;column-gap:8px;row-gap:2px;
+ max-width:100%;margin-block-start:5px;
+}
+#overview #setup-thread .suggestion-reply-tail > .deployment-next-question{
+ margin:0;min-width:0;align-self:center;
+}
+#overview #setup-thread .suggestion-reply-tail > .chat-suggestion-dropdown{margin:0}
+#overview #setup-thread .suggestion-reply-tail:has(> .chat-suggestion-dropdown[open]){
+ flex-direction:column;align-items:flex-start
+}
+#overview #setup-thread .suggestion-reply-tail:has(> .chat-suggestion-dropdown[open]) > .deployment-next-question{
+ align-self:flex-start
+}
+
+#overview #setup-thread button[data-completed-step]:disabled{opacity:.48;cursor:default}

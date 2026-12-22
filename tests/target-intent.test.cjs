@@ -236,3 +236,19 @@ test('explicit existing machine, CI and native delivery resolve as a single batc
  assert.deepEqual(JSON.parse(JSON.stringify(answer.choices)),{infrastructure:'existing',build:'github-actions',delivery:'native'});
  assert.equal(parse('Can we reuse this computer as-is and use GitHub Actions for CI?'),null);
 });
+
+test('GitHub clone URLs use public preview, not target SSH',()=>{
+ const links=drydockIntent('githubRepoChatLinks');
+ const fromChat=(s)=>JSON.parse(JSON.stringify(links(s)));
+ const input='git@github.com:Sirajuddin135/E-Commerce-Application.git';
+ assert.deepEqual(fromChat(input),[{input,url:'https://github.com/Sirajuddin135/E-Commerce-Application.git'}]);
+ assert.equal(fromChat('preview ('+input+')').length,1);
+ assert.equal(fromChat('https://github.com/owner/app').length,1);
+ for(const value of ['git@other.example:owner/project.git','git@github.com.evil:owner/project.git','https://github.com/owner/app/issues','ubuntu@192.0.2.42'])
+  assert.deepEqual(fromChat(value),[]);
+});
+
+test('guided task milestones follow setup, CI, delivery, monitoring and exposure',()=>{
+ const tasks=drydockIntent('deploymentRecipeTasks')({infrastructure:'existing',build:'manual',delivery:'docker',monitoring:'existing'},[],true);
+ assert.equal(tasks.map(t=>t.id).join(','),'app,build-manual,delivery-docker,monitor-existing,exposure,review');
+});
