@@ -235,10 +235,11 @@ func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSa
 		}
 		// Deliberately omit the key path, trust store path, and all credential material.
 		conversationJSON(w, struct {
-			Saved                   bool
-			Host, User, Auth, Scope string
-			Port                    int
-		}{true, profile.Host, profile.User, auth, profile.scope(target), profile.Port})
+			Saved                             bool
+			Host, User, Auth, Scope, Revision string
+			CanForget                         bool
+			Port                              int
+		}{true, profile.Host, profile.User, auth, profile.scope(target), sshProfileRevision(profile), hasLocalSSHProfile(target), profile.Port})
 	})
 	mux.HandleFunc("POST /api/ssh/profile", func(w http.ResponseWriter, r *http.Request) {
 		var in sshSaveRequest
@@ -255,6 +256,59 @@ func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSa
 			return
 		}
 		conversationJSON(w, struct{ Scope string }{Scope: scope})
+	})
+}
+
+func sshProfileRevision(p sshProfile) string {
+	return digestString(fmt.Sprintf("%q %q %q %q %d %t", p.Host, p.User, p.Key, p.Trust, p.Port, p.Agent))
+}
+
+func hasLocalSSHProfile(target string) bool {
+	path, err := profilePath(target)
+	if err != nil {
+		return false
+	}
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func forgetSSHProfile(target, revision string) error {
+	path, err := profilePath(target)
+	if err != nil || !profileScopePattern.MatchString(revision) {
+		return errors.New("Choose a saved SSH profile.")
+	}
+	if !sshSaveMu.TryLock() {
+		return errors.New("Connection settings are changing. Try again shortly.")
+	}
+	defer sshSaveMu.Unlock()
+	if !hasLocalSSHProfile(target) {
+		return errors.New("No local profile exists to forget.")
+	}
+	p, ok, err := loadSSHProfile(target)
+	if err != nil || !ok || sshProfileRevision(p) != revision {
+		return errors.New("This profile changed. Reopen it and check the destination before retrying.")
+	}
+	if err := os.Remove(path); err != nil {
+		return errors.New("Could not remove the saved profile.")
+	}
+	return nil
+}
+
+func registerSSHProfileForget(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/ssh/profile/forget", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Target, Revision string }
+		if !dockerLocalOrigin(r) {
+			http.Error(w, "Open the local workspace to forget a profile.", http.StatusForbidden)
+			return
+		}
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		if err := forgetSSHProfile(in.Target, in.Revision); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		conversationJSON(w, struct{ Removed bool }{true})
 	})
 }
 

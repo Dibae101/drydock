@@ -140,7 +140,7 @@
  function renderFilesGuide(){
   const intro=add('section','',guide,'file-guide-intro');
   add('span','PROJECT SOURCE AND DEPLOYMENT DRAFTS',intro,'chat-kicker');
-  add('p','Import a project ZIP without a server connection. Files opens the archive as a local, read-only folder tree for this session. Deployment drafts are separate and never edit the remote filesystem.',intro);
+  add('p','Import a ZIP any time, or verify a target to download a public GitHub working copy. Edit supported text files locally. Nothing is pushed or deployed; deployment drafts stay separate.',intro);
   const status=canWriteServerDrafts()?'Ready to create a local draft':!project.probe?.reachable?'Deployment drafts: verify a target to get started':!project.repoFresh?'Deployment drafts: preview your project source first':'Deployment drafts: finish the choices in Chat';
   add('strong',status,intro,'file-guide-status');
   const section=(title)=>{const part=add('section','',guide,'file-guide-section');add('h4',title,part);return part;};
@@ -255,11 +255,7 @@
  resume.addEventListener('click',()=>show('open'));
  chooseServer.addEventListener('click',()=>{
   show('minimized',{focus:false});
-  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
-  const choice=document.querySelector('[data-cloud-provider="'+current+'"]');
-  choice?.click();
-  document.getElementById('cloud-server-route').hidden=false;
-  document.getElementById('cloud-server-route').focus();
+  openSSHSetup(['aws','azure'].includes(current)?current:'server');
  });
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();show('minimized');}});
  provider.addEventListener('change',()=>{pick(provider.value);setMode(false);});

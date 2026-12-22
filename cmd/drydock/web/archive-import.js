@@ -5,6 +5,7 @@
  const browse=document.getElementById('archive-browse');
  const input=document.getElementById('archive-input');
  const status=document.getElementById('archive-status');
+ const githubRetry=document.getElementById('github-copy-retry');
  const archiveTree=document.getElementById('archive-tree');
  const actions=document.getElementById('archive-actions');
  const actionTrigger=actions.querySelector(':scope > summary');
@@ -23,7 +24,37 @@
  const dialog=document.getElementById('archive-remove-dialog');
  let entries=new Map(), active='', busy=false, importID='', chatResume=null, removalSource='';
  const current=()=>active&&project.repo===active;
- window.drydockArchive={entry:path=>current()?entries.get(path):undefined};
+ const edits=new Map();
+ const keyFor=(id,path)=>JSON.stringify([id,path]);
+ window.drydockArchive={
+  entry:path=>current()?entries.get(path):undefined,
+  hasEdits:()=>[...edits.values()].some(item=>item.dirty),
+  async load(path){
+   if(!current()||!entries.get(path)||!importID)throw Error('This project file is no longer selected.');
+   const id=importID,key=keyFor(id,path);
+   if(edits.has(key))return edits.get(key);
+   const file=await localPost('/api/project-file',{ID:id,Path:path});
+   if(!current()||importID!==id)throw Error('The project changed while opening this file.');
+   if(!edits.has(key))edits.set(key,{text:file.Text,base:file.Text,version:file.Version,dirty:false});
+   return edits.get(key);
+  },
+  change(path,text){
+   if(!current())return false;
+   const item=edits.get(keyFor(importID,path));
+   if(!item)return false;
+   item.text=text;item.dirty=text!==item.base;return item.dirty;
+  },
+  async save(path){
+   if(!current())throw Error('This project is no longer selected.');
+   const id=importID,item=edits.get(keyFor(id,path));
+   if(!item?.dirty)return false;
+   const saved=item.text;
+   const result=await localPost('/api/project-file/save',{ID:id,Path:path,Version:item.version,Text:saved});
+   item.base=saved;item.version=result.Version;item.dirty=item.text!==saved;
+   if(current()&&importID===id&&entries.has(path))entries.get(path).Text=saved;
+   return item.dirty;
+  }
+ };
  function tell(message){status.hidden=false;status.textContent=message;}
  function closeSourceTabs(){
   for(const [key,entry] of openTabs)if(key.startsWith('archive:')){
@@ -33,7 +64,7 @@
  }
  function hideImport(){
   active='';importID='';entries.clear();
-  locationBox.hidden=true;locationBox.open=false;localFolder.textContent='';archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;
+  locationBox.hidden=true;locationBox.open=false;localFolder.textContent='';archiveTree.hidden=true;archiveTree.replaceChildren();status.hidden=true;githubRetry.hidden=true;
   actions.hidden=true;actions.open=false;intake.hidden=false;
   widget.removeAttribute('data-project-open');
   chatResume?.remove();chatResume=null;
@@ -64,6 +95,7 @@
  remove.addEventListener('click',()=>{
   if(!current()||busy||dialog.open)return;
   if(unsavedServerDrafts.size){tell('Save your open deployment drafts before removing this import.');return;}
+  if(!archiveID.test(active))return;
   actions.open=false;removalSource=active;dialog.returnValue='cancel';dialog.showModal();
  });
  dialog.addEventListener('close',async()=>{
@@ -88,8 +120,8 @@
  function forgetImport(){
   try{if(localStorage.getItem(savedArchiveKey))localStorage.removeItem(savedArchiveKey);}catch(_){}
  }
- function showSavedProject(report){
-  if(!/^zip:[a-f0-9]{64}$/.test(report.Repo)||!Array.isArray(report.Entries)||!/^project-[0-9]{1,16}$/.test(report.ImportID)||!report.LocalFolder)
+ function showSavedProject(report,{github=false}={}){
+  if((github?report.Repo!==project.repo||!safeName.test(report.Repo):!/^zip:[a-f0-9]{64}$/.test(report.Repo))||!Array.isArray(report.Entries)||!/^project-[0-9]{1,16}$/.test(report.ImportID)||!report.LocalFolder)
    throw Error('Drydock could not read this saved project.');
   closeSourceTabs();
   chatResume?.remove();chatResume=null;
@@ -97,13 +129,13 @@
   active=report.Repo;importID=report.ImportID;
   report.ArchiveName=String(report.ArchiveName||'Imported project').replace(/\.zip$/i,'').slice(0,120);
   localFolder.textContent=report.LocalFolder;locationBox.hidden=false;
-  document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
+  if(!github)document.dispatchEvent(new CustomEvent('drydock:repo',{detail:report}));
   makeTree(report.ArchiveName);
   intake.hidden=true;widget.dataset.projectOpen='true';
-  actions.hidden=false;
+  actions.hidden=false;remove.hidden=github;githubRetry.hidden=true;
   const count=report.Entries.filter(entry=>!entry.Directory).length;
-  tell(count+' file'+(count===1?'':'s')+' saved on this computer.');
-  openProjectFolder();
+  tell(github?'Local working copy · '+report.Revision.slice(0,12)+' · '+count+' files':count+' file'+(count===1?'':'s')+' saved on this computer.');
+  if(!github)openProjectFolder();
  }
  function makeTree(name){
   const root={dirs:new Map(),files:[]};
@@ -170,13 +202,66 @@
   inspect(event.dataTransfer.files[0]);
  });
  document.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer.types).includes('Files')&&widget.contains(event.target))event.preventDefault();});
- document.addEventListener('drydock:repo',event=>{
-  if(active&&!archiveID.test(event.detail.Repo)){hideImport();forgetImport();}
- });
+ let githubLoading='',githubFailed='';
+ const githubStorageKey=repo=>'drydock.github-copy.v1:'+repo.toLowerCase();
+ function currentGitHub(){
+  return safeName.test(project.repo)&&!project.facts?.LocalCheckout?project.repo:'';
+ }
+ function verifiedSourceTarget(){
+  if(!project.target||!project.probe?.reachable||project.pending)return null;
+  if(project.target==='local')return {Target:'local'};
+  if(!project.probe.sshScope||!project.probe.sshAuth)return null;
+  return {Target:project.target,Profile:project.probe.sshScope,Auth:project.probe.sshAuth};
+ }
+ async function syncGitHub({retry=false}={}){
+  const repo=currentGitHub();
+  if(active&&active!==project.repo){hideImport();forgetImport();}
+  if(!repo){
+   if(!current()&&project.facts?.LocalCheckout){intake.hidden=true;tell('This private repository stays in its registered local checkout.');}
+   else if(!current()&&!archiveID.test(project.repo)){intake.hidden=false;status.hidden=true;githubRetry.hidden=true;}
+   return;
+  }
+  if(current())return;
+  intake.hidden=true;
+  if(githubLoading===repo)return;
+  if(githubFailed===repo&&!retry){githubRetry.hidden=false;return;}
+  githubLoading=repo;githubRetry.hidden=true;
+  try{
+   let id='';
+   try{id=localStorage.getItem(githubStorageKey(repo))||'';}catch{}
+   if(validArchiveSlot(id)){
+    try{
+     const saved=await localPost('/api/archive-load',{ID:id});
+     if(saved.Repo===repo&&currentGitHub()===repo){showSavedProject(saved,{github:true});return;}
+    }catch{}
+   }
+   const target=verifiedSourceTarget();
+   if(!target){tell('Verify the deployment target to download this project.');return;}
+   if(!project.repoFresh){tell('Refresh the saved repository preview in Chat to load its files.');return;}
+   const candidate=planningSourceRevision();
+   const revision=/^[a-f0-9]{40}$/.test(candidate)?candidate:'';
+   if(!revision&&lane.deployment.busy){tell('Waiting for the repository review…');return;}
+   tell('Downloading the GitHub working copy…');
+   const report=await localPost('/api/github-source',{Repo:repo,Revision:revision,...target});
+   try{if(report.Repo===repo)localStorage.setItem(githubStorageKey(repo),report.ImportID);}catch{}
+   if(currentGitHub()===repo)showSavedProject(report,{github:true});
+  }catch(error){
+   if(currentGitHub()===repo){githubFailed=repo;tell(error.message||'Could not download project files.');githubRetry.hidden=false;}
+  }finally{
+   if(githubLoading===repo)githubLoading='';
+   if(currentGitHub()!==repo)void syncGitHub();
+  }
+ }
+ githubRetry.addEventListener('click',()=>{githubFailed='';void syncGitHub({retry:true});});
+ document.addEventListener('drydock:repo',()=>void syncGitHub());
+ document.addEventListener('drydock:source-cleared',()=>void syncGitHub());
+ for(const event of ['drydock:target','drydock:workflow-changed','drydock:source-review-settled','drydock:plan-memory-changed','drydock:workspace-ready'])
+  document.addEventListener(event,()=>void syncGitHub());
  document.getElementById('archive-repo').addEventListener('click',()=>document.dispatchEvent(new Event('drydock:choose-repository')));
  document.addEventListener('drydock:open-archive',()=>{
   if(current()){openProjectFolder();return;}
   document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'source'}));
+  if(currentGitHub()){void syncGitHub({retry:true});return;}
   browse.focus();
  });
  async function restoreProject(requested=''){
@@ -199,5 +284,5 @@
   }
  }
  document.addEventListener('drydock:restore-archive',event=>restoreProject(event.detail));
- restoreProject().finally(()=>document.dispatchEvent(new Event('drydock:source-startup-ready')));
+ restoreProject().finally(()=>{document.dispatchEvent(new Event('drydock:source-startup-ready'));void syncGitHub();});
 }

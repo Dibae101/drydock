@@ -22,6 +22,14 @@ const sideForm=document.getElementById('btw-form');
 const sideInput=document.getElementById('btw-input');
 const lane={deployment:{busy:false},side:{history:[],busy:false}};
 const projectConversation=createProjectConversation();
+const chatStepControls=createChatStepControls();
+function trackChatStep(button){
+ const card=button.closest('article');
+ if(card?.parentElement===thread)chatStepControls.add(card,button);
+ return button;
+}
+for(const event of ['drydock:workspace-reset','drydock:source-cleared'])
+ document.addEventListener(event,()=>chatStepControls.advance());
 function activeConversation(){return projectConversation.select(project.repo,project.facts?.ImportID);}
 function projectSourceContext(){
  if(!project.repo)return {};
@@ -32,6 +40,10 @@ function projectSourceContext(){
 
 let pendingCloud='', pendingTargetActions=null;
 let reviewedPublicSource=null;
+function guidedDeploymentProfile(){
+ if(!project.repoFresh||reviewedPublicSource?.repo!==project.repo)return null;
+ return reviewedPublicSource.guidedProfile;
+}
 function currentRepoReview(){return project.repoFresh&&reviewedPublicSource?.repo===project.repo&&reviewedPublicSource.summary?{repoReview:reviewedPublicSource.summary}:{};}
 function planningSourceRevision(){
  if(!project.repoFresh)return '';
@@ -235,7 +247,9 @@ function appendCodeBlock(parent,source,label='Code',collapse=true){
  return box;
 }
 function showMessage(where,role,content,{follow=true}={}){
+ if(where===thread&&role==='user')chatStepControls.advance();
  const item=add('article','',where,'bubble conversation-item'+(role==='user'?' person':' assistant-message'));
+ if(where===thread&&role==='assistant')chatStepControls.stamp(item);
  if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
  const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
  const blocks=role==='assistant'?[...content.matchAll(fence)]:[];
@@ -290,10 +304,15 @@ async function deploymentGuidance(card,kind,request){
    return;
   }
   card.querySelector('.deployment-next-question')?.remove();
+  const host=card.closest('article')||card;
+  host.querySelector('.model-suggestions')?.remove();
+  host.querySelector('.suggestion-reply-tail:empty')?.remove();
   pendingDeploymentGuidance?.abort();
   const controller=new AbortController();
   pendingDeploymentGuidance=controller;
   node.textContent='Drydock is thinking…';
+  const messageCard=card.closest('article')||card;
+  messageCard.dataset.chatWaiting='true';
   let follow=false;
   try{
    const chatEpoch=activeConversation();
@@ -313,7 +332,8 @@ async function deploymentGuidance(card,kind,request){
    const reply=splitDeploymentReply(result.reply);
    if(['sequence','choose'].includes(kind)&&(!reply.question||reply.body.split(/\s+/).length>45||/[?]/.test(reply.body)||/^\s*[-*#]\s/m.test(reply.body)))throw Error('Invalid guided turn');
    renderDecisionReply(node,result.reply);
-   labelModelReply(card.closest('article')||card);
+   labelModelReply(messageCard);
+   renderModelSuggestions(messageCard,result.suggestions);
    if(reply.question){
     projectConversation.ask(chatEpoch,workflow?.scope,reply.question);
     window.drydockWorkflow?.rememberPlanningQuestion?.(workflow?.scope,reply.question,reply.body);
@@ -325,7 +345,7 @@ async function deploymentGuidance(card,kind,request){
    follow=chatAtEnd(thread);
    node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
    retry.hidden=false;
-  }finally{if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;followChatEnd(thread,follow);}
+  }finally{delete messageCard.dataset.chatWaiting;if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;followChatEnd(thread,follow);}
  }
  retry.addEventListener('click',run);
  await run();
@@ -343,6 +363,7 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
  button.disabled=true;
  if(echo)showMessage(where,'user',message);
  const wait=showMessage(where,'assistant','Drydock is thinking…');
+ wait.dataset.chatWaiting='true';
  let follow=false;
  try{
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
@@ -351,13 +372,16 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
   const chosenCloud=mode==='deployment'&&workflow?.phase==='target'?pendingCloud:'';
   const phase=chosenCloud?'connect-'+chosenCloud:workflow?.phase;
   const draft=mode==='deployment'&&sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
-  const sshContext=mode==='deployment'&&!view&&!terminalEvidence&&(draft||chosenCloud||workflow?.phase==='target')?sshContextFor(draft,draft?.target||chosenCloud):null;
+  const targetVerified=project.probe?.reachable&&!project.pending;
+  const sshContext=mode==='deployment'&&!view&&!terminalEvidence&&(draft||(!targetVerified&&(chosenCloud||workflow?.phase==='target')))?sshContextFor(draft,draft?.target||chosenCloud):null;
+  const sideWorkflow=mode==='side'?window.drydockWorkflow?.chatContext():null;
+  const sideQuestion=sideWorkflow?.focus?(projectConversation.question(sideWorkflow.scope)||window.drydockWorkflow?.lastPlanningQuestion?.()||''):'';
   const result=await localPost('/api/conversation',{
-   mode,...(terminalEvidence?{terminalEvidence}:{}),...(mode==='deployment'?currentRepoReview():{}),
+   mode,...(sideQuestion&&!maybeCredential.test(sideQuestion)?{sideQuestion:sideQuestion.replace(/[\r\n]/g,' ').slice(0,360)}:{}),...(terminalEvidence?{terminalEvidence}:{}),...(mode==='deployment'?currentRepoReview():{}),
    ...(mode==='deployment'&&!view&&!terminalEvidence&&workflow?.focus&&wantsPlanningOptions(message)?{guide:'options'}:{}),
    ...(view?{view,connection:project.probe?.reachable&&!project.pending?'verified':'unverified'}:{}),
    ...(mode==='deployment'&&!view&&workflow?.showDraftAction?{canPreviewDraft:true}:{}),
-   ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&project.probe?.reachable?checkedTarget:'',...workflowConversationFields(workflow,phase),messages
+   ...(sshContext?{sshContext}:{}),...(mode==='deployment'?projectSourceContext():{}),target:mode==='deployment'&&targetVerified?project.target:'',...workflowConversationFields(workflow,phase),messages
   });
   follow=chatAtEnd(where);
   wait.remove();
@@ -374,6 +398,7 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
     renderDecisionReply(card.querySelector('.message-text'),delivered);
    }
    highlightDeploymentReply(card.querySelector('.message-text'),draft);
+   renderModelSuggestions(card,result.suggestions);
    projectConversation.remember(chatEpoch,message,delivered);
    const asked=splitDeploymentReply(delivered).question;
    // Remember only the model's question for this decision's scope.
@@ -394,7 +419,7 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
    const labels={project:'Projects',tools:'Tools',cloud:'Cloud Platforms',status:'Server status',terminal:'Terminal','project-files':'Project files','deployment-files':'Deployment files',map:'Task map',settings:'Settings',ssh:'Set up SSH here'};
    if(result.action==='draft-preview'&&workflow?.showDraftAction){
     const button=add('button','Preview next deployment draft',card,'rail-action');button.type='button';
-    button.addEventListener('click',()=>{if(actionScope()===requestedActionScope)window.drydockWorkflow?.prepareNextDraft();});
+    trackChatStep(button).addEventListener('click',()=>{if(!button.disabled&&actionScope()===requestedActionScope)window.drydockWorkflow?.prepareNextDraft();});
    }
    if(Object.hasOwn(labels,result.action)&&!(result.action==='ssh'&&project.probe?.reachable&&!project.pending)){
     const click=add('button',result.action==='ssh'?labels.ssh:'Open '+labels[result.action],card,'rail-action');click.type='button';
@@ -440,21 +465,24 @@ async function validateFromChat(message,ids,{echo=true,finish=null}={}){
  const samePlan=()=>activeConversation()===epoch&&project.probe===probe&&
   flow.chatContext()?.scope===next.scope&&JSON.stringify(flow.chatContext()?.memory?.decisions)===decisions;
  const epoch=activeConversation(), probe=project.probe, decisions=JSON.stringify(next.memory?.decisions);
- const card=showMessage(thread,'assistant','Running the selected read-only checks. Live output is in Terminal.');
+ const card=showMessage(thread,'assistant','Running the selected read-only checks…');
  const status=card.querySelector('.message-text');
  const submit=targetForm.querySelector('[type=submit]');
  lane.deployment.busy=true;submit.disabled=true;
  let report;
- try{report=await window.drydockTerminal.runCatalogChecks(ids);}
+ const onProgress=window.drydockTerminal.liveReceipt?.(card);
+ try{report=await window.drydockTerminal.runCatalogChecks(ids,{onProgress});}
  catch(error){status.textContent=error.message||'The readiness checks could not run.';}
  finally{lane.deployment.busy=false;submit.disabled=false;}
  if(!report||!samePlan())return;
  const success=report.results.length===ids.length&&report.results.every(item=>item.status==='completed');
- status.textContent=success?'Read-only checks finished. No files or settings changed.':'Some checks did not complete. See Terminal; no files or settings changed.';
+ status.textContent=success?'Read-only checks passed. No files or settings changed.':'Some checks did not complete. No files or settings changed.';
+ if(!onProgress)terminalReceipt(card,report);
+ followChatEnd(thread);
  const request=success?
   'Summarize the actual terminal evidence briefly. We have finished this validation task. Explain the next planned task and ask whether to start it. Nothing beyond the checks has run.':
   'Summarize the failed check evidence and ask one question about what needs attention before continuing.';
- await talk('deployment',request,thread,{terminalEvidence:report.results,echo:false});
+ await talk('deployment',request,thread,{terminalEvidence:report.results.map(({id,status,output})=>({id,status,output})),echo:false});
  if(success&&samePlan()&&finish)finish(card);
 }
 
@@ -528,7 +556,7 @@ async function handleTypedTarget(intent,original=''){
   const card=showMessage(thread,'assistant',targetNames[id]+' is already connected. Continue with this server, or set up SSH for a different one.');
   pendingCloud=id;
   const next=add('button','Continue with '+targetNames[id],card,'rail-action');next.type='button';
-  next.addEventListener('click',continueAfterTarget);
+  trackChatStep(next).addEventListener('click',()=>{if(!next.disabled)void continueAfterTarget();});
   cloudConnectionActions(card,id);
   return;
  }
@@ -540,11 +568,11 @@ function setupChoice(group,label,detail,select){
  add('strong',label,b);
  if(detail)add('small',detail,b);
  b.addEventListener('click',async()=>{
-  if(checkingTarget||lane.deployment.busy)return;
-  group.remove();
+  if(b.disabled||checkingTarget||lane.deployment.busy)return;
+  group.querySelectorAll('button').forEach(option=>{option.disabled=true;option.dataset.completedStep='true';});
   await select();
  });
- return b;
+ return trackChatStep(b);
 }
 function offerServerTypes(card=null,onSelect=null){
  const id='server';
@@ -572,9 +600,36 @@ function offerCloudAccounts(provider='',card=null){
  card.scrollIntoView({block:'nearest'});
 }
 function optionalChatSuggestions(card){
- const disclosure=add('details','',card,'chat-option-disclosure');
- add('summary','Suggestions (optional)',disclosure);
+ const disclosure=add('details','',card,'chat-option-disclosure chat-suggestion-dropdown');
+ add('summary','Suggestions',disclosure);
  return add('div','',disclosure,'suggested-targets');
+}
+function renderModelSuggestions(card,suggestions){
+ if(!Array.isArray(suggestions)||!suggestions.length)return;
+ const options=optionalChatSuggestions(card);
+ options.parentElement.classList.add('model-suggestions');
+ for(const suggestion of suggestions.slice(0,3)){
+  if(typeof suggestion!=='string'||!suggestion||suggestion.length>80)continue;
+  const button=add('button',suggestion,options,'rail-action');button.type='button';
+  button.title='Fill the message box for review';
+  button.addEventListener('click',()=>{
+   if(button.disabled)return;
+   if(!promptInput.value.trim()||promptInput.value===suggestion){
+    promptInput.value=suggestion;
+    options.parentElement.open=false;
+   }
+   promptInput.focus();
+  });
+  trackChatStep(button);
+ }
+ const disclosure=options.parentElement;
+ if(!options.childElementCount){disclosure.remove();return;}
+ const question=card.querySelector('.deployment-next-question');
+ if(question){
+  const tail=document.createElement('div');tail.className='suggestion-reply-tail';
+  question.before(tail);
+  tail.append(question,disclosure);
+ }
 }
 function suggestTargets(card,likely='',onSelect=null){
  const group=optionalChatSuggestions(card);
@@ -650,14 +705,20 @@ async function continueAfterTarget(){
 }
 async function reviewGitHubSource(url,repoCard,r){
  if(r.LocalCheckout)return false;
+ const wasFollowing=chatAtEnd(thread);
  const status=add('p','',repoCard,'message-text');status.setAttribute('role','status');
  const update=add('strong','Drydock is reading the source files…',status);
- const retry=add('button','Retry model source review',repoCard,'rail-action');retry.type='button';retry.hidden=true;
+ const actions=add('div','',repoCard,'chat-action-row');actions.hidden=true;
+ const retry=add('button','Retry source review',actions,'rail-action');retry.type='button';
+ const fallback=add('button','Continue with metadata only',actions,'rail-action');fallback.type='button';
+ fallback.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
+ followChatEnd(thread,wasFollowing);
  function showTargetButton(parent){
   const next=add('button',project.probe?.reachable&&!project.pending?'Plan deployment':'Choose a deployment target',parent,'rail-action');next.type='button';
-  next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
+  trackChatStep(next).addEventListener('click',()=>{if(!next.disabled&&project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
  }
  async function run(){
+  repoCard.dataset.chatWaiting='true';
   try{
    const target=project.probe?.reachable&&!project.pending?project.target:'';
    const report=await localPost('/api/repo-review',{url,target});
@@ -672,12 +733,17 @@ async function reviewGitHubSource(url,repoCard,r){
     groups[2]=['Recorded choice',['Django allowed host: '+(saved['django-host']==='server-ip'?'verified server IP':saved['django-host'].slice(7))]];
    if(groups[2][0]==='What to confirm'&&target==='local'&&/\b(?:public(?:ly)?|public access|external access|internet[- ]facing)\b/i.test(groups[2][1][0]))
     groups[2]=['Target scope',['Private local rehearsal. No public access or release is authorized.']];
-   status.remove();retry.remove();
+   const follow=chatAtEnd(thread);
+   status.remove();actions.remove();
    const snippet=groups.flatMap(([label,items])=>[label,...items]).join(' · ').slice(0,650);
-   reviewedPublicSource={repo:r.Repo,summary:maybeCredential.test(snippet)?'':snippet,revision:report.Revision};
+   const paths=Array.isArray(report.Files)?report.Files:[];
+   const reviewedStack=Array.isArray(report.Summary?.Stack)?report.Summary.Stack.join(' '):groups[0][1].join(' ');
+   const hasJavaManifest=paths.some(path=>/(?:^|\/)(?:pom\.xml|build\.gradle(?:\.kts)?)$/i.test(path));
+   const guidedProfile=hasJavaManifest?{runtime:'java',database:/\b(?:mysql|postgres(?:ql)?|sqlite|mariadb)\b/i.test(reviewedStack+' '+groups[1][1].join(' '))}:null;
+   reviewedPublicSource={repo:r.Repo,summary:maybeCredential.test(snippet)?'':snippet,revision:report.Revision,guidedProfile};
    window.drydockWorkflow?.render();
    document.dispatchEvent(new Event('drydock:plan-memory-changed'));
-   const reportCard=showMessage(thread,'assistant','');labelModelReply(reportCard);
+   const reportCard=showMessage(thread,'assistant','',{follow:false});labelModelReply(reportCard);
    reportCard.querySelector('.message-text').remove();
    add('h2','Source review by Drydock',reportCard,'repo-prompt-heading');
    for(const [label,items] of groups){
@@ -695,17 +761,32 @@ async function reviewGitHubSource(url,repoCard,r){
    for(const f of report.Files)add('li',f,files);
    add('p','Selected excerpts only. No repository code ran.',evidence,'muted');
    showTargetButton(reportCard);
-   reportCard.scrollIntoView({block:'nearest'});
+   const draftAgent=add('button','Draft with agent',reportCard,'rail-action agent-plan-launch');
+   draftAgent.type='button';
+   trackChatStep(draftAgent).addEventListener('click',()=>{if(!draftAgent.disabled&&project.repo===r.Repo)void window.drydockAgentPlanner?.run();});
+   if(report.Files.includes('index.html')){
+    const epoch=activeConversation();
+    window.drydockAgentPlanner?.addStaticCheck(reportCard,{repo:r.Repo,revision:report.Revision},
+     ()=>epoch===activeConversation()&&project.repo===r.Repo&&reviewedPublicSource?.revision===report.Revision);
+   }
+   followChatEnd(thread,follow);
    return true;
-  }catch(_){
+  }catch(error){
    if(project.repo!==r.Repo||!repoCard.isConnected)return false;
-   update.textContent='Model source review unavailable. The listing above is metadata only.';
-   retry.hidden=false;return false;
-  }
+   const follow=chatAtEnd(thread);
+   update.textContent=error.status===503
+    ? (location.port==='8766'?'Model not connected. In the app menu, choose Connect local Muse, then reopen Drydock.':'Model not connected. Configure the local Muse gateway, then retry.')
+    : error.status===422?'GitHub source files could not be read. The preview contains metadata only.'
+    : error.status===429?'The model is busy. Retry the source review shortly.'
+    :'The model did not finish the source review. The preview contains metadata only.';
+   actions.hidden=false;followChatEnd(thread,follow);return false;
+  }finally{delete repoCard.dataset.chatWaiting;}
  }
  retry.addEventListener('click',async()=>{
   if(lane.deployment.busy||project.repo!==r.Repo)return;
-  lane.deployment.busy=true;retry.hidden=true;update.textContent='Drydock is reading the source files…';
+  const follow=chatAtEnd(thread);
+  lane.deployment.busy=true;actions.hidden=true;update.textContent='Drydock is reading the source files…';
+  followChatEnd(thread,follow);
   try{await run();}finally{lane.deployment.busy=false;}
  });
  return run();
@@ -716,35 +797,45 @@ async function scanRepo(url,{cloud=''}={}){
  const button=targetForm.querySelector('[type=submit]');
  button.disabled=true;lane.deployment.busy=true;
  const card=showMessage(thread,'assistant','Checking the repository file listing…');
+ card.dataset.chatWaiting='true';
  try{
   const r=await localPost('/api/repo-preview',{url});
+  const follow=chatAtEnd(thread);
   if(project.repo!==original||hasUnsavedDrafts()){
    card.querySelector('.message-text').textContent='The workspace changed while I was checking GitHub. Your current source is unchanged.';
    return;
   }
   reviewedPublicSource=null;
   document.dispatchEvent(new CustomEvent('drydock:repo',{detail:r}));
-  card.querySelector('.message-text').textContent='Repository preview · '+r.Repo;
-  if(r.Description)add('p',r.Description,card);
+  card.classList.add('repository-preview-card');
+  const previewHeading=document.createElement('div');previewHeading.className='repository-preview-heading';
+  card.querySelector('.message-text').replaceWith(previewHeading);
+  add('h2','Repository preview · '+r.Repo,previewHeading,'message-text');
+  const help=add('button','?',previewHeading,'repository-preview-help');
+  help.type='button';help.dataset.helpFeature='repository';
+  help.setAttribute('aria-label','Repository preview help');
+  help.title='Repository preview help';
+  if(r.Description)add('p',r.Description,card,'repository-preview-description');
   if(r.Language||r.Branch)add('small',[r.Language?'GitHub language summary: '+r.Language:'',r.Branch?(r.LocalCheckout?'Local branch: ':'Default branch: ')+r.Branch:''].filter(Boolean).join(' · '),card,'muted');
   if(r.LocalCheckout)add('small','Commit '+r.Revision.slice(0,12)+(r.AppDir?' · '+r.AppDir:''),card,'muted');
-  const help=add('button','Troubleshoot repository preview',card,'rail-action');help.type='button';help.dataset.helpFeature='repository';
   const signals=add('ul','',card,'repo-signals');
   for(const match of r.Signals)add('li',match,signals);
   if(!r.Signals.length)add('li','No stack markers found in the scanned paths.',signals);
   add('small',r.LocalCheckout?'Committed filenames from this computer only. No code or credentials were sent to the model.':r.Partial?'Repository listing may be incomplete. No code ran.':'Public metadata and build filenames only. No repository code ran.',card,'muted');
-  const reviewed=await reviewGitHubSource(url,card,r);
+  followChatEnd(thread,follow);
+  await reviewGitHubSource(url,card,r);
   if(project.repo!==r.Repo)return;
   if(cloud&&(!project.probe?.reachable||project.target!==cloud))
    offerCloudConnection(cloud,{echo:false,intro:'The repository preview is ready.'});
   // A listing or review does not authorize moving into planning.
-  else if(!reviewed&&project.repo===r.Repo){
+  else if(r.LocalCheckout&&project.repo===r.Repo){
    const next=add('button','Continue when ready',card,'rail-action');next.type='button';
-   next.addEventListener('click',()=>{if(project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
+   trackChatStep(next).addEventListener('click',()=>{if(!next.disabled&&project.repo===r.Repo)document.dispatchEvent(new Event('drydock:continue-deployment'));});
   }
  }catch(error){
   const canRetry=error.status===502||error.status===503||error instanceof TypeError;
   card.querySelector('.message-text').textContent=error instanceof TypeError?'Drydock could not reach the preview service. Retry the preview.':error.message;
+  const follow=chatAtEnd(thread);
   if(canRetry&&project.repo===original&&card.isConnected){
    const retry=add('button','Retry repository preview',card,'rail-action');retry.type='button';
    retry.addEventListener('click',()=>{
@@ -752,25 +843,126 @@ async function scanRepo(url,{cloud=''}={}){
     card.remove();void scanRepo(url,{cloud});
    });
   }
+  followChatEnd(thread,follow);
  }
- finally{lane.deployment.busy=false;button.disabled=false;card.scrollIntoView({block:'nearest'});}
+ finally{delete card.dataset.chatWaiting;lane.deployment.busy=false;button.disabled=false;document.dispatchEvent(new Event('drydock:source-review-settled'));}
 }
+function offerLocalStaticPreview(){
+ const repo=project.repo, branch=project.facts?.Branch, check=project.probe;
+ const revision=planningSourceRevision();
+ const eligible=()=>project.repo===repo&&project.facts?.Branch===branch&&project.probe===check&&
+  project.repoFresh&&project.target==='local'&&check?.reachable&&!project.pending&&
+  safeName.test(repo)&&!project.facts?.LocalCheckout&&
+  project.facts?.Signals?.some(item=>item==='HTML entry point (index.html)');
+ if(!eligible()){
+  showMessage(thread,'assistant','To preview a static site, select a public GitHub project with a root index.html and verify This computer as the target.');
+  return;
+ }
+ const card=showMessage(thread,'assistant','Drydock can download a public archive of '+repo+' and serve its HTML, CSS and assets on this computer. No scripts run, no packages are installed, and nothing is published.');
+ const row=add('div','',card,'chat-action-row');
+ const start=add('button','Start local static preview',row,'rail-action chat-primary-action');start.type='button';
+ const state=add('p','',card,'message-text');state.setAttribute('role','status');
+ start.addEventListener('click',async()=>{
+  if(!eligible()||lane.deployment.busy){state.textContent='The target or project changed. Ask for a new preview.';return;}
+  start.disabled=true;state.textContent='Downloading the GitHub archive and checking index.html over local HTTP…';followChatEnd(thread);
+  try{
+   const result=await localPost('/api/static-preview/start',{url:'https://github.com/'+repo,branch,revision:revision.length===40?revision:''});
+   if(!eligible()||!card.isConnected){await localPost('/api/static-preview/stop',{id:result.ID});return;}
+   if(!/^http:\/\/127\.0\.0\.1:[0-9]{4,5}\/drydock-static-preview\/[a-f0-9]{32}\/$/.test(result.URL))throw Error('Unexpected preview address.');
+   state.textContent='Live on this computer. HTTP 200 returned the expected index.html. '+result.Files+' files loaded'+(result.Revision?' from '+result.Revision.slice(0,12):'')+'. The preview expires in 20 minutes.';
+   start.hidden=true;
+   const open=add('a','Open site in browser',row,'rail-action');open.href=result.URL;open.target='_blank';open.rel='noopener noreferrer';
+   const stop=add('button','Stop preview',row,'rail-action');stop.type='button';
+   stop.addEventListener('click',async()=>{
+    stop.disabled=true;
+    try{await localPost('/api/static-preview/stop',{id:result.ID});open.remove();stop.remove();start.hidden=false;start.disabled=false;state.textContent='Preview stopped.';}
+    catch(_){state.textContent='Could not confirm the preview stopped. Retry Stop preview.';stop.disabled=false;}
+   });
+  }catch(error){state.textContent=error instanceof TypeError?'Could not reach Drydock. Retry the local preview.':error.message;start.disabled=false;}
+  followChatEnd(thread);
+ });
+ followChatEnd(thread);
+}
+
+async function offerRegisteredRelease(message){
+ showMessage(thread,'user',message);
+ const repo=project.repo, target=project.target, probe=project.probe, epoch=activeConversation();
+ const revision=planningSourceRevision();
+ if(!probe?.reachable||project.pending||!probe.sshScope||!probe.sshAuth||!revision){
+  showMessage(thread,'assistant','Verify the server and review the current GitHub revision before requesting a release.');return;
+ }
+ const payload={Target:target,Profile:probe.sshScope,Auth:probe.sshAuth,Repo:repo,Revision:revision};
+ const same=()=>project.repo===repo&&project.target===target&&project.probe===probe&&!project.pending&&activeConversation()===epoch&&planningSourceRevision()===revision;
+ let plan;
+ try{
+  const response=await fetch('/api/release/plan',{method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(payload)});
+  if(!response.ok)throw Error((await response.text()).trim());
+  plan=await response.json();
+ }catch(error){if(same())showMessage(thread,'assistant',error.message||'The release could not be prepared.');return;}
+ if(!same())return;
+ const card=showMessage(thread,'assistant','Review Jenkins release: '+plan.Repo+' at '+plan.Revision.slice(0,12)+' → '+plan.Host+'. Prepares Docker, Terraform resources and private Jenkins if needed, then runs the Compose rollout and smoke tests. No public ports will be opened.');
+ const approve=add('button','Approve and run Jenkins release',card,'rail-action');approve.type='button';
+ approve.addEventListener('click',async()=>{
+  if(!same()){approve.disabled=true;return;}
+  approve.disabled=true;
+  const log=beginDrydockTerminal(plan.Host,'Jenkins release · '+plan.Job);
+  const receipt=window.drydockTerminal?.liveReceipt(card);
+  const label='Jenkins release · '+plan.Repo;
+  const event=(status,line)=>{if(same())receipt?.({log,id:'jenkins-release',command:label,status,line});};
+  event('running');
+  try{
+   const result=await streamTerminalCheck({...payload,Ticket:plan.Ticket},undefined,line=>{
+    if(same()){writeDrydockTerminal(log,line);event('output',line);}
+   },'/api/release/run');
+   if(!same())return;
+   const ok=result.Status==='completed';
+   event(ok?'completed':'failed');
+   showMessage(thread,'assistant',ok?'Jenkins reports success. The release and smoke tests passed.':'Jenkins did not report success. Review its output before retrying.');
+  }catch(error){
+   event('failed');
+   if(same())showMessage(thread,'assistant',error.message||'Release status unavailable. Check Jenkins before retrying.');
+  }
+ });
+}
+
 targetForm.addEventListener('submit',async e=>{
  e.preventDefault();
  const msg=promptInput.value.trim();
- if(!msg||checkingTarget||lane.deployment.busy)return;
+ if(!msg)return;
+ const side=sideChatIntent(msg,!!guidedDeploymentProfile()&&!!window.drydockWorkflow?.chatContext()?.focus);
+ if(side){
+  if(maybeCredential.test(msg)){showSide(true,{chat:true});showMessage(sideThread,'assistant','Please remove keys, tokens or passwords first.');return;}
+  promptInput.value='';
+  showSide(true,{chat:true});
+  if(side.message&&!lane.side.busy)await talk('side',side.message,sideThread);
+  else if(side.message)sideInput.value=side.message;
+  return;
+ }
+ if(checkingTarget||lane.deployment.busy)return;
  promptInput.value='';
+ const agentIntent=msg.match(/^(?:\/agent-plan|plan with agent|draft with agent)(?:\s*:\s*(.+))?[.!]?$/i);
+ if(agentIntent){await window.drydockAgentPlanner?.run(agentIntent[1],msg);return;}
+ const releaseIntent=msg.match(/^(?:please )?(?:deploy|release|redeploy|run (?:the )?jenkins release for) (?:the )?(this project|komi(?:c)?kart|simple[ _-]?steps)[.!]?$/i);
+ if(releaseIntent){
+  const name=releaseIntent[1].toLowerCase().replace(/[ _-]/g,'');
+  const expected=name==='thisproject'?'':name.startsWith('simple')?'dibae101/simple_steps':'dibae101/komickart';
+  if(expected&&project.repo.toLowerCase()!==expected){showMessage(thread,'user',msg);showMessage(thread,'assistant','Select that repository in Chat before reviewing its release.');return;}
+  await offerRegisteredRelease(msg);return;
+ }
  if(maybeCredential.test(msg)){showMessage(thread,'assistant','Please don’t paste keys, tokens or passwords into chat.');return;}
  const setup=msg.match(/^\/setup(?:\s+([\s\S]+))?$/i);
  if(setup){
   document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{message:setup[1]||''}}));
   return;
  }
- const side=msg.match(/^\/btw(?:\s+([\s\S]+))?$/i);
- if(side){
-  showSide(true,{chat:true});
-  if(side[1]&&!lane.side.busy)await talk('side',side[1],sideThread);
-  else if(side[1])sideInput.value=side[1];
+ const repos=githubRepoChatLinks(msg);
+ if(repos.length>1){showMessage(thread,'assistant','Which repository should we preview first? Send one GitHub URL.');return;}
+ if(repos.length===1){
+  const {input,url}=repos[0];
+  showMessage(thread,'user',msg);
+  const intent=deploymentTargetIntent(msg.replace(input,'').trim(),pendingCloud);
+  const cloud=Object.hasOwn(serverNames,intent?.target)&&intent?.action!=='cloud'?intent.target:pendingCloud;
+  await scanRepo(url,{cloud});
   return;
  }
  if(/^(?:linux server[:,]? )?(?:please )?(?:check|verify|recheck) (?:the |my |this )?saved (?:linux |ssh |server )?(?:connection )?profile(?: please)?[.!?]?$/i.test(msg)){
@@ -787,6 +979,9 @@ targetForm.addEventListener('submit',async e=>{
  if(document.getElementById('workflow-mode').value==='auto'&&
     /^(?:please )?(?:start(?: working)?|begin|run) (?:the |this )?(?:auto(?: mode| task run| workflow)?|plan|first task|planned work)[.!]?$/i.test(msg)){
   void window.drydockWorkflow?.runAutoWorkflow(msg);return;
+ }
+ if(/^(?:please )?(?:preview|start|serve|run) (?:the |this |a )?(?:local )?static (?:site|preview|site preview)(?: (?:locally|on this computer))?[.!]?$/i.test(msg)){
+  showMessage(thread,'user',msg);offerLocalStaticPreview();return;
  }
  const requestedChecks=terminalChatIntent(msg);
  if(requestedChecks){await validateFromChat(msg,requestedChecks);return;}
@@ -835,16 +1030,6 @@ targetForm.addEventListener('submit',async e=>{
   const name=optional[1].toLowerCase(), id=({'gitlab runner':'gitlab-runner','github cli':'gh'})[name]||name;
   document.dispatchEvent(new CustomEvent('drydock:integration',{detail:id}));
   document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:optional[1],message:'Tool Library is open for an optional check or install review. No install was requested.'}}));
-  return;
- }
- const repos=[...msg.matchAll(/https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?(?=$|[\s),;])/gi)];
- if(repos.length>1){showMessage(thread,'assistant','Which repository should we preview first? Send one GitHub URL.');return;}
- if(repos.length===1){
-  const repo=repos[0][0];
-  showMessage(thread,'user',msg);
-  const intent=deploymentTargetIntent(msg.replace(repo,'').trim(),pendingCloud);
-  const cloud=Object.hasOwn(serverNames,intent?.target)&&intent?.action!=='cloud'?intent.target:pendingCloud;
-  await scanRepo(repo,{cloud});
   return;
  }
  const intent=deploymentTargetIntent(msg,pendingCloud);

@@ -36,10 +36,13 @@ func webHandler(historyDir string) http.Handler {
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
 	registerDesktopUpdate(mux, fixedClient(6*time.Second))
+	registerStaticPreview(mux, fixedClient(18*time.Second))
 	registerTargets(mux)
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
+	registerSSHProfileForget(mux)
 	registerAWSAccount(mux)
 	registerTerminal(mux, executeBoundTargetCommand)
+	registerJenkinsRelease(mux, validateRegisteredRelease, executeBoundTargetCommand)
 	serveIntegrations(mux)
 	registerIntegrationInstaller(mux, integrationInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: rehearseIntegrationPackage})
 	registerDockerPreflight(mux, readDockerPreflight)
@@ -47,7 +50,15 @@ func webHandler(historyDir string) http.Handler {
 	registerWorkspace(mux, historyDir)
 	registerRehearsalHistory(mux, ".drydock/rehearsals/jenkins-rehearsal-evidence.json")
 	complete := museCompletion(fixedClient(museDeadline))
-	registerConversation(mux, complete, fixedClient(7*time.Second))
+	sourceEvidence := &agentEvidenceStore{}
+	registerConversation(mux, complete, fixedClient(7*time.Second), sourceEvidence)
+	registerAgentStaticBuild(mux, sourceEvidence, fixedClient(18*time.Second))
+	registerAgentRunnerCheck(mux, loadAgentRunner, executeBoundTargetCommand)
+	releaseGate := &agentServiceGate{}
+	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, loadAgentBatchImage, executeBoundTargetCommand, releaseGate.record)
+	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), loadAgentBatchImage, resolvePrivateService, applyPrivateService)
+	registerAgentPlanner(mux, museCompletion(fixedClient(49*time.Second)), fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
+	registerModelCheck(mux, complete)
 	registerCloudSetup(mux, complete)
 	registerTroubleshooting(mux, complete)
 	mux.HandleFunc("GET /api/workspace/platform", func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +83,9 @@ func webHandler(historyDir string) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		if desktopSecret != "" {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
@@ -90,12 +104,15 @@ func serve() error {
 		return err
 	}
 	defer listener.Close()
+	// Finish initialising the embedded workspace before notifying Electron.
+	// The first reload must not race handler and adapter registration.
+	handler := webHandler(".drydock/runs")
 	if desktopSecret != "" {
 		fmt.Fprintln(os.Stdout, "DRYDOCK_DESKTOP_READY")
 		go func() { _, _ = io.Copy(io.Discard, os.Stdin); os.Exit(0) }()
 	}
 	log.Printf("Drydock preview: http://%s", addr)
-	srv := http.Server{Addr: addr, Handler: webHandler(".drydock/runs"), ReadHeaderTimeout: 3 * time.Second,
+	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 3 * time.Second,
 		ReadTimeout: 5 * time.Second, WriteTimeout: museDeadline + 8*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.Serve(listener)
 }

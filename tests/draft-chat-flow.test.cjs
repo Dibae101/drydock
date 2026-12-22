@@ -22,7 +22,7 @@ function preview(replies=[],readiness=async ids=>({results:ids.map(id=>({id,stat
   chatContext:()=>({memory:{brief:'Saved files: '+[...files.keys()].join(', '), decisions:{delivery:choice}}}),
   visibleServerDrafts:()=>files,
   draftArtifacts:()=>[['dockerfile','Dockerfile','deploy/Dockerfile'],['compose','Compose','deploy/compose.yml']],
-  maybeCredential:/password\s*:/,validServerDraftPath:()=>true,
+  draftCredentialText:require('../cmd/drydock/web/chat-context.js').draftCredentialText,maybeCredential:/password\s*:/i,validServerDraftPath:()=>true,
   document:{dispatchEvent(){},getElementById:()=>mode},
   showMessage(_thread,role,text){const status={textContent:text};const card={role,status,buttons:new Map(),isConnected:true,querySelector:()=>status,scrollIntoView(){},remove(){this.isConnected=false;}};cards.push(card);return card;},
   action(card,label,run){const button={disabled:false,run};card.buttons.set(label,button);return button;},

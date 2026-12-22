@@ -102,3 +102,52 @@ func TestArchivePreviewOnlyAcceptsLocalRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectFileSaveStaysInTheLocalCopy(t *testing.T) {
+	mux := http.NewServeMux()
+	registerArchivePreviewAt(mux, filepath.Join(t.TempDir(), "imports"))
+	upload := httptest.NewRequest(http.MethodPost, "http://localhost:8765/api/archive-preview", bytes.NewReader(projectTestZIP(t, [2]string{"README.md", "original"})))
+	upload.Header.Set("Origin", "http://localhost:8765")
+	upload.Header.Set("X-Drydock-Conversation", "1")
+	upload.Header.Set("Content-Type", "application/zip")
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, upload)
+	if recorder.Code != 200 {
+		t.Fatal(recorder.Body.String())
+	}
+	var repo archivePreview
+	if err := json.Unmarshal(recorder.Body.Bytes(), &repo); err != nil {
+		t.Fatal(err)
+	}
+	request := func(endpoint string, body any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := localConversationRequest(endpoint, string(raw))
+		req.Host = "localhost:8765"
+		req.Header.Set("Origin", "http://localhost:8765")
+		r := httptest.NewRecorder()
+		mux.ServeHTTP(r, req)
+		return r
+	}
+	req := map[string]string{"ID": repo.ImportID, "Path": "README.md"}
+	read := request("/api/project-file", req)
+	var file map[string]string
+	if read.Code != 200 || json.Unmarshal(read.Body.Bytes(), &file) != nil || file["Text"] != "original" {
+		t.Fatal(read.Body.String())
+	}
+	req["Version"] = file["Version"]
+	req["Text"] = "edited"
+	if w := request("/api/project-file/save", req); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	data, err := os.ReadFile(filepath.Join(repo.LocalFolder, "README.md"))
+	if err != nil || string(data) != "edited" {
+		t.Fatalf("local file not saved: %q %v", data, err)
+	}
+	if w := request("/api/project-file/save", req); w.Code != 409 {
+		t.Fatalf("stale overwrite: %d", w.Code)
+	}
+	req["Path"] = "../outside"
+	if w := request("/api/project-file/save", req); w.Code != 422 {
+		t.Fatalf("path outside project: %d", w.Code)
+	}
+}

@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTerminalDispatchesOnlyFixedReadOnlyCommands(t *testing.T) {
@@ -82,5 +84,64 @@ func TestTerminalProfileMatchesVerifiedDestination(t *testing.T) {
 		terminalProfileMatches(original, "azure", scope, "agent") ||
 		terminalProfileMatches(original, "aws", scope, "key") {
 		t.Fatal("changed profile accepted")
+	}
+}
+
+func TestTerminalStreamsOutputBeforeExit(t *testing.T) {
+	mux := http.NewServeMux()
+	finish := make(chan struct{})
+	registerTerminal(mux, func(ctx context.Context, target, script, scope, auth string) (commandOutput, error) {
+		if target != "local" || script != "uname -srm" {
+			return commandOutput{}, errCommandProfile
+		}
+		emit, ok := ctx.Value(terminalEmitterKey{}).(func(string))
+		if !ok {
+			return commandOutput{}, errCommandProfile
+		}
+		writer := boundedTerminalWriter{emit: emit}
+		_, _ = writer.Write([]byte("first "))
+		_, _ = writer.Write([]byte("line\n"))
+		select {
+		case <-ctx.Done():
+			return commandOutput{}, ctx.Err()
+		case <-finish:
+		}
+		_, _ = writer.Write([]byte("last line"))
+		return commandOutput{Status: "completed", Output: writer.finish()}, nil
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	client := server.Client()
+	client.Timeout = 2 * time.Second
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/terminal/run", strings.NewReader(`{"target":"local","id":"system"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Drydock-Conversation", "1")
+	req.Host = "127.0.0.1:8765" // production loopback origin, on httptest’s ephemeral socket
+	req.Header.Set("Origin", "http://"+req.Host)
+	req.Header.Set("Accept", terminalStreamType)
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != terminalStreamType {
+		t.Fatalf("unexpected response %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	dec := json.NewDecoder(res.Body)
+	var frame terminalStreamEvent
+	if err := dec.Decode(&frame); err != nil || frame.Line == nil || *frame.Line != "first line" || frame.Result != nil {
+		t.Fatalf("expected flushed line before exit, got %+v (%v)", frame, err)
+	}
+	close(finish)
+	frame = terminalStreamEvent{}
+	if err := dec.Decode(&frame); err != nil || frame.Line == nil || *frame.Line != "last line" {
+		t.Fatalf("expected final partial line, got %+v (%v)", frame, err)
+	}
+	frame = terminalStreamEvent{}
+	if err := dec.Decode(&frame); err != nil || frame.Result == nil || frame.Result.Output != "first line\nlast line" || frame.Result.Status != "completed" {
+		t.Fatalf("expected final result, got %+v (%v)", frame, err)
 	}
 }

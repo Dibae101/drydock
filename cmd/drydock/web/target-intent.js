@@ -154,7 +154,7 @@ function deploymentRecipeIntent(input){
  const choices={};
  const labels={
   infrastructure:[['terraform',/\bterraform\b/],['opentofu',/\bopen\s?tofu\b/],['pulumi',/\bpulumi\b/],['ansible',/\bansible\b/],['existing',/\b(?:skip (?:terraform|iac|infrastructure)|no (?:terraform|iac)|existing (?:target|infrastructure)|(?:reuse|keep|use) (?:it|this (?:computer|machine)|the existing (?:target|server)) as[- ]is|without (?:terraform|iac))\b/]],
-  build:[['jenkins',/\bjenkins\b/],['github-actions',/\bgithub actions\b/],['gitlab-runner',/\bgitlab(?: ci| runner)?\b/],['manual',/\b(?:manual build|prebuilt artifact|skip ci|no ci)\b/]],
+  build:[['jenkins',/\bjenkins\b/],['github-actions',/\bgithub actions\b/],['gitlab-runner',/\bgitlab(?: ci| runner)?\b/],['manual',/\b(?:manual build|manually verified artifact|prebuilt artifact|skip ci|no ci)\b/]],
   delivery:[['docker',/\b(?:docker(?: compose)?|compose)\b/],['kubernetes',/\b(?:kubernetes|k8s)\b/],['argocd',/\bargo\s?cd\b/],['flux',/\bflux\b/],['native',/\b(?:run natively|native (?:service|delivery)|without docker|no docker)\b/]],
   monitoring:[['prometheus',/\bprometheus\b/],['grafana',/\bgrafana\b/],['otel',/\b(?:opentelemetry|otel)\b/],['existing',/\b(?:skip monitoring|no monitoring|existing monitoring)\b/]]
  };
@@ -167,13 +167,17 @@ function deploymentRecipeIntent(input){
   if(found.length)choices[stage]=found[0];
  }
  if(!Object.keys(choices).length)return null;
+ if(Object.keys(choices).length===1&&((choices.build==='manual'&&/^(?:a )?manually verified artifact$/.test(msg))||
+    (choices.delivery==='docker'&&/^docker(?: [&+]| and)? compose$/.test(msg))||
+    (choices.delivery==='native'&&/^native service$/.test(msg))||
+    (choices.monitoring==='existing'&&/^existing monitoring$/.test(msg))))return {choices,edit:false};
  if(/\b(?:do not|don't|never)\b/.test(msg))return null;
  if(Object.keys(choices).length===1&&!edit&&!contrast&&!/^(?:(?:please|i want to|i prefer to|we should) )?(?:reuse|keep|use|choose|deploy|skip|run|no\b)/.test(msg)&&
     !Object.values(labels).flat().some(([id])=>id===msg))return null;
  if(/\bor\b/.test(msg))return {ambiguous:'tools'};
  return {choices,edit:edit||!!contrast};
 }
-function deploymentRecipeTasks(choices,signals=[]){
+function deploymentRecipeTasks(choices,signals=[],guided=false){
  const django=signals.includes('Django entry point (manage.py)');
  const staticNative=choices.delivery==='native'&&signals.includes('HTML entry point (index.html)')&&
   signals.every(signal=>['HTML entry point (index.html)','GitHub configuration directory','Jenkins pipeline definition'].includes(signal));
@@ -187,7 +191,13 @@ function deploymentRecipeTasks(choices,signals=[]){
  if(!staticNative&&delivery[choices.delivery])tasks.push({id:'delivery-'+choices.delivery,title:delivery[choices.delivery][0],detail:delivery[choices.delivery][1]});
  const build={jenkins:['Prepare the Jenkins pipeline','Confirm where Jenkins runs, its trusted checkout credentials, build agent and artifact destination. Draft a Jenkinsfile that tests before publishing or deploying.'],'github-actions':['Prepare GitHub Actions CI','Draft a workflow that tests the build and produces a versioned release artifact.'],'gitlab-runner':['Prepare GitLab CI','Confirm the runner, then draft build and test jobs for a versioned artifact.'],manual:['Review the build artifact','Identify the artifact, source revision and test evidence.']};
  if(build[choices.build])tasks.push({id:'build-'+choices.build,title:build[choices.build][0],detail:staticNative?(choices.build==='manual'?'Check the HTML entry point and local assets at the selected revision.':'Draft checks for the HTML entry point and its local assets. Do not add publishing or an artifact upload unless requested.'):build[choices.build][1]});
- if(choices.monitoring&&choices.monitoring!=='existing')tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
+ if(guided){
+  const buildAt=tasks.findIndex(task=>task.id.startsWith('build-'));
+  const deliveryAt=tasks.findIndex(task=>task.id.startsWith('delivery-'));
+  if(deliveryAt>=0&&buildAt>deliveryAt){const [buildTask]=tasks.splice(buildAt,1);tasks.splice(deliveryAt,0,buildTask);}
+ }
+ if(choices.monitoring&&(guided||choices.monitoring!=='existing'))tasks.push({id:'monitor-'+choices.monitoring,title:'Plan monitoring',detail:'Define the service health checks, metrics and alert destination for the chosen monitoring tool.'});
+ if(guided)tasks.push({id:'exposure',title:'Review application access',detail:'Confirm private access or review an explicit route later. Do not open a port or change DNS without separate approval.'});
  tasks.push({id:'review',title:staticNative?'Review the static site rehearsal':'Review release, health check and rollback',detail:staticNative?'Review the selected revision, file checks, and target. If publishing is requested later, review the publish destination, HTTP checks, and rollback separately. Nothing is published in this preview.':'Rehearse the exact files, source revision and verified destination. Agree on approval, health evidence and rollback before a release. This preview does not apply the plan.'});
  return tasks;
 }
@@ -209,4 +219,13 @@ function terminalChatIntent(input){
  if(/^(?:check|show|verify) (?:the )?(?:docker service status|docker service|whether docker is running)$/.test(command))return ['docker-service'];
  if(/^(?:check|show|verify) (?:the )?(?:system architecture|os and architecture|operating system and architecture)$/.test(command))return ['system'];
  return null;
+}
+
+// An SSH clone URL identifies a GitHub repo, not a deployment target. Use
+// anonymous HTTPS preview; never use this input to initiate an SSH session.
+function githubRepoChatLinks(message){
+ const pattern=/(?:^|[\s(<])((?:https:\/\/github\.com\/|git@github\.com:)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?)(?=$|[\s>),;])/gi;
+ return [...message.matchAll(pattern)].map(([,input])=>({
+  input,url:input.replace(/^git@github\.com:/i,'https://github.com/')
+ }));
 }

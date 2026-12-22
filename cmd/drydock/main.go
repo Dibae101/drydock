@@ -50,6 +50,13 @@ func demo() error {
 	return enc.Encode(out)
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "logs" {
+		if err := logServer(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "inspect" {
 		result, err := inventory.Inspect(os.Args[2])
 		if err == nil {
@@ -58,6 +65,13 @@ func main() {
 			err = enc.Encode(result)
 		}
 		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "manual-ssh-launch" {
+		if err := writeManualSSHLaunch(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

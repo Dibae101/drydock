@@ -6,9 +6,11 @@ const deleteDialog=document.getElementById('project-delete-dialog');
 const deleteCancel=document.getElementById('cancel-project-delete');
 const deleteConfirm=document.getElementById('confirm-project-delete');
 const deleteError=document.getElementById('project-delete-error');
-let deleteSnapshot=null, deleteDraftSnapshot=null;
+let deleteSnapshot=null, deleteDraftSnapshot=null, inactiveForget=null;
 deleteProject.addEventListener('click',()=>{
  if(deleteProject.hidden||deleteDialog.open)return;
+ inactiveForget=null;
+ document.getElementById('project-delete-scope').textContent='Remove this workspace plan and its saved deployment drafts from Drydock. The GitHub repository, source copies, and server are not changed.';
  try{deleteSnapshot=localStorage.getItem(stateKey);deleteDraftSnapshot=draftDeleteSnapshot();}
  catch(_){return;}
  document.getElementById('project-delete-title').textContent=project.repo?'Delete '+project.repo+'?':'Delete this project?';
@@ -21,13 +23,25 @@ deleteConfirm.addEventListener('click',()=>{
  if(!deleteDialog.open||deleteConfirm.disabled)return;
  deleteConfirm.disabled=true;
  try{
+  if(inactiveForget){
+   const selected=inactiveForget;inactiveForget=null;
+   const current=readRecentProjects().find(entry=>workspaceID(entry)===workspaceID(selected));
+   if(!current||current.planSession!==selected.planSession)throw Error('The saved project changed. Reopen Projects before trying again.');
+   writeRecentProjects(readRecentProjects().filter(entry=>workspaceID(entry)!==workspaceID(selected)));
+   forgetPlanSession(selected.planSession);
+   deleteDialog.close();renderRecentProjects();return;
+  }
   if(localStorage.getItem(stateKey)!==deleteSnapshot){
    deleteError.textContent='The saved project changed while this card was open. Close this card and verify the project before retrying.';
    deleteError.hidden=false;return;
   }
   const remaining=readRecentProjects().filter(entry=>workspaceID(entry)!==workspaceID(project));
   removeDraftScope(deleteDraftSnapshot);
-  if(deleteDraftSnapshot?.key)localStorage.removeItem("drydock.pipeline.v1:"+deleteDraftSnapshot.key);
+  forgetPlanSession(project.planSession);
+  if(!project.planSession&&deleteDraftSnapshot?.key){
+   const key='drydock.pipeline.v1:'+deleteDraftSnapshot.key;
+   localStorage.removeItem(key);localStorage.removeItem(key+':sequence');
+  }
   writeRecentProjects(remaining);
   localStorage.removeItem(stateKey);
  }catch(error){
@@ -53,12 +67,20 @@ savedProjectsStarter.addEventListener('click',()=>{
 const safeName=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 const archiveID=/^zip:[a-f0-9]{64}$/;
 function projectSourceLabel(){return project.facts?.ArchiveName||project.repo;}
-const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null};
+const planSessionPattern=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const project={target:'',repo:'',probe:null,pending:false,repoFresh:false,draft:false,method:'',facts:null,dockerPreflight:null,planSession:crypto.randomUUID()};
+function forgetPlanSession(session){
+ if(!planSessionPattern.test(session||''))return;
+ for(let i=localStorage.length-1;i>=0;i--){
+  const key=localStorage.key(i);
+  if(key?.startsWith('drydock.pipeline.v1:'+session+':'))localStorage.removeItem(key);
+ }
+}
 function workspaceSelection(value){
  if(!value||typeof value!=='object')return null;
  const target=Object.hasOwn(targetNames,value.target)?value.target:'';
  const repo=typeof value.repo==='string'&&safeName.test(value.repo)?value.repo:'';
- return target||repo?{target,repo}:null;
+ return target||repo?{target,repo,planSession:planSessionPattern.test(value.planSession||'')?value.planSession:''}:null;
 }
 function workspaceID(value){return JSON.stringify([value.target,value.repo.toLowerCase()]);}
 function readRecentProjects(){
@@ -97,7 +119,7 @@ function saveProject(){
  try{localStorage.setItem(stateKey,JSON.stringify(active));}catch(_){}
  if(!active.repo)return; // Checking a target is not a project or a deployment.
  const entries=readRecentProjects();
- if(workspaceID(entries[0]??{repo:'',target:''})!==workspaceID(active))
+ if(workspaceID(entries[0]??{repo:'',target:''})!==workspaceID(active)||entries[0]?.planSession!==active.planSession)
   writeRecentProjects([active,...entries.filter(entry=>workspaceID(entry)!==workspaceID(active))]);
 }
 function switchWorkspace(entry){
@@ -141,7 +163,7 @@ function renderRecentProjects(){
   });
  }
  for(const entry of entries){
-  const li=add('li','',recentList);
+  const li=add('li','',recentList,'project-saved-row');
   const button=add('button','',li,'project-choice');
   button.type='button';
   const selected=workspaceID(entry)===workspaceID(project);
@@ -149,8 +171,24 @@ function renderRecentProjects(){
   add('strong',entry.repo,button);
   add('small',targetNames[entry.target]||'No target selected',button);
   button.addEventListener('click',()=>{if(!selected)switchWorkspace(entry);});
+  const forget=add('button',selected?'Delete…':'Forget…',li,'rail-action project-saved-remove');
+  forget.type='button';forget.setAttribute('aria-label',(selected?'Delete ':'Forget ')+entry.repo);
+  forget.addEventListener('click',()=>{
+   if(selected){deleteProject.click();return;}
+   if(deleteDialog.open)return;
+   inactiveForget=entry;
+   document.getElementById('project-delete-title').textContent='Forget '+entry.repo+'?';
+   document.getElementById('project-delete-scope').textContent='Remove this saved project entry and its plan. Local source copies, drafts, and the server are not changed.';
+   deleteError.hidden=true;deleteConfirm.disabled=false;deleteDialog.showModal();deleteCancel.focus();
+  });
  }
 }
+document.getElementById('project-clear-memory').addEventListener('click',()=>{
+ if(!project.repo||!window.confirm('Start a blank plan for '+project.repo+'? Source files, drafts, and the server are not changed.'))return;
+ project.planSession=crypto.randomUUID();
+ saveProject();renderProject();
+ document.dispatchEvent(new Event('drydock:plan-memory-changed'));
+});
 function renderProject(){
  renderRecentProjects();
  titleProject.textContent=projectSourceLabel()||'Deployment plan';

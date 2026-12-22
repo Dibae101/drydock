@@ -3,7 +3,7 @@
  const panel=document.getElementById('panel-cloud');
  const profilesStatus=document.getElementById('aws-profile-status');
  const profileBadge=document.getElementById('aws-profile-badge');
- const setup=document.getElementById('aws-first-setup');
+ const accounts=document.getElementById('cloud-account-options');
  const providers=[...panel.querySelectorAll('[data-cloud-provider]')];
  const refresh=document.getElementById('aws-profiles-reload');
  const form=document.getElementById('aws-account-form');
@@ -17,6 +17,7 @@
  let loaded=false,loading=false,checking=false;
  let selected='aws';
  for(const button of providers)button.addEventListener('click',()=>{
+  accounts.open=true;
   selected=button.dataset.cloudProvider;
   for(const option of providers){
    const active=option===button;
@@ -58,10 +59,7 @@
    form.hidden=!profiles.size;
    profileBadge.textContent=profiles.size?'Profile ready':'Setup needed';
    profileBadge.dataset.state=profiles.size?'ready':'setup';
-   if(!profiles.size)setup.open=true;
-   profilesStatus.textContent=nameValue(data.Detail)||(profiles.size?
-    profiles.size+' local SSO '+(profiles.size===1?'profile found.':'profiles found.'):
-    'No usable SSO profiles were found. Check the CLI setup above.');
+   profilesStatus.textContent=profiles.size?'Choose a profile to check.':'No local AWS SSO profile found.';
    pickProfile();
   }catch(_){
    profiles.clear();profile.replaceChildren();form.hidden=true;profileBadge.textContent='Retry needed';profileBadge.dataset.state='setup';
@@ -111,10 +109,7 @@
    result('Details',error.message||'AWS profile check failed. Sign in through the AWS CLI and try again.');
   }finally{checking=false;refreshControls();}
  });
- document.addEventListener('drydock:panel',event=>{
-  if(event.detail==='cloud'&&selected==='aws'&&!loaded)loadProfiles();
- });
- new MutationObserver(()=>{if(!panel.hidden&&selected==='aws'&&!loaded)loadProfiles();}).observe(panel,{attributes:true,attributeFilter:['hidden']});
+ accounts.addEventListener('toggle',()=>{if(accounts.open&&selected==='aws'&&!loaded)loadProfiles();});
  const hostChecks=[...panel.querySelectorAll('.cloud-ssh-check')];
  for(const button of hostChecks){
   button.addEventListener('click',async()=>{
@@ -142,8 +137,6 @@
  document.getElementById('cloud-setup-chat').addEventListener('click',()=>{
   document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:selected}}));
  });
- document.getElementById('aws-chat-guide').addEventListener('click',()=>guideAction('AWS account check','Run the official SSO steps from Terminal on this computer. After signing in with AWS, return to Cloud → AWS, refresh profiles, select a profile and region, and check the account. A VM SSH connection does not unlock this check.',{
-  actionLabel:'Open /setup for AWS',action:()=>document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:'aws'}}))
- }));
+
  refreshControls();
 }

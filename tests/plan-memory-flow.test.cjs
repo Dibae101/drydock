@@ -8,13 +8,13 @@ const {planningReplyAnswer,sshSetupTurn,draftChatRequest}=require('../cmd/drydoc
 const intent=fs.readFileSync(require.resolve('../cmd/drydock/web/target-intent.js'),'utf8');
 const deploymentRecipeTasks=vm.runInNewContext(intent+'\ndeploymentRecipeTasks;');
 const pipeline=fs.readFileSync(require.resolve('../cmd/drydock/web/pipeline.js'),'utf8');
-function plan(store=new Map(),key='verified-profile/komickart'){
- const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:['Django entry point (manage.py)']}};
+function plan(store=new Map(),key='verified-profile/komickart',profile=null){
+ const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:profile?['Java / Maven manifest']:['Django entry point (manage.py)']}};
  const writes=new Map();let redraws=0;
  const context=vm.createContext({
   serverDraftKey:key,project,planningSourceRevision:()=>project.facts.Revision||'',projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
-  planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){redraws++;},Event,document:{dispatchEvent(){}},
+  guidedDeploymentProfile:()=>profile,planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){redraws++;},Event,document:{dispatchEvent(){}},
   lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
   visibleServerDrafts:()=>writes,pendingDeploymentGuidance:null,
   currentRepoReview:()=>({}),projectSourceContext:()=>({}),chatContext:()=>({memory:{decisions:{}}}),
@@ -111,9 +111,9 @@ test('saving a file changes the memory but does not invalidate the next draft ac
  p.writeSequence(key,['app','delivery-docker','build-github-actions','review']);
  const before=p.draftPlanSignature();
  const brief=()=>p.modelMemoryBrief(key,p.planChoices(key),p.focus());
- assert.match(brief(),/Draft not saved: Docker image/);
+ assert.match(brief(),/Draft not saved: Dockerfile/);
  p.writes.set('deploy/Dockerfile','test draft');
- assert.match(brief(),/Saved local draft: Docker image/);
+ assert.match(brief(),/Saved local draft: Dockerfile/);
  assert.equal(before,p.draftPlanSignature());
  p.savePlan(key,{infrastructure:'existing',build:'jenkins',delivery:'docker'});
  assert.notEqual(before,p.draftPlanSignature());
@@ -142,4 +142,26 @@ test('saving the active task note refreshes the approval card for the changed pl
  assert.notEqual(p.draftPlanSignature(),before);
  assert.equal(p.redraws(),1);
  assert.equal(p.sequence().notes.app,'Private rehearsal; test only.');
+});
+
+test('a reviewed Java app gathers runtime and database before tools, one typed choice at a time',()=>{
+ const store=new Map(), scope='verified-profile/maven', profile={runtime:'java',database:true};
+ const p=plan(store,scope,profile), key=p.planKey();
+ p.writeSequence(key);
+ assert.equal(p.focus(),'java-runtime');
+ for(const invalid of ['MySQL','Should we use Java 17?','Java 17 and MySQL','Java 17 and Docker Compose'])
+  assert.equal(p.acceptPlanningAnswer(invalid),false,invalid);
+ assert.equal(p.acceptPlanningAnswer('Java 17'),true);
+ assert.equal(p.focus(),'database');
+ assert.equal(plan(store,scope,profile).focus(),'database');
+ assert.equal(p.acceptPlanningAnswer('MySQL'),true);
+ assert.equal(p.focus(),'infrastructure');
+ assert.deepEqual({...p.planFacts(key)},{'java-runtime':'17',database:'mysql'});
+ p.savePlan(key,{infrastructure:'existing',build:'manual',delivery:'docker'});
+ assert.equal(p.focus(),'monitoring');
+ p.savePlan(key,{infrastructure:'existing',build:'manual',delivery:'docker',monitoring:'existing'});
+ assert.equal(p.focus(),'exposure');
+ assert.equal(p.acceptPlanningAnswer('Keep it private'),true);
+ assert.equal(p.focus(),'');
+ assert.equal(plan(store,scope,profile).planFacts(key).exposure,'private');
 });

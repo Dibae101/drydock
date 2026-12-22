@@ -49,7 +49,7 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+if(typeof module!=='undefined')module.exports={draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -76,6 +76,18 @@ function wantsPlanningOptions(message){
 function planningReplyAnswer(message,focus=''){
  const m=message.toLowerCase().trim().replace(/[.!]+$/,'');
  if(!m||m.includes('?')||/\b(?:or|versus|maybe|might|don['’]t|do not|not sure|without)\b/.test(m))return null;
+ const choice=m.replace(/^(?:please )?(?:use|choose|keep|go with) (?:the )?/,'');
+ if(focus==='java-runtime'){
+  const version=choice.match(/^(?:java|jdk) (8|11|17|21|25)(?: (?:lts|maven service))?$/)?.[1];
+  return version?{'java-runtime':version}:null;
+ }
+ if(focus==='exposure'){
+  if(/^(?:private|(?:it|the app) private|private only)(?: for now)?$/.test(choice))return {exposure:'private'};
+  if(/^(?:https domain|a domain|domain|public domain)(?: later)?$/.test(choice))return {exposure:'domain-later'};
+  if(/^(?:server ip|ip address|the server ip)(?: later)?$/.test(choice))return {exposure:'ip-later'};
+  return null;
+ }
+ if(focus==='database'&&/^(?:mysql|mariadb)(?: database)?$/.test(choice))return {database:choice.split(' ')[0]};
  if(/^(?:(?:i (?:want to|will)|let's|please) )?(?:(?:use|keep|choose|stick with|switch to) )?(?:the )?(sqlite|postgres(?:ql)?)(?: (?:database|on (?:the )?server|for (?:production|the smoke test)))?$/.test(m))
   return {database:m.includes('sqlite')?'sqlite':'postgres'};
  if(/^(?:(?:please|i want to|let's) )?(?:(?:run|host|use) )?(?:jenkins(?: (?:runs|is|should run))? )?(?:on|in) (?:the |my |our )?(?:same |existing |connected )?(?:linux |test |deployment )?server(?: we connected(?: to)?)?$/.test(m)&&(focus==='jenkins-host'||/\bjenkins\b/.test(m)))
@@ -122,4 +134,41 @@ function draftChatRequest(message){
  return /\b(?:prepare|generate|create|write|draft|build)\b.{0,90}\b(?:deployment files?|drafts?|jenkinsfile|jenkins pipeline|dockerfile|compose|playbook)\b/i.test(text)||
   /^(?:please )?(?:prepare|generate|create|write|draft) (?:the |next )?(?:drafts?|deployment files?)[.!]?$/i.test(text)||
   /\b(?:help me|work on your own)\b.{0,95}\b(?:create|write|draft) (?:those|them)\b/i.test(text);
+}
+
+// Only one chat card owns actionable step controls. A late model reply may
+// still be shown as history, but may not reclaim controls from a later step.
+function createChatStepControls(){
+ const cards=new WeakMap();
+ let epoch=0, serial=0, latest=0, buttons=new Set();
+ const disable=button=>{button.disabled=true;button.dataset.completedStep='true';};
+ const retire=()=>{buttons.forEach(disable);buttons.clear();};
+ return {
+  advance(){retire();epoch++;},
+  stamp(card){cards.set(card,{epoch,serial:++serial});},
+  add(card,button){
+   const ref=cards.get(card);
+   if(!ref||ref.epoch!==epoch||ref.serial<latest){disable(button);return;}
+   if(ref.serial>latest){retire();latest=ref.serial;}
+   for(const old of buttons)if(old.isConnected===false)buttons.delete(old);
+   buttons.add(button);
+  }
+ };
+}
+
+// Side questions never become answers in the deployment interview.
+function sideChatIntent(message,guided=false){
+ const text=message.trim();
+ const byTheWay=text.match(/^\/?btw(?:[ ,:]+([\s\S]*))?$/i);
+ if(byTheWay)return {message:(byTheWay[1]||'').trim()};
+ if(guided&&(text.endsWith('?')||/^(?:what|why|how|which|where|when|can|could|should|explain|compare)\b/i.test(text)))return {message:text};
+ return null;
+}
+
+function draftCredentialText(value,secretPattern){
+ const ref=/^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,100})[ \t]*[:=][ \t]*(?:\$\{[A-Z_][A-Z0-9_]{0,80}\}|"\$\{[A-Z_][A-Z0-9_]{0,80}\}"|'\$\{[A-Z_][A-Z0-9_]{0,80}\}')[ \t]*$/;
+ return value.split('\n').map(line=>{
+  const match=line.replace(/\r$/,'').match(ref);
+  return match&&!secretPattern.test(match[1])?'':line;
+ }).join('\n');
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -47,6 +49,8 @@ type commandOutput struct {
 type boundedTerminalWriter struct {
 	text      []byte
 	truncated bool
+	streamed  int
+	emit      func(string)
 }
 
 func (b *boundedTerminalWriter) Write(p []byte) (int, error) {
@@ -57,7 +61,58 @@ func (b *boundedTerminalWriter) Write(p []byte) (int, error) {
 		b.truncated = true
 	}
 	b.text = append(b.text, p...)
+	if b.emit != nil {
+		for {
+			i := bytes.IndexByte(b.text[b.streamed:], '\n')
+			if i < 0 {
+				break
+			}
+			stop := b.streamed + i
+			b.emit(cleanTerminalLine(string(b.text[b.streamed:stop])))
+			b.streamed = stop + 1
+		}
+	}
 	return n, nil
+}
+
+type terminalEmitterKey struct{}
+
+func cleanTerminalLine(line string) string {
+	line = strings.Map(func(r rune) rune {
+		if r == '\t' || (unicode.IsPrint(r) && !unicode.Is(unicode.Cf, r)) {
+			return r
+		}
+		return -1
+	}, line)
+	if secretPattern.MatchString(line) {
+		return "[Sensitive output omitted]"
+	}
+	return line
+}
+
+func (b *boundedTerminalWriter) finish() string {
+	parts := strings.Split(string(b.text), "\n")
+	for i := range parts {
+		parts[i] = cleanTerminalLine(parts[i])
+	}
+	if b.truncated {
+		// The last line may have been cut in the middle of sensitive text.
+		if len(b.text) > 0 && b.text[len(b.text)-1] != '\n' {
+			parts = parts[:len(parts)-1]
+		}
+		parts = append(parts, "[Output truncated]")
+	} else if b.emit != nil && b.streamed < len(b.text) {
+		b.emit(cleanTerminalLine(string(b.text[b.streamed:])))
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
+}
+
+const terminalStreamType = "application/x-ndjson"
+
+type terminalStreamEvent struct {
+	Line   *string        `json:"line,omitempty"`
+	Result *commandOutput `json:"result,omitempty"`
+	Error  string         `json:"error,omitempty"`
 }
 
 var errCommandProfile = errors.New("SSH profile not available")
@@ -97,21 +152,13 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 	if target != "local" || runtime.GOOS != "windows" {
 		cmd.Stdin = strings.NewReader("export LC_ALL=C\n" + script + "\n")
 	}
-	var bounded boundedTerminalWriter
+	emit, _ := ctx.Value(terminalEmitterKey{}).(func(string))
+	bounded := boundedTerminalWriter{emit: emit}
 	cmd.Stdout = &bounded
 	cmd.Stderr = io.Discard
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	output := strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' || (unicode.IsPrint(r) && !unicode.Is(unicode.Cf, r)) {
-			return r
-		}
-		return -1
-	}, string(bounded.text))
-	if bounded.truncated {
-		output += "\n[Output truncated]"
-	}
-	reply := commandOutput{Status: "completed", Output: strings.TrimSpace(output)}
+	reply := commandOutput{Status: "completed", Output: bounded.finish()}
 	if err == nil {
 		return reply, nil
 	}
@@ -180,23 +227,47 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
+		streaming := r.Header.Get("Accept") == terminalStreamType
+		var send func(terminalStreamEvent)
+		if streaming {
+			flusher, ok := w.(http.Flusher)
+			if !ok {
+				http.Error(w, "Live output is not available on this connection.", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", terminalStreamType)
+			w.Header().Set("Cache-Control", "no-store")
+			enc := json.NewEncoder(w)
+			send = func(event terminalStreamEvent) {
+				if enc.Encode(event) != nil {
+					cancel()
+					return
+				}
+				flusher.Flush()
+			}
+			ctx = context.WithValue(ctx, terminalEmitterKey{}, func(line string) { send(terminalStreamEvent{Line: &line}) })
+		}
+		fail := func(message string, status int) {
+			if streaming {
+				send(terminalStreamEvent{Error: message})
+			} else {
+				http.Error(w, message, status)
+			}
+		}
 		result, err := execute(ctx, in.Target, script, in.Profile, in.Auth)
-		if errors.Is(err, errDifferentSSHProfile) {
-			http.Error(w, "The saved SSH profile changed. Verify the intended server before retrying.", http.StatusConflict)
-			return
+		switch {
+		case errors.Is(err, errDifferentSSHProfile):
+			fail("The saved SSH profile changed. Verify the intended server before retrying.", http.StatusConflict)
+		case errors.Is(err, errCommandProfile):
+			fail("This SSH target is not configured.", http.StatusConflict)
+		case errors.Is(err, context.DeadlineExceeded):
+			fail("The target did not respond in time.", http.StatusGatewayTimeout)
+		case err != nil:
+			fail("Could not complete the command. Recheck the target.", http.StatusBadGateway)
+		case streaming:
+			send(terminalStreamEvent{Result: &result})
+		default:
+			conversationJSON(w, result)
 		}
-		if errors.Is(err, errCommandProfile) {
-			http.Error(w, "This SSH target is not configured.", http.StatusConflict)
-			return
-		}
-		if errors.Is(err, context.DeadlineExceeded) {
-			http.Error(w, "The target did not respond in time.", http.StatusGatewayTimeout)
-			return
-		}
-		if err != nil {
-			http.Error(w, "Could not complete the command. Recheck the target.", http.StatusBadGateway)
-			return
-		}
-		conversationJSON(w, result)
 	})
 }

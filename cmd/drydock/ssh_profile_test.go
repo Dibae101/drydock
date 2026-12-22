@@ -234,3 +234,51 @@ func TestGenericLinuxServerKeepsProfilesAndTrustSeparate(t *testing.T) {
 		t.Fatalf("generic profile scope unavailable: %d %s", result.Code, result.Body.String())
 	}
 }
+
+func TestForgetOnlyTheReviewedLocalSSHProfile(t *testing.T) {
+	root := t.TempDir()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Error(err)
+		}
+	})
+	trust := filepath.Join(root, "known_hosts")
+	key := filepath.Join(root, "key")
+	for _, p := range []string{trust, key} {
+		if err := os.WriteFile(p, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	profile := sshProfile{Host: "fixture.example", User: "deploy", Port: 22, Trust: trust, Key: key}
+	path, _ := profilePath("server")
+	if err := persistSSHProfile(path, profile, false, func(sshProfile) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	revision := sshProfileRevision(profile)
+	replaced := profile
+	replaced.Port = 2200
+	if err := persistSSHProfile(path, replaced, true, func(sshProfile) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := forgetSSHProfile("server", revision); err == nil {
+		t.Fatal("stale approval removed the replacement")
+	}
+	if err := forgetSSHProfile("server", sshProfileRevision(replaced)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("profile still exists")
+	}
+	for _, p := range []string{trust, key} {
+		if data, err := os.ReadFile(p); err != nil || string(data) != "fixture" {
+			t.Fatal("trust or key changed")
+		}
+	}
+}

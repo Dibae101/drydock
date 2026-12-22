@@ -40,3 +40,56 @@
 .task-map-note-form{margin-top:5px}
 .task-map-note-form textarea{width:100%;box-sizing:border-box;color:var(--ink);background:var(--canvas);border:1px solid var(--border);border-radius:6px;padding:5px;resize:vertical;font:inherit}
 .task-map-filter{width:100%;box-sizing:border-box;margin:7px 0;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--canvas);color:var(--ink);font:inherit}
+
+/* Navigator buttons look like related steps, not independent primary actions. */
+#panel-map .task-map-hero{border-radius:13px;padding:12px}
+#panel-map .task-map-flow{
+ grid-template-columns:repeat(auto-fit,minmax(min(69px,100%),1fr));gap:5px;
+ padding:4px;border:1px solid var(--border);border-radius:12px;background:var(--surface);
+}
+#panel-map .task-map-flow-node{
+ min-width:0;min-height:43px;border-color:transparent;background:transparent;
+ border-radius:8px;padding:5px 4px;overflow-wrap:anywhere;
+}
+#panel-map .task-map-flow-node:hover{background:var(--workflow-action-hover,var(--hover))}
+#panel-map .task-map-flow-node[aria-pressed=true]{
+ background:var(--panel);border-color:var(--workflow-action-border,var(--border));
+ box-shadow:0 1px 4px color-mix(in srgb,var(--ink) 7%,transparent);
+}
+#panel-map :is(.task-map-card,.task-map-inspector){border-radius:11px}
+#panel-map .task-map-card{min-height:39px;padding:8px 9px}
+#panel-map .task-map-card[aria-pressed=true]{
+ background:color-mix(in srgb,var(--accent) 8%,var(--panel));border-color:var(--accent);
+}
+#panel-map .task-map-next{
+ padding:10px;border:1px solid var(--workflow-action-border,var(--border));
+ border-radius:12px;background:var(--panel);
+}
+#panel-map .task-map-next > strong{color:var(--accent)}
+#panel-map :is(.task-map-next,.task-map-inspector,.task-map-actions) button.rail-action{
+ min-height:var(--workflow-action-height,36px);max-width:100%;padding:6px 9px;
+ border:1px solid var(--border);border-radius:var(--workflow-action-radius,10px);
+ background:var(--panel);color:var(--ink);font-size:12px;font-weight:640;white-space:normal;line-height:1.35;
+}
+#panel-map .task-map-next button.rail-action{
+ margin-block-start:4px;background:var(--accent-soft);border-color:var(--workflow-action-border,var(--border));font-weight:710;
+}
+#panel-map .task-map-next button.rail-action::after{content:"↗";margin-inline-start:7px;color:var(--accent)}
+#panel-map :is(.task-map-next,.task-map-inspector,.task-map-actions) button.rail-action:hover:not(:disabled){
+ background:var(--workflow-action-hover,var(--hover));border-color:var(--workflow-action-border,var(--border));
+}
+#panel-map :is(button,summary):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+#panel-map .task-map-hero h2{
+ font-size:var(--workflow-title-size,18px);line-height:var(--workflow-title-leading,1.25);letter-spacing:-.02em;
+}
+#panel-map :is(.task-map-hero,.task-map-next,.task-map-inspector) p{
+ font-size:var(--workflow-copy-size,13px);line-height:var(--workflow-copy-leading,1.5);
+}
+#panel-map :is(.task-map-flow-node,.task-map-card,.task-map-next button.rail-action,.task-map-inspector button.rail-action,.task-map-actions button.rail-action){
+ font-family:inherit;font-size:var(--workflow-label-size,13px);line-height:var(--workflow-label-leading,1.3);
+}
+#panel-map .task-map-card strong{font-size:var(--workflow-label-size,13px)}
+#panel-map :is(.task-map-flow-node small,.task-map-card span,.task-map-inspector small,.task-map-badge){
+ font-size:var(--workflow-helper-size,12px);line-height:var(--workflow-copy-leading,1.5);
+}
