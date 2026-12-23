@@ -108,3 +108,17 @@
 #panel-project .project-saved-empty{display:grid;gap:3px;padding:6px 5px}
 #panel-project .project-choice{padding:8px 5px;border-radius:7px;gap:3px}
 #panel-project .project-memory>.project-disclosure{margin:-6px -6px 0;padding-inline:6px}
+
+/* Keep credential entry separate from the chat composer. */
+#database-credential-form label {
+ display: grid;
+ gap: 4px;
+ margin-top: 12px;
+}
+#database-credential-form input {
+ box-sizing: border-box;
+ width: 100%;
+}
+#database-credential-form .delete-actions {
+ flex-wrap: wrap;
+}

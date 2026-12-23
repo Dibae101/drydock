@@ -558,6 +558,24 @@
   const link=add('a','Jenkins credentials guide ↗',row,'rail-action');
   link.href='https://www.jenkins.io/doc/book/using/using-credentials/';link.target='_blank';link.rel='noopener noreferrer';
  }
+ function databaseCredentialCard(card,key){
+  if(typeof window.openDatabaseCredentialCard!=='function'||location.origin!=='http://127.0.0.1:8766')return;
+  const scope=()=>{
+   if(planKey()!==key||!project.repoFresh||!project.probe?.reachable||project.pending)return '';
+   const facts=planFacts(key), revision=planningSourceRevision();
+   return revision&&facts.database==='mysql'&&facts['database-location']==='same-server'&&facts['database-mode']?
+    JSON.stringify([key,revision,facts.database,facts['database-mode']]):'';
+  };
+  const expected=scope();
+  if(!expected)return;
+  const box=add('section','',card,'chat-connection-review');
+  box.setAttribute('aria-label','MySQL credential setup');
+  add('p','Use the separate credential card, not Chat. Staging credentials does not install MySQL.',box,'muted');
+  action(box,'Open MySQL credential card',()=>{
+   if(card.isConnected&&scope()===expected)
+    window.openDatabaseCredentialCard(expected,scope,projectSourceLabel()+' · '+targetNames[project.target]);
+  });
+ }
  function showSequence(key,choices,optionsRequested=false,receipt=''){
   if(typeof guidedDeploymentProfile==='function'&&guidedDeploymentProfile())
    promptInput.placeholder='Answer here, or type /btw for a side question…';
@@ -571,6 +589,7 @@
   activeCard=card;
   card.dataset.planningTurn=focus||task?.id||'complete';
   if(receipt)add('p','Saved · '+receipt,card,'muted');
+  databaseCredentialCard(card,key);
   if(toolStep){
    void deploymentGuidance(card,optionsRequested||focus==='iac'?'options':'sequence','Ask the active planning decision.');
   }else if(focus==='jenkins-credential'){

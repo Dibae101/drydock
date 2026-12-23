@@ -59,6 +59,7 @@ func webHandler(historyDir string) http.Handler {
 	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), loadAgentBatchImage, resolvePrivateService, applyPrivateService)
 	registerAgentPlanner(mux, museCompletion(fixedClient(49*time.Second)), fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
 	registerModelCheck(mux, complete)
+	registerDatabaseCredentials(mux, desktopSecret != "", databaseCredentialTTL)
 	registerCloudSetup(mux, complete)
 	registerTroubleshooting(mux, complete)
 	mux.HandleFunc("GET /api/workspace/platform", func(w http.ResponseWriter, r *http.Request) {
