@@ -228,3 +228,53 @@ body.drydock-workbench-page #project-workspace {
 .integration-pulumi-check label {display:grid;gap:3px;}
 .integration-pulumi-check input {font:inherit;background:var(--panel);color:var(--ink);min-height:32px;border:1px solid var(--border);border-radius:7px;padding:4px 8px;}
 .integration-pulumi-check button {justify-self:start;}
+
+#deployment-map-rail {color:var(--accent);}
+#deployment-map-rail:not([data-running=""]) .map-live-mark {
+ color:var(--accent);
+ animation:milestone-activity 1.8s ease-in-out infinite;
+}
+#deployment-map-rail:not([data-running=""]) .activity-label {font-weight:750;}
+@keyframes milestone-activity { 50% { opacity:.55; } }
+@media(prefers-reduced-motion:reduce){#deployment-map-rail svg{animation:none!important;}}
+#map-progress-view .milestones-header {margin-bottom:9px;}
+#map-progress-view .milestones-header h2 {margin:4px 0;}
+#milestone-live {margin:3px 0 9px;color:var(--secondary);}
+#milestone-stage-list {display:grid;gap:7px;margin:0 0 10px;}
+#map-progress-view .milestone-stage {border:1px solid var(--border);border-radius:9px;background:var(--panel);overflow:hidden;}
+#map-progress-view .milestone-summary {
+ display:grid;grid-template-columns:29px minmax(0,1fr) 12px;align-items:center;gap:7px;
+ padding:8px;min-height:49px;cursor:pointer;list-style:none;
+}
+#map-progress-view .milestone-summary::-webkit-details-marker {display:none;}
+#map-progress-view .milestone-summary:hover {background:var(--hover);}
+#map-progress-view .milestone-summary:focus-visible {outline-offset:-2px;}
+.milestone-icon {display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--accent-soft);color:var(--accent);}
+.milestone-icon svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+.milestone-copy {display:grid;min-width:0;gap:2px;}
+.milestone-copy strong {font-size:13px;}
+.milestone-copy small {font-size:11px;color:var(--secondary);overflow-wrap:anywhere;}
+.milestone-copy .milestone-running {color:var(--accent);font-weight:700;}
+.milestone-chevron {color:var(--secondary);line-height:1;font-size:18px;}
+.milestone-stage[open] .milestone-chevron {transform:rotate(90deg);}
+.milestone-detail {padding:7px 9px 9px;border-top:1px solid var(--border);}
+.milestone-detail p {margin:0 0 5px;}
+.milestone-receipts {margin:4px 0 0;padding-left:15px;color:var(--secondary);font-size:11px;}
+#map-progress-view .project-milestones {margin:10px 0;}
+#map-progress-view .project-stage-button {border:1px solid var(--border);padding:6px;border-radius:7px;}
+#map-progress-view .project-stage-button::after {content:"›";margin-inline-start:auto;color:var(--secondary);}
+#panel-project .plan-memory-card {display:grid;align-items:start;}
+#panel-project .plan-memory-card > :is(details,button) {grid-area:1/1;}
+#panel-project .plan-memory-card:has(#project-clear-memory:not([hidden])) summary {padding-inline-end:115px;min-height:39px;}
+#panel-project #project-clear-memory {
+ z-index:1;justify-self:end;margin:4px 4px 0 0;min-height:29px;
+ font-size:11px;padding:4px 6px;max-width:108px;
+}
+
+#deployment-map-rail[data-running=""] .map-live-mark,
+#deployment-map-rail:not([data-running=""]) .map-base-mark {display:none;}
+.deployment-map-header {margin-bottom:10px;}
+#deployment-map-views {display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--border);border-radius:8px;background:var(--surface);}
+#deployment-map-views button {padding:5px;border:1px solid transparent;border-radius:6px;background:none;color:var(--secondary);font:inherit;font-size:12px;font-weight:650;cursor:pointer;}
+#deployment-map-views button[aria-selected=true] {border-color:var(--border);background:var(--panel);color:var(--ink);}
+#deployment-map-views button:hover {color:var(--accent);}

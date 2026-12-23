@@ -84,7 +84,8 @@
  const panelCopy={
   files:['Files','Browse project source and deployment files.'],
   project:['Project','See the source, target, and decisions so far.'],
-  map:['Task map','Inspect deployment steps and their dependencies.'],
+  connectors:['Connectors','Manage secure connection cards.'],
+  map:['Deployment map','See live progress, saved milestones and plan tasks.'],
   tools:['Integrations','Explore deployment tools and setup guides.'],
   cloud:['Cloud platforms','Manage SSH and cloud connections.'],
   status:['Server status','Check the connection and selected server.'],
@@ -96,7 +97,7 @@
  const options=[
   makeItem('Chat','Return to your deployment conversation.',()=>{selectWorkspaceTab('chat');document.getElementById('target-prompt').focus();},document.querySelector('#chat-tab svg')),
   makeItem('Terminal','Open the shell or view live task output.',openWorkspaceTerminal,document.querySelector('#terminal-tab svg')),
-  ...buttons.map(button=>makeItem(...panelCopy[button.dataset.panelToggle],()=>show(button.dataset.panelToggle),button.querySelector('svg'))),
+  ...buttons.map(button=>makeItem(...(panelCopy[button.dataset.panelToggle]||[button.getAttribute('aria-label')||button.dataset.panelToggle,'Open this workspace view.']),()=>show(button.dataset.panelToggle),button.querySelector('svg'))),
   makeItem('About Drydock','See how the deployment workflow fits together.',()=>about.click(),about.querySelector('svg')),
  ];
  const empty=document.getElementById('view-empty');

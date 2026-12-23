@@ -113,8 +113,13 @@
   const target=project.target, stamp=stampNow();
   const log=beginDrydockTerminal(targetLabel(),'Check '+tool.Label+' · read-only');
   buttonEl.disabled=true;result.textContent='Checking on '+targetLabel()+'…';
+  const operation=['pulumi','opentofu','terraform','ansible'].includes(tool.ID)?'infra-check':
+   ['jenkins','github-actions','gitlab-runner','buildkite'].includes(tool.ID)?'ci-check':'';
+  const milestone=operation?window.drydockMilestones?.begin(operation):null;
+  let milestoneStatus='unverified';
   try{
    const data=await localPost('/api/integrations/check',{target,id:tool.ID,...(target==='local'?{}:{profile:project.probe?.sshScope||'',auth:project.probe?.sshAuth||''})});
+   if(data.Status==='found'||data.Status==='missing')milestoneStatus='done';
    const text=clean(data.Output)||clean(data.Status)||'No result returned.';
    writeDrydockTerminal(log,text);
    if(sameTarget(stamp)){
@@ -136,7 +141,7 @@
   }catch(error){
    writeDrydockTerminal(log,error.message||'Could not verify tool status.');
    if(sameTarget(stamp))result.textContent=error.message||'Could not verify tool status.';
-  }finally{card.checkBusy=false;if(sameTarget(stamp))buttonEl.disabled=project.pending;}
+  }finally{milestone?.(milestoneStatus);card.checkBusy=false;if(sameTarget(stamp))buttonEl.disabled=project.pending;}
  }
  function approvePrompt(tool,plan,box,stamp){
   const fields=add('dl','',box,'integration-plan-fields');
@@ -250,11 +255,14 @@
    if(request.disabled||!sameTarget(stamp)||!chosen('pulumi')||!verified()){outcome.textContent='The selected project or target changed. Reopen the check.';return;}
    const target=project.target,profile=project.probe.sshScope,auth=project.probe.sshAuth;
    request.disabled=true;outcome.textContent='Checking the named Pulumi stack…';
+   const milestone=window.drydockMilestones?.begin('infra-check');
+   let milestoneStatus='unverified';
    try{
     const result=await localPost('/api/integrations/pulumi-stack',{target,profile,auth,directory:folder.value.trim(),stack:stack.value.trim()});
+    if(result.Status==='reachable')milestoneStatus='done';
     if(sameTarget(stamp)&&chosen('pulumi'))outcome.textContent=result.Output;
    }catch(error){if(sameTarget(stamp))outcome.textContent=error.message||'The stack could not be checked.';}
-   finally{request.disabled=false;}
+   finally{milestone?.(milestoneStatus);request.disabled=false;}
   });
  }
  function renderOverview(){

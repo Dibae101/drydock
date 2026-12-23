@@ -758,6 +758,8 @@ async function reviewGitHubSource(url,repoCard,r){
  }
  async function run(){
   repoCard.dataset.chatWaiting='true';
+  const milestone=window.drydockMilestones?.begin('source-review');
+  let milestoneStatus='unverified';
   try{
    const target=project.probe?.reachable&&!project.pending?project.target:'';
    const report=await localPost('/api/repo-review',{url,target});
@@ -780,6 +782,7 @@ async function reviewGitHubSource(url,repoCard,r){
    const hasJavaManifest=paths.some(path=>/(?:^|\/)(?:pom\.xml|build\.gradle(?:\.kts)?)$/i.test(path));
    const guidedProfile=hasJavaManifest?{runtime:'java',database:/\b(?:mysql|postgres(?:ql)?|sqlite|mariadb)\b/i.test(reviewedStack+' '+groups[1][1].join(' '))}:null;
    reviewedPublicSource={repo:r.Repo,summary:maybeCredential.test(snippet)?'':snippet,revision:report.Revision,guidedProfile};
+   milestoneStatus='done';
    window.drydockWorkflow?.render();
    document.dispatchEvent(new Event('drydock:plan-memory-changed'));
    const reportCard=showMessage(thread,'assistant','',{follow:false});labelModelReply(reportCard);
@@ -819,7 +822,7 @@ async function reviewGitHubSource(url,repoCard,r){
     : error.status===429?'The model is busy. Retry the source review shortly.'
     :'The model did not finish the source review. The preview contains metadata only.';
    actions.hidden=false;followChatEnd(thread,follow);return false;
-  }finally{delete repoCard.dataset.chatWaiting;}
+  }finally{milestone?.(milestoneStatus);delete repoCard.dataset.chatWaiting;}
  }
  retry.addEventListener('click',async()=>{
   if(lane.deployment.busy||project.repo!==r.Repo)return;
@@ -949,18 +952,21 @@ async function offerRegisteredRelease(message){
   const label='Jenkins release · '+plan.Repo;
   const event=(status,line)=>{if(same())receipt?.({log,id:'jenkins-release',command:label,status,line});};
   event('running');
+  const milestone=window.drydockMilestones?.begin('release');
+  let milestoneStatus='unverified';
   try{
    const result=await streamTerminalCheck({...payload,Ticket:plan.Ticket},undefined,line=>{
     if(same()){writeDrydockTerminal(log,line);event('output',line);}
    },'/api/release/run');
    if(!same())return;
    const ok=result.Status==='completed';
+   milestoneStatus=ok?'done':'failed';
    event(ok?'completed':'failed');
    showMessage(thread,'assistant',ok?'Jenkins reports success. The release and smoke tests passed.':'Jenkins did not report success. Review its output before retrying.');
   }catch(error){
    event('failed');
    if(same())showMessage(thread,'assistant',error.message||'Release status unavailable. Check Jenkins before retrying.');
-  }
+  }finally{milestone?.(milestoneStatus);}
  });
 }
 

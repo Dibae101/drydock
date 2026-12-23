@@ -512,6 +512,8 @@
    const laneState=lane.deployment;laneState.busy=true;
    const button=targetForm.querySelector('[type=submit]');button.disabled=true;
    let follow=false;
+   let milestoneStatus='unverified';
+   const milestone=window.drydockMilestones?.begin(draftKind==='jenkins'||draftKind==='github-actions'?'ci-draft':draftKind==='ansible'?'infra-draft':'delivery-draft');
    try{
     const result=await localPost('/api/conversation',{mode:'deployment',draftKind,...currentRepoReview(),...projectSourceContext(),
      target:project.target,phase:'prepare',memory:chatContext().memory,
@@ -521,6 +523,7 @@
       'Preview the next requested local deployment file: '+path}]});
     if(!stillCurrent()||result.path!==path||typeof result.content!=='string'||result.content.length>12000||maybeCredential.test(draftCredentialText(result.content,maybeCredential)))throw Error('Invalid draft');
     follow=chatAtEnd(thread);
+    milestoneStatus='done';
     status.textContent='Draft for review only. Nothing saved or applied.';
     appendCodeBlock(card,result.content,path,false);
    openDraftPreview={path,card,signature:scope,taskFile};
@@ -548,7 +551,7 @@
     status.textContent=reason+' No files or server settings changed.';
     if(stillCurrent())action(card,'Retry draft preview',()=>{if(stillCurrent()&&!lane.deployment.busy){card.remove();prepareNextDraft('',taskFile);}});
    }
-   finally{laneState.busy=false;button.disabled=false;if(card.isConnected)followChatEnd(thread,follow);}
+   finally{milestone?.(milestoneStatus);laneState.busy=false;button.disabled=false;if(card.isConnected)followChatEnd(thread,follow);}
   })();
   return true;
  }

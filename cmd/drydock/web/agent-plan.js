@@ -73,13 +73,17 @@
       approve.currentTarget.disabled=true;
       approve.currentTarget.dataset.completedStep='true';
       note.textContent='Applying the approved private release…';
+      const milestone=window.drydockMilestones?.begin('release');
+      let milestoneStatus='unverified';
       try{
        const reply=await localPost('/api/agent/service-release/apply',{...binding,ticket:result.Ticket});
        if(!same())return;
+       milestoneStatus=reply.Status==='deployed-verified'?'done':reply.Status==='previous-verified'?'rolled-back':'unverified';
        note.textContent=reply.Status==='deployed-verified'?'Private release verified.':
         reply.Status==='previous-verified'?'Release did not pass. Previous version restored and verified.':
         'Release outcome unverified. Check the server before trying again.';
       }catch(err){if(same())note.textContent=err.message||'Could not verify the release.';}
+      finally{milestone?.(milestoneStatus);}
      },{step:true});
      action.dataset.completedStep='true';
     }catch(err){if(same()){note.textContent=err.message||'Release readiness could not be verified.';action.disabled=!!action.dataset.completedStep;}}
@@ -106,9 +110,12 @@
      ev.currentTarget.disabled=true;
      ev.currentTarget.dataset.completedStep='true';
      outcome.textContent='Rehearsal running on the dedicated runner…';
+     const milestone=window.drydockMilestones?.begin('rehearsal');
+     let milestoneStatus='unverified';
      try{
       const receipt=await localPost('/api/agent/rehearsal/run',{...binding,ticket:result.Ticket});
       if(!same())return;
+      milestoneStatus=receipt.Status==='passed'&&receipt.CleanupVerified?'done':'failed';
       outcome.textContent=receipt.Status==='passed'&&receipt.CleanupVerified
        ?'Rehearsal passed · Cleanup verified. No release was deployed.'
        :'Rehearsal did not pass. '+(receipt.TimedOut?'Time limit reached. ':'')+
@@ -116,6 +123,7 @@
       if(receipt.Status==='passed'&&receipt.CleanupVerified)showReleaseCheck(review,binding);
       else if(!action.dataset.completedStep)action.disabled=false;
      }catch(e){if(same())outcome.textContent=e.message||'Rehearsal could not be confirmed.';}
+     finally{milestone?.(milestoneStatus);}
     },{step:true});
    }catch(err){
     if(same())runnerStatus.textContent=err.message||'Rehearsal could not be prepared.';

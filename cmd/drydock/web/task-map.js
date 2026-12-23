@@ -80,7 +80,7 @@ if(typeof document!=='undefined'){
   try{localStorage.setItem(storageKey(map),JSON.stringify(rows));}catch(_){return false;}
   schedule();return true;
  }
- function open(){document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'}));}
+ function open(){window.drydockMapView?.show('plan');document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'}));}
  function button(parent,label,onClick,css='rail-action'){
   const b=add('button',label,parent,css);b.type='button';b.addEventListener('click',onClick);return b;
  }

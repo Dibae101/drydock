@@ -81,7 +81,7 @@ function forgetPlanSession(session){
  if(!planSessionPattern.test(session||''))return;
  for(let i=localStorage.length-1;i>=0;i--){
   const key=localStorage.key(i);
-  if(key?.startsWith('drydock.pipeline.v1:'+session+':'))localStorage.removeItem(key);
+  if(key?.startsWith('drydock.pipeline.v1:'+session+':')||key?.startsWith('drydock.milestones.v1:'+session+':'))localStorage.removeItem(key);
  }
 }
 function workspaceSelection(value){

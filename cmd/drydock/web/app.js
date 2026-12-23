@@ -16,6 +16,8 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
  if(card)add('strong','Drydock · '+targetNames[selected],card);
  const state=card?add('p','Checking the selected machine…',card):null;
  showWaterfall(selected,null,true);
+ const milestone=window.drydockMilestones?.begin('target-check');
+ let milestoneStatus='unverified';
  const btn=targetForm.querySelector('[type=submit]');
  btn.disabled=true;
  try {
@@ -25,6 +27,7 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
   if(!r.ok) throw Error('check');
   const s=await r.json();
   showWaterfall(selected,s);
+  milestoneStatus=s.reachable?'done':'unverified';
   if(!card)return s;
   state.className=s.ready?'passed':'pending';
   state.textContent=s.reachable?(s.ready?'Capacity checks passed':'Connected; review capacity'):'Not verified';
@@ -35,7 +38,7 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
   for(const gap of s.gaps) add('p',gap,card);
   add('small','Checked '+new Date(s.checkedAt).toLocaleTimeString()+' · read-only. No install or deployment authorized.',card,'muted');
  }catch(_){showWaterfall(selected,null);if(state)state.textContent='Could not verify readiness. No server changes were made.';}
- finally{btn.disabled=false;card?.scrollIntoView({block:'nearest'});}
+ finally{milestone?.(milestoneStatus);btn.disabled=false;card?.scrollIntoView({block:'nearest'});}
 }
 const tree=document.getElementById('workspace-tree');
 const fileCode=document.getElementById('workspace-source');
