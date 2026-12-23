@@ -160,3 +160,53 @@
  #workspace-sidebar .workbench-panel > h2,
  #workspace-sidebar .workbench-panel > header > h2 { font-size:16px; }
 }
+
+/* Bound scrolling to panels; category selection must not scroll the shell itself. */
+html:has(body.drydock-workbench-page), body.drydock-workbench-page {
+ width:100%;height:100%;overflow:hidden;overscroll-behavior:none;
+}
+body.drydock-workbench-page #project-workspace {
+ position:fixed;inset:0;height:auto;max-height:100%;overflow:clip;
+}
+#workspace-sidebar {overscroll-behavior:contain;}
+#integration-items {display:grid;gap:6px;}
+#integration-items .integration-library-card {min-width:0;margin:0;padding:6px 8px;}
+#integration-items .integration-library-head {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px;
+}
+.integration-tool-summary {
+ display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;
+ min-height:38px;text-align:start;padding:4px;background:transparent;color:var(--ink);
+ border:0;border-radius:7px;cursor:pointer;font:inherit;
+}
+.integration-tool-summary:hover {background:var(--hover);}
+.integration-tool-summary .integration-tool-title {display:grid;gap:1px;min-width:0;}
+.integration-tool-title strong {font-size:13px;overflow-wrap:anywhere;}
+.integration-tool-title small {font-size:11px;color:var(--secondary);}
+.integration-tool-chevron {color:var(--secondary);flex:none;}
+.integration-tool-summary[aria-expanded=true] .integration-tool-chevron {transform:rotate(90deg);}
+.integration-tool-detail {margin-top:6px;padding:8px 4px 3px;border-top:1px solid var(--border);}
+.integration-tool-detail > p {margin:5px 0 7px;}
+.integration-pagination {
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:5px;
+ margin-top:9px;text-align:center;
+}
+#integrations-page-range {font-size:11px;color:var(--secondary);}
+#panel-files .deployment-tool-shelf {padding:9px 0 11px;}
+#panel-files .deployment-tool-shelf h4 {margin:0 0 6px;font-size:12px;}
+#panel-files .deployment-tool-shelf p {margin:7px 0 0;font-size:11px;color:var(--secondary);}
+#panel-files .deployment-tool-shelf ul {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(73px,1fr));gap:5px;
+ list-style:none;padding:0;margin:0;
+}
+#panel-files .deployment-tool-shelf li {
+ display:grid;justify-items:center;align-content:center;gap:3px;margin:0;min-height:53px;
+ border:1px solid var(--border);border-radius:8px;background:var(--surface);
+ color:var(--secondary);text-align:center;font-size:10px;line-height:1.22;padding:4px 2px;
+}
+.deployment-tool-shelf svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;}
+.deployment-tool-shelf li:nth-child(1) svg,.deployment-tool-shelf li:nth-child(2) svg {color:var(--accent);}
+.deployment-tool-shelf li:nth-child(3) svg {color:#8262ce;}
+.deployment-tool-shelf li:nth-child(4) svg {color:#b56248;}
+.deployment-tool-shelf li:nth-child(5) svg {color:var(--ink);}
+.deployment-tool-shelf li:nth-child(6) svg {color:#2c8669;}

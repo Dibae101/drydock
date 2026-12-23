@@ -95,7 +95,7 @@
  about.addEventListener('click',()=>{if(activeTab==='terminal')selectWorkspaceTab('chat');},{capture:true});
  const options=[
   makeItem('Chat','Return to your deployment conversation.',()=>{selectWorkspaceTab('chat');document.getElementById('target-prompt').focus();},document.querySelector('#chat-tab svg')),
-  makeItem('Terminal','Open the shell or view live task output.',()=>setDrydockTerminal(true,{startLocal:true}),document.querySelector('#terminal-tab svg')),
+  makeItem('Terminal','Open the shell or view live task output.',openWorkspaceTerminal,document.querySelector('#terminal-tab svg')),
   ...buttons.map(button=>makeItem(...panelCopy[button.dataset.panelToggle],()=>show(button.dataset.panelToggle),button.querySelector('svg'))),
   makeItem('About Drydock','See how the deployment workflow fits together.',()=>about.click(),about.querySelector('svg')),
  ];
@@ -163,7 +163,11 @@ const manualShellNote=document.getElementById('terminal-manual-note');
 const manualShellStop=document.getElementById('terminal-manual-stop');
 const manualShellSpace=document.getElementById('terminal-manual-space');
 const shellBridge=window.drydockManualShell;
-let manualShellActive=false,manualShellVisible=false,manualKind=null,manualProfile=null,openDefaultShell=()=>{};
+let manualShellActive=false,manualShellVisible=false,manualKind=null,manualProfile=null;
+let openDefaultShell=()=>{
+ manualShellNote.textContent='Interactive shells need Drydock Desktop for Mac. Task output and approved checks are still available here.';
+ manualShellNote.hidden=false;
+};
 function shellTheme(){return document.documentElement.dataset.theme==='dark'?'dark':'light';}
 function manualShellBounds(){
  if(!manualShellVisible||drydockTerminalPanel.hidden||document.hidden||document.querySelector('dialog[open],#setup-panel:not([hidden]),#btw-panel:not([hidden])'))return null;
@@ -214,8 +218,13 @@ if(manualShellButton&&shellBridge){
   manualShellButton.disabled=sshShellButton.disabled=true;
   manualKind=kind;showManualShell(true);
   try{
-   const bounds=manualShellBounds();
+   let bounds=manualShellBounds();
+   if(!bounds){
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    bounds=manualShellBounds();
+   }
    const result=bounds&&await shellBridge.open(bounds,shellTheme(),profile);
+   if(drydockTerminalPanel.hidden&&result?.status!=='opened'){showManualShell(false);return;}
    if(result?.status!=='opened'){
     showManualShell(false);
     if(result?.status==='verify')openSSHSetup();
@@ -228,7 +237,11 @@ if(manualShellButton&&shellBridge){
   }catch{showManualShell(false);note('The shell could not open.');}
   finally{manualShellButton.disabled=sshShellButton.disabled=false;}
  }
- openDefaultShell=()=>{if(activeTab==='terminal'&&!manualShellActive&&!manualShellButton.disabled)void openShell('local');};
+ openDefaultShell=()=>{
+  if(activeTab!=='terminal'||manualShellButton.disabled)return;
+  if(manualShellActive){note();showManualShell(true);return;}
+  void openShell('local');
+ };
  document.addEventListener('drydock:ssh-profile-forgotten',async({detail})=>{
   if(manualShellActive&&manualKind==='ssh'&&manualProfile?.target===detail.target&&manualProfile.profile===detail.profile.Scope){
    await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;showManualShell(false);note('SSH shell closed because its saved profile was removed.');
@@ -240,7 +253,6 @@ if(manualShellButton&&shellBridge){
   await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;note();showManualShell(false);
  });
 }
-const drydockTerminalToggle=document.getElementById('terminal-toggle');
 const drydockTerminalOutput=document.getElementById('terminal-output');
 const drydockTerminalTarget=document.getElementById('terminal-target');
 let drydockTerminalSequence=0;
@@ -259,13 +271,13 @@ function resetTerminalOnProjectChange(){
 document.addEventListener('drydock:repo',resetTerminalOnProjectChange);
 document.addEventListener('drydock:source-cleared',resetTerminalOnProjectChange);
 
-function setDrydockTerminal(open,{startLocal=false}={}){
- const entering=activeTab!=='terminal';
+function activateDrydockShell(){
+ requestAnimationFrame(()=>{if(activeTab==='terminal')openDefaultShell();});
+}
+function setDrydockTerminal(open){
  selectWorkspaceTab(open?'terminal':'chat');
  document.getElementById(open?'terminal-tab':'chat-tab').focus({preventScroll:true});
- if(open&&entering&&startLocal)requestAnimationFrame(openDefaultShell);
 }
-drydockTerminalToggle.addEventListener('click',()=>setDrydockTerminal(true,{startLocal:true}));
 document.getElementById('terminal-close').addEventListener('click',()=>setDrydockTerminal(false));
 
 function terminalReceipt(card,report){

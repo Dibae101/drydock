@@ -380,9 +380,6 @@ editorDialogConfirm.addEventListener('click',()=>{
 editorSave.addEventListener('click',saveVisibleServerDraft);
 editorPath.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();editorDialogConfirm.click();}});
 document.addEventListener('DOMContentLoaded',()=>{
- for(const [id,type,glyph] of [['deploy-compose-sample','container',''],['deploy-docker-sample','container',''],['deploy-ansible-sample','config','A']]){
-  document.getElementById(id).prepend(explorerIcon(type,glyph));
- }
  const input=document.getElementById('workspace-source');
  input.addEventListener('input',()=>{
   if(input.readOnly)return;

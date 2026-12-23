@@ -91,7 +91,14 @@ function openWorkspaceTab(key,label){
  selectWorkspaceTab(key);
 }
 document.getElementById('chat-tab').addEventListener('click',()=>{selectWorkspaceTab('chat');promptInput.focus({preventScroll:true});});
-document.getElementById('terminal-tab').addEventListener('click',()=>setDrydockTerminal(true,{startLocal:true}));
+function openWorkspaceTerminal(){
+ // Keep navigation usable even if the optional Desktop shell cannot start.
+ selectWorkspaceTab('terminal');
+ document.getElementById('terminal-tab').focus({preventScroll:true});
+ if(typeof activateDrydockShell==='function')activateDrydockShell();
+}
+for(const id of ['terminal-tab','terminal-toggle'])
+ document.getElementById(id).addEventListener('click',openWorkspaceTerminal);
 for(const choice of document.querySelectorAll('[data-prompt]')) choice.addEventListener('click',()=>{
  if(checkingTarget)return;
  promptInput.value=choice.dataset.prompt;

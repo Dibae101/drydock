@@ -1,0 +1,81 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {test}=require('node:test');
+const file=name=>fs.readFileSync('cmd/drydock/web/'+name,'utf8');
+
+test('Tool Library renders eight compact rows, expands one detail, and scrolls only its sidebar',async()=>{
+ let id=0;
+ const els=new Map();
+ const get=name=>{
+  if(!els.has(name))els.set(name,{
+   children:[],handlers:{},attrs:{},dataset:{},value:'',scrollTop:0,textContent:'',hidden:false,disabled:false,
+   append(el){this.children.push(el);},replaceChildren(){this.children=[];},
+   setAttribute(k,v){this.attrs[k]=v;},addEventListener(k,v){this.handlers[k]=v;},
+   querySelector(k){return get(k);},
+   querySelectorAll(){return name==='panel-tools'?[get('tile')]:[];},
+   getBoundingClientRect(){return name==='integration-library'?{top:160}:{bottom:50};},
+   scrollIntoView(){assert.fail('must not scroll the layout');},
+   focus({preventScroll}={}){assert.equal(preventScroll,true);}
+  });
+  return els.get(name);
+ };
+ get('tile').dataset.integrationsGroup='code';
+ const panelTools=Array.from({length:51},(_,i)=>({ID:'tool'+i,Label:'Tool '+i,Category:i<27?'Runtime':'Infrastructure',Summary:'Description '+i,Mode:'guided'}));
+ const add=(kind,text,parent,klass='')=>{const el=get('new'+id++);el.kind=kind;el.textContent=text;el.className=klass;parent.append(el);return el;};
+ const document={getElementById:get,addEventListener(){},createElement:()=>get('new'+id++)};
+ vm.runInNewContext(file('integrations.js'),{
+  document,window:{},project:{target:'',pending:false},localStorage:{getItem:()=>null},targetNames:{},add,
+  URL,MutationObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>panelTools})
+ });
+ get('tile').handlers.click();
+ for(let i=0;i<100&&get('integrations-page-range').textContent!=='1–8 of 27';i++)await new Promise(r=>setTimeout(r,3));
+ const items=get('integration-items');
+ assert.equal(items.children.length,8);
+ assert.equal(get('integrations-page-range').textContent,'1–8 of 27');
+ assert.equal(get('workspace-sidebar').scrollTop,104);
+ const a=items.children[0], b=items.children[1];
+ assert.equal(a.children[1].hidden,true);assert.equal(b.children[1].hidden,true);
+ a.children[0].children[0].handlers.click();
+ assert.equal(a.children[1].hidden,false);
+ b.children[0].children[0].handlers.click();
+ assert.equal(a.children[1].hidden,true);assert.equal(b.children[1].hidden,false);
+ get('integrations-next').handlers.click();
+ assert.equal(get('integrations-page-range').textContent,'9–16 of 27');
+ assert.equal(items.children.length,8);
+ get('integration-search').value='tool26';
+ get('integration-search').handlers.input();
+ assert.equal(get('integrations-page-range').textContent,'1–1 of 1');
+ assert.equal(items.children.length,1);
+});
+
+test('Terminal tab opens before shell startup and restoring an existing shell does not launch another',()=>{
+ const app=file('app.js'), bench=file('workbench.js');
+ const events=[];
+ const start=app.indexOf('function openWorkspaceTerminal(){');
+ const end=app.indexOf("for(const choice",start);
+ const controls={};
+ vm.runInNewContext(app.slice(start,end),{
+  selectWorkspaceTab:name=>events.push(name),
+  activateDrydockShell:()=>events.push('shell'),
+  document:{getElementById:id=>({focus:()=>events.push('focused'),addEventListener:(_event,run)=>{controls[id]=run;}})}
+ });
+ controls['terminal-toggle']();
+ assert.deepEqual(events,['terminal','focused','shell']);
+ const fn=bench.slice(bench.indexOf(" openDefaultShell=()=>{\n  if(activeTab"),bench.indexOf(" document.addEventListener('drydock:ssh-profile-forgotten'"));
+ let opened=0,shown=0;
+ vm.runInNewContext("let openDefaultShell;"+fn+";openDefaultShell();",{
+  activeTab:'terminal',manualShellButton:{disabled:false},manualShellActive:true,note(){},
+  showManualShell(on){assert.equal(on,true);shown++;},openShell(){opened++;}
+ });
+ assert.equal(shown,1);assert.equal(opened,0);
+});
+
+test('window frame and deployment examples are separate from panel scrolling and saved files',()=>{
+ const style=file('workspace-polish.css'), html=file('index.html');
+ assert.match(style,/body\.drydock-workbench-page #project-workspace\s*\{\s*position:fixed;inset:0;[^}]*overflow:clip/);
+ assert.match(html,/<body class="drydock-workbench-page">/);
+ assert.match(html,/Common deployment tools/);
+ assert.match(html,/Examples only\. Your saved drafts appear in the list below\./);
+ assert.doesNotMatch(html,/deploy-compose-sample/);
+});

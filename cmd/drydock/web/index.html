@@ -3,7 +3,7 @@
 <title>Drydock</title>
 <script src="/theme.js?v=source-startup"></script><link rel="icon" type="image/svg+xml" href="/drydock.svg?v=3"><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=terminal-tab" defer></script><script src="/target-intent.js?v=deployment-choice-refinement" defer></script><script src="/chat-context.js?v=deployment-choice-refinement" defer></script><script src="/conversation.js?v=deployment-choice-refinement" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=project-memory"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=chat-reveal"><script src="/workbench.js?v=ssh-shell" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=cloud-connections" defer></script><script src="/ssh-setup.js?v=chat-reveal" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=deployment-choice-refinement" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=1" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js" defer></script><link rel="stylesheet" href="/workspace-polish.css"></head>
-<body><template id="deployment-start-guide">
+<body class="drydock-workbench-page"><template id="deployment-start-guide">
 <p>Start by describing your app, sharing a GitHub link, importing a ZIP, or choosing where it should run. Once the target is verified and the project source is previewed, we’ll plan the deployment together.</p>
 <div class="workflow-starters" role="group" aria-label="Ways to start">
 <button data-start-route="repo" type="button"><strong>Start with a GitHub link</strong><small>Share your repository and choose where it should run.</small></button>
@@ -75,7 +75,18 @@
   <span class="files-card-icon files-deploy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8m-8 4h6"/></svg></span>
   <div><h3 id="deploy-files-title">Deployment drafts</h3><p>Review the recipes before applying them to a server.</p></div>
  </header>
- <ul class="deploy-file-types" aria-label="Examples of deployment files"><li id="deploy-compose-sample">Compose YAML</li><li id="deploy-docker-sample">Dockerfile</li><li id="deploy-ansible-sample">Ansible</li></ul>
+ <section class="deployment-tool-shelf" aria-labelledby="deployment-tool-examples">
+ <h4 id="deployment-tool-examples">Common deployment tools</h4>
+ <ul>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h15a4 4 0 0 1 4-3c0 3-1 4-3 4-1 4-4 6-8 6H8c-3 0-5-3-5-7zm2-3h3m1 0h3m1 0h3M9 7h3m1 0h3m-3-3h3"/></svg><span>Docker</span></li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 7 3 3 7-3 7-7 3-7-3-3-7 3-7zm0 5v10M7 12h10M8.5 8.5l7 7m0-7-7 7"/><circle cx="12" cy="12" r="3"/></svg><span>Kubernetes</span></li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 7 4v7l-7-4Zm9 5 7-4v7l-7 4Zm0 9 7 4-7-4v4l-7-4v-4Z"/></svg><span>Terraform</span></li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2m-9 2h10l2 5-2 6H7l-2-6zm2 4h.01m6 0h.01M9 16c2 1 4 1 6 0m-3 3v2"/></svg><span>Jenkins</span></li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m7 16 5-9 5 9-7-4"/></svg><span>Ansible</span></li>
+  <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1"/><rect x="15" y="14" width="6" height="6" rx="1"/><path d="M6 10v4a3 3 0 0 0 3 3h6m2.5 0 1.2 1.2 2-2.4"/></svg><span>GitHub Actions</span></li>
+ </ul>
+ <p>Examples only. Your saved drafts appear in the list below.</p>
+</section>
  <button id="workspace-create" class="rail-action" type="button" hidden>New file</button>
  <div id="workspace-file-lock" class="files-locked"><strong id="files-gate-title">Draft workspace</strong><p id="files-gate-description"></p><div class="gate-actions"><button id="workspace-file-guide" class="rail-action" type="button">Show next step in chat</button></div></div>
  <p id="workspace-tree-status" role="status" class="muted" hidden></p><nav id="workspace-tree" aria-label="Deployment file tree"></nav>
@@ -124,7 +135,7 @@
 <label class="integration-pin-filter"><input id="integration-pinned-only" type="checkbox"> Pinned only</label>
 <p id="integration-target" role="status"></p><button id="integration-connect" type="button" class="rail-action" hidden>Check target connection</button>
 <button id="integration-reload" type="button" class="rail-action" hidden>Retry tool library</button>
-<div id="integration-items" aria-label="Available integrations"></div>
+<div id="integration-items" aria-label="Available integrations"></div><nav id="integrations-page" class="integration-pagination" aria-label="Tool results pages" hidden><button id="integrations-prev" class="rail-action" type="button">Previous</button><span id="integrations-page-range" role="status"></span><button id="integrations-next" class="rail-action" type="button">Next</button></nav>
 </div></details></section>
 <section id="panel-connectors" class="workbench-panel" aria-label="Connectors" hidden><h2>Connectors</h2><p id="connector-sidebar-note" class="muted">Add or check a connection in Drydock Desktop.</p><div id="connector-session-list"></div><button id="new-connector" type="button" class="rail-action" hidden>New connection</button><button id="connector-cloud-profiles" type="button" class="rail-action">AWS and SSH profiles</button></section><section id="panel-cloud" class="workbench-panel cloud-panel" aria-label="Cloud Platforms" hidden>
 <div class="cloud-intro"><h2>Connections</h2></div>

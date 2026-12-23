@@ -16,6 +16,13 @@
  const filterLabel=document.getElementById('integration-filter-label');
  const pinCount=document.getElementById('integration-pin-count');
  const total=document.getElementById('integration-library-total');
+ const pager=document.getElementById('integrations-page');
+ const previousPage=document.getElementById('integrations-prev');
+ const nextPage=document.getElementById('integrations-next');
+ const pageRange=document.getElementById('integrations-page-range');
+ const pageSize=8;
+ let page=0, expandedTool='';
+
  const tiles=[...panel.querySelectorAll('[data-integrations-group]')];
  const groups=new Map([
   ['code',['Source control','Runtime']],
@@ -232,16 +239,26 @@
  function render(){
   renderOverview();
   items.replaceChildren();cards.clear();
-  reload.hidden=!failed;
+  reload.hidden=!failed;pager.hidden=true;
   if(!catalog){add('p',failed?'Could not load the tool library.':'Loading tools…',items,'muted');syncTarget();return;}
   const query=search.value.trim().toLowerCase();
   const matched=catalog.filter(tool=>(!group||groups.get(group).includes(tool.Category))&&(!pinnedOnly.checked||pins.has(tool.ID))&&
    [tool.Label,tool.Category,tool.ID].map(clean).join(' ').toLowerCase().includes(query));
   if(!matched.length)add('p',pinnedOnly.checked&&!pins.size?'No pinned tools yet. Browse the library and pin a tool to save it here.':'No tools match this filter.',items,'muted');
-  for(const tool of matched){
+  page=Math.max(0,Math.min(page,Math.ceil(matched.length/pageSize)-1));
+  const first=page*pageSize,end=Math.min(first+pageSize,matched.length);
+  pager.hidden=!matched.length;
+  previousPage.disabled=page===0;
+  nextPage.disabled=end>=matched.length;
+  pageRange.textContent=matched.length?(first+1)+'–'+end+' of '+matched.length:'';
+  for(const tool of matched.slice(first,end)){
    const card=add('article','',items,'integration-library-card');
    const header=add('div','',card,'integration-library-head');
-   add('strong',tool.Label,header);
+   const toggle=add('button','',header,'integration-tool-summary');
+   toggle.type='button';toggle.setAttribute('aria-controls','integration-detail-'+tool.ID);
+   const title=add('span','',toggle,'integration-tool-title');
+   add('strong',tool.Label,title);add('small',tool.Category,title);
+   const chevron=add('span','›',toggle,'integration-tool-chevron');chevron.setAttribute('aria-hidden','true');
    const pin=button(header,pins.has(tool.ID)?'Pinned':'Pin',()=>savePin(tool,pin));
    pin.setAttribute('aria-label','Pin '+tool.Label);
    pin.setAttribute('aria-pressed',String(pins.has(tool.ID)));
@@ -250,16 +267,27 @@
     docker:'Existing approval-gated Docker workflow',
     guided:'Detection and guidance only; no installer'
    }[tool.Mode]||'No installer connected';
-   add('small',clean(tool.Category)+' · '+description,card);
-   if(clean(tool.Summary))add('p',tool.Summary,card,'muted');
-   const actions=add('div','',card,'integration-actions');
+   const detail=add('div','',card,'integration-tool-detail');
+   detail.id='integration-detail-'+tool.ID;
+   detail.hidden=expandedTool!==tool.ID;
+   toggle.setAttribute('aria-expanded',String(!detail.hidden));
+   toggle.addEventListener('click',()=>{
+    expandedTool=detail.hidden?tool.ID:'';
+    for(const [item,els] of cards){
+     els.detail.hidden=expandedTool!==item.ID;
+     els.toggle.setAttribute('aria-expanded',String(!els.detail.hidden));
+    }
+   });
+   add('small',description,detail);
+   if(clean(tool.Summary))add('p',tool.Summary,detail,'muted');
+   const actions=add('div','',detail,'integration-actions');
    const help=button(actions,'Troubleshoot '+tool.Label,()=>{});
    help.dataset.helpFeature='tool:'+tool.ID;
    help.dataset.helpLabel=tool.Label;
 
-   const guided=add('div','',card);
-   const result=add('p','',card,'integration-result');result.setAttribute('role','status');
-   const planBox=add('div','',card,'integration-plan');
+   const guided=add('div','',detail);
+   const result=add('p','',detail,'integration-result');result.setAttribute('role','status');
+   const planBox=add('div','',detail,'integration-plan');
    const check=button(actions,'Check installed',()=>detect(tool,check,result));
    const plan=tool.Mode==='apt'?button(actions,'Prepare install',()=>prepare(tool,plan,planBox)):null;
    if(tool.Mode==='docker')button(actions,'Open Docker workflow',()=>{
@@ -274,7 +302,7 @@
    }catch(_){}
    if(tool.Mode==='guided')button(actions,'Get setup guidance in chat',()=>integrationGuide(tool,'guide','Drydock can check for this tool, but has no installer for it. Use the official guide for the selected platform, then return to Integrations → Check installed. You can also choose a supported alternative and continue the deployment plan.'));
    button(actions,'Continue deployment',handBack);
-   cards.set(tool,{check,plan,guided,review:null,checkBusy:false,planBusy:false});
+   cards.set(tool,{detail,toggle,check,plan,guided,review:null,checkBusy:false,planBusy:false});
   }
   syncTarget();
  }
@@ -293,18 +321,29 @@
  connect.addEventListener('click',()=>{if(project.target&&!project.pending)checkTarget(project.target,{quiet:true});});
  reload.addEventListener('click',load);
  library.addEventListener('toggle',()=>{if(library.open)load();});
- search.addEventListener('input',render);
- pinnedOnly.addEventListener('change',render);
+ const resetResults=()=>{page=0;expandedTool='';render();};
+ search.addEventListener('input',resetResults);
+ pinnedOnly.addEventListener('change',resetResults);
+ function turnPage(delta){
+  page+=delta;expandedTool='';render();
+  if((delta<0?previousPage:nextPage).disabled)(delta<0?nextPage:previousPage).focus({preventScroll:true});
+ }
+ previousPage.addEventListener('click',()=>turnPage(-1));
+ nextPage.addEventListener('click',()=>turnPage(1));
  function openLibrary({category='',onlyPins=false,query=''}={}){
+  page=0;expandedTool=query;
   group=category;pinnedOnly.checked=onlyPins;search.value=query;library.open=true;
   load();render();
-  library.scrollIntoView({block:'start',inline:'nearest'});
+  const rail=document.getElementById('workspace-sidebar');
+  const heading=rail.querySelector('.explorer-label');
+  // Only move the sidebar, never the outer application/viewport.
+  rail.scrollTop+=library.getBoundingClientRect().top-(heading||rail).getBoundingClientRect().bottom-6;
   search.focus({preventScroll:true});
  }
  document.getElementById('integration-browse').addEventListener('click',()=>openLibrary());
  document.getElementById('integration-show-pins').addEventListener('click',()=>openLibrary({onlyPins:true}));
  for(const tile of tiles)tile.addEventListener('click',()=>openLibrary({category:tile.dataset.integrationsGroup}));
- document.getElementById('integration-clear-filter').addEventListener('click',()=>{group='';render();search.focus({preventScroll:true});});
+ document.getElementById('integration-clear-filter').addEventListener('click',()=>{group='';resetResults();search.focus({preventScroll:true});});
  connectionAction.addEventListener('click',()=>{
   if(project.target&&!verified()){checkTarget(project.target,{quiet:true});return;}
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
