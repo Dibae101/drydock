@@ -75,7 +75,10 @@ test('Terminal tab opens before shell startup and restoring an existing shell do
  });
  controls['terminal-toggle']();
  assert.deepEqual(events,['terminal','focused','shell']);
- const fn=bench.slice(bench.indexOf(" openDefaultShell=()=>{\n  if(activeTab"),bench.indexOf(" document.addEventListener('drydock:ssh-profile-forgotten'"));
+ const shellStart=bench.search(/ openDefaultShell=\(\)=>\{\r?\n  if\(activeTab/);
+ const shellEnd=bench.indexOf(" document.addEventListener('drydock:ssh-profile-forgotten'",shellStart);
+ assert.ok(shellStart>=0&&shellEnd>shellStart,'Terminal handler not found');
+ const fn=bench.slice(shellStart,shellEnd);
  let opened=0,shown=0;
  vm.runInNewContext("let openDefaultShell;"+fn+";openDefaultShell();",{
   activeTab:'terminal',manualShellButton:{disabled:false},manualShellActive:true,note(){},
