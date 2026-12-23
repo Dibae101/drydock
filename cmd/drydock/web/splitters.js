@@ -2,7 +2,8 @@
 {
  const desktop=matchMedia('(min-width:761px)');
  const workspace=document.getElementById('project-workspace');
- const handle=workspace.querySelector('[data-rail=right]');
+ const handle=workspace?.querySelector('[data-rail=right]');
+ if(handle){
  const storage='drydock.panel-widths.v1';
  const min=210, center=396, limit=700, defaultWidth=286;
  let desired=null, actual=defaultWidth, drag=null;
@@ -48,4 +49,5 @@
  });
  new ResizeObserver(paint).observe(workspace);
  paint();
+ }
 }

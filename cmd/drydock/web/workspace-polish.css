@@ -278,3 +278,14 @@ body.drydock-workbench-page #project-workspace {
 #deployment-map-views button {padding:5px;border:1px solid transparent;border-radius:6px;background:none;color:var(--secondary);font:inherit;font-size:12px;font-weight:650;cursor:pointer;}
 #deployment-map-views button[aria-selected=true] {border-color:var(--border);background:var(--panel);color:var(--ink);}
 #deployment-map-views button:hover {color:var(--accent);}
+
+.workbench-top-actions {display:flex;align-items:center;justify-content:flex-end;justify-self:end;gap:6px;}
+#project-workspace .workbench-top-actions :is(#terminal-tab,#sidebar-toggle) {
+ display:grid;place-items:center;width:32px;height:32px;padding:0;border-radius:7px;
+ background:var(--nav);color:var(--nav-ink);border:1px solid var(--nav-hover);cursor:pointer;
+}
+#project-workspace .workbench-top-actions :is(#terminal-tab,#sidebar-toggle):hover,
+#project-workspace .workbench-top-actions #terminal-tab[aria-current=true] {background:var(--nav-hover);}
+.workbench-top-actions #terminal-tab svg {width:18px;height:18px;color:inherit;}
+#project-workspace .workbench-top-actions #terminal-tab:focus-visible {outline:2px solid var(--focus);outline-offset:1px;}
+@media(max-width:480px){#project-workspace .workbench-bar{grid-template-columns:minmax(80px,1fr) minmax(90px,2fr) max-content;}}

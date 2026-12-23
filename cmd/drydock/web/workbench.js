@@ -16,12 +16,14 @@
   selected=panel;
   if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
   sidebarToggle.setAttribute('aria-expanded',String(panel!==null));
-  rail.hidden=divider.hidden=panel===null;
+  rail.hidden=panel===null;
+  if(divider)divider.hidden=panel===null;
   workspace.classList.toggle('sidebar-closed',panel===null);
   for(const button of buttons){
    const active=button.dataset.panelToggle===panel;
    button.setAttribute('aria-expanded',String(active));
-   panels.get(button.dataset.panelToggle).hidden=!active;
+   const view=panels.get(button.dataset.panelToggle);
+   if(view)view.hidden=!active;
   }
  }
  const fileTabs=[...document.querySelectorAll('#files-view-picker [role=tab]')];

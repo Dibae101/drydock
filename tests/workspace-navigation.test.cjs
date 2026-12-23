@@ -92,3 +92,11 @@ test('window frame and deployment examples are separate from panel scrolling and
  assert.match(html,/Examples only\. Your saved drafts appear in the list below\./);
  assert.doesNotMatch(html,/deploy-compose-sample/);
 });
+
+test('Terminal is in the header immediately before the sidebar toggle, and Progress closes before Plan',()=>{
+ const html=file('index.html');
+ const toolbar=html.slice(html.indexOf('class="workbench-top-actions"'),html.indexOf('class="workbench-actions"'));
+ assert.ok(toolbar.indexOf('id="terminal-tab"')>=0);
+ assert.ok(toolbar.indexOf('id="terminal-tab"')<toolbar.indexOf('id="sidebar-toggle"'));
+ assert.match(html,/id="milestone-chat-next"[^>]*>Continue in Chat<\/button><\/div><div id="map-plan-view"/);
+});
