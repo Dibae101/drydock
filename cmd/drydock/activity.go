@@ -33,7 +33,7 @@ func activityHandler(path string) http.HandlerFunc {
 		scanner := bufio.NewScanner(io.LimitReader(f, 256<<10))
 		for scanner.Scan() {
 			var entry activityEntry
-			if json.Unmarshal(scanner.Bytes(), &entry) != nil || entry.At.IsZero() || len(entry.Message) == 0 || len(entry.Message) > 500 {
+			if json.Unmarshal(scanner.Bytes(), &entry) != nil || entry.At.IsZero() || len(entry.Message) == 0 || len(entry.Message) > 500 || secretPattern.MatchString(entry.Message) {
 				continue
 			}
 			switch entry.Status {

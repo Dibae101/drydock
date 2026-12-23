@@ -210,3 +210,12 @@ body.drydock-workbench-page #project-workspace {
 .deployment-tool-shelf li:nth-child(4) svg {color:#b56248;}
 .deployment-tool-shelf li:nth-child(5) svg {color:var(--ink);}
 .deployment-tool-shelf li:nth-child(6) svg {color:#2c8669;}
+
+.workbench-activity-toolbar {display:flex;justify-content:space-between;gap:10px;align-items:center;}
+.workbench-activity-toolbar p {margin:0;color:var(--secondary);font-size:13px;}
+#workbench-activity-entries {display:grid;gap:7px;}
+#workbench-activity-entries li {margin:0;padding:9px 10px;border:1px solid var(--border);border-radius:8px;}
+#workbench-activity-entries li p {margin:5px 0 0;overflow-wrap:anywhere;}
+#workbench-activity-entries time {margin-inline-start:7px;color:var(--secondary);font-size:11px;}
+.workbench-activity-badge {background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:2px 6px;font-size:11px;font-weight:700;}
+.workbench-activity-badge[data-status="blocked"] {background:var(--surface);color:var(--bad);}

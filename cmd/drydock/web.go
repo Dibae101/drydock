@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 )
@@ -35,6 +36,14 @@ func webHandler(historyDir string) http.Handler {
 	}
 	mux := http.NewServeMux()
 	registerHistory(mux, historyDir)
+	activity := activityHandler(filepath.Join(filepath.Dir(historyDir), "activity.jsonl"))
+	mux.HandleFunc("GET /api/activity", func(w http.ResponseWriter, r *http.Request) {
+		if !integrationRead(r) {
+			http.Error(w, "Local workspace request required.", 403)
+			return
+		}
+		activity(w, r)
+	})
 	registerDesktopUpdate(mux, fixedClient(6*time.Second))
 	registerStaticPreview(mux, fixedClient(18*time.Second))
 	registerTargets(mux)
