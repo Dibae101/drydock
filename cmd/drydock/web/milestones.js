@@ -80,8 +80,8 @@ if(typeof document!=='undefined'){
   const current=events.at(-1), liveStage=current?milestoneOperations[current.name][0]:'';
   rail.dataset.running=liveStage;
   if(liveStage)rail.querySelector('.map-live-mark path').setAttribute('d',stages.find(s=>s[0]===liveStage)[3]);
-  rail.title=current?milestoneOperations[current.name][1]:'Deployment map';
-  rail.setAttribute('aria-label',current?'Deployment map: '+milestoneOperations[current.name][1]:'Deployment map');
+  rail.title=current?milestoneOperations[current.name][1]:'Deployment milestones';
+  rail.setAttribute('aria-label',current?'Milestones: '+milestoneOperations[current.name][1]:'Milestones');
   live.textContent=current?milestoneOperations[current.name][1]+'…':'No tracked task is running.';
   next.disabled=!project.repo;
   const expanded=new Set([...list.querySelectorAll('details[open]')].map(row=>row.dataset.stage));

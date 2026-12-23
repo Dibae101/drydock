@@ -26,6 +26,7 @@ test('Map contains progress and plan without adding a rail button; reset is near
  const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
  const workbench=fs.readFileSync('cmd/drydock/web/workbench.js','utf8');
  assert.doesNotMatch(html,/data-panel-toggle="milestones"/);
+ assert.match(html,/id="deployment-map-rail"[^>]+aria-label="Milestones"/);
  assert.match(html,/id="map-progress-tab"[^>]+aria-controls="map-progress-view"/);
  assert.match(html,/id="map-plan-tab"[^>]+aria-controls="map-plan-view"/);
  assert.match(html,/<div class="plan-memory-card"><button[^>]+id="project-clear-memory"[^>]*>[^<]+<\/button><details id="project-memory"/);

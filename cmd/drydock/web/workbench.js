@@ -7,7 +7,7 @@
  const panels=new Map(buttons.map(button=>[button.dataset.panelToggle,document.getElementById(button.getAttribute('aria-controls'))]));
  const sidebarToggle=document.getElementById('sidebar-toggle');
  const sidebarTitle=document.getElementById('sidebar-title');
- const title={files:'EXPLORER',project:'PROJECT',map:'TASK MAP',tools:'INTEGRATIONS',connectors:'CONNECTORS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',settings:'SETTINGS'};
+ const title={files:'EXPLORER',project:'PROJECT',map:'MILESTONES',tools:'INTEGRATIONS',connectors:'CONNECTORS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',settings:'SETTINGS'};
  let selected=null, remembered='project';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
@@ -85,7 +85,7 @@
   files:['Files','Browse project source and deployment files.'],
   project:['Project','See the source, target, and decisions so far.'],
   connectors:['Connectors','Manage secure connection cards.'],
-  map:['Deployment map','See live progress, saved milestones and plan tasks.'],
+  map:['Milestones','See deployment progress, results, and the task plan.'],
   tools:['Integrations','Explore deployment tools and setup guides.'],
   cloud:['Cloud platforms','Manage SSH and cloud connections.'],
   status:['Server status','Check the connection and selected server.'],
