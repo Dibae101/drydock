@@ -1,0 +1,305 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+type modelProviderInput struct {
+	Action   string `json:"action"`
+	Provider string `json:"provider,omitempty"`
+	BaseURL  string `json:"baseURL,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Token    string `json:"token,omitempty"`
+}
+
+type modelProvider struct{ name, endpoint, model, token string }
+
+var modelIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_.@/+-]{0,129}$`)
+var modelPathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_.-]+)*/?$`)
+var errProviderUnavailable = errors.New("the selected model provider did not return a usable reply")
+var errModelConnectionRequired = errors.New("connect a model in Settings before requesting model work")
+
+func resolveModelProvider(in modelProviderInput) (modelProvider, bool) {
+	if !modelIDPattern.MatchString(in.Model) || secretPattern.MatchString(in.Model) || (in.Token != "" && len(in.Token) >= 8 && (strings.Contains(in.Model, in.Token) || strings.Contains(in.BaseURL, in.Token))) || len(in.Token) > 1024 ||
+		(in.Token != "" && !museTokenLine.MatchString(in.Token)) {
+		return modelProvider{}, false
+	}
+	var base string
+	suffix := "/chat/completions"
+	switch in.Provider {
+	case "openai":
+		base = "https://api.openai.com/v1"
+	case "openrouter":
+		base = "https://openrouter.ai/api/v1"
+	case "anthropic":
+		base = "https://api.anthropic.com/v1"
+		suffix = "/messages"
+	case "compatible":
+		if len(in.BaseURL) > 350 {
+			return modelProvider{}, false
+		}
+		u, err := url.Parse(in.BaseURL)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawPath != "" ||
+			u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || !modelPathPattern.MatchString(u.Path) {
+			return modelProvider{}, false
+		}
+		if u.Path != "" && path.Clean(u.Path) != strings.TrimSuffix(u.Path, "/") && u.Path != "/" {
+			return modelProvider{}, false
+		}
+		switch u.Scheme {
+		case "http":
+			if u.Hostname() == "localhost" {
+				if u.Port() == "" {
+					u.Host = "127.0.0.1"
+				} else {
+					u.Host = net.JoinHostPort("127.0.0.1", u.Port())
+				}
+			}
+			if u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
+				return modelProvider{}, false
+			}
+			if u.Port() == "" || u.Port() == "8765" || u.Port() == "8766" {
+				return modelProvider{}, false
+			}
+		case "https":
+		default:
+			return modelProvider{}, false
+		}
+		base = strings.TrimSuffix(strings.TrimRight(u.String(), "/"), suffix)
+	default:
+		return modelProvider{}, false
+	}
+	if in.Provider != "compatible" && (in.BaseURL != "" || in.Token == "") {
+		return modelProvider{}, false
+	}
+	return modelProvider{in.Provider, base + suffix, in.Model, in.Token}, true
+}
+
+func (p modelProvider) complete(r *http.Request, client *http.Client, turns []chatTurn, test bool) (string, error) {
+	msg := map[string]any{"model": p.model, "stream": false}
+	if p.name == "anthropic" {
+		var system []string
+		conversation := []chatTurn{}
+		for _, turn := range turns {
+			if turn.Role == "system" {
+				system = append(system, turn.Content)
+			} else {
+				conversation = append(conversation, turn)
+			}
+		}
+		limit := 6000
+		if test {
+			limit = 64
+		}
+		msg["max_tokens"] = limit
+		msg["system"] = strings.Join(system, "\n")
+		msg["messages"] = conversation
+	} else {
+		msg["messages"] = turns
+		if test {
+			if p.name == "openai" {
+				msg["max_completion_tokens"] = 64
+			} else {
+				msg["max_tokens"] = 64
+			}
+		}
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return "", errProviderUnavailable
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, p.endpoint, bytes.NewReader(data))
+	if err != nil {
+		return "", errProviderUnavailable
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if p.name == "anthropic" {
+		req.Header.Set("x-api-key", p.token)
+		req.Header.Set("anthropic-version", "2023-06-01")
+	} else if p.token != "" {
+		req.Header.Set("Authorization", "Bearer "+p.token)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", errProviderUnavailable
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", errProviderUnavailable
+	}
+	var reply struct {
+		Choices []struct{ Message chatTurn }
+		Content []struct{ Type, Text string }
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply) != nil {
+		return "", errProviderUnavailable
+	}
+	var text string
+	if p.name == "anthropic" {
+		var parts []string
+		for _, block := range reply.Content {
+			if block.Type == "text" {
+				parts = append(parts, block.Text)
+			}
+		}
+		text = strings.Join(parts, "\n")
+	} else if len(reply.Choices) > 0 {
+		text = reply.Choices[0].Message.Content
+	}
+	if strings.TrimSpace(text) == "" || len(text) > 64<<10 {
+		return "", errProviderUnavailable
+	}
+	return text, nil
+}
+
+type modelConnection struct {
+	sync.Mutex
+	active, pending *modelProvider
+	timer           *time.Timer
+	version         uint64
+	ready           bool
+}
+
+func (m *modelConnection) completion(fallback textChat, client *http.Client, requireReady bool) textChat {
+	return func(r *http.Request, turns []chatTurn) (string, error) {
+		m.Lock()
+		active, ready := m.active, m.ready
+		m.Unlock()
+		if requireReady && !ready {
+			return "", errModelConnectionRequired
+		}
+		if active == nil {
+			return fallback(r, turns)
+		}
+		return active.complete(r, client, turns, false)
+	}
+}
+
+func (m *modelConnection) checkReceipt() func(bool) {
+	m.Lock()
+	active, version := m.active, m.version
+	m.Unlock()
+	return func(ok bool) {
+		m.Lock()
+		defer m.Unlock()
+		if m.active == active && m.version == version {
+			m.ready = ok
+		}
+	}
+}
+
+func (m *modelConnection) discardCandidate() {
+	m.pending = nil
+	if m.timer != nil {
+		m.timer.Stop()
+		m.timer = nil
+	}
+}
+
+func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool, client *http.Client) {
+	if !desktop {
+		return
+	}
+	slot := make(chan struct{}, 1)
+	mux.HandleFunc("POST /api/model/connection", func(w http.ResponseWriter, r *http.Request) {
+		if !dockerLocalOrigin(r) || r.Header.Get("Origin") != "http://"+r.Host {
+			http.Error(w, "Open Model connection in Drydock Desktop.", 403)
+			return
+		}
+		var in modelProviderInput
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		bad := func() { http.Error(w, "Check the provider, model ID and API base URL.", 400) }
+		if in.Action != "test" && (in.Provider != "" || in.BaseURL != "" || in.Model != "" || in.Token != "") {
+			bad()
+			return
+		}
+		m.Lock()
+		state := "saved"
+		switch in.Action {
+		case "status":
+		case "use":
+			if m.pending == nil {
+				m.Unlock()
+				http.Error(w, "Test the connection first.", 409)
+				return
+			}
+			m.active = m.pending
+			m.ready = true
+			m.discardCandidate()
+			m.version++
+		case "discard":
+			m.discardCandidate()
+			m.version++
+		case "reset":
+			m.active = nil
+			m.ready = false
+			m.discardCandidate()
+			m.version++
+		case "test":
+			cfg, ok := resolveModelProvider(in)
+			if !ok {
+				m.Unlock()
+				bad()
+				return
+			}
+			select {
+			case slot <- struct{}{}:
+				defer func() { <-slot }()
+			default:
+				m.Unlock()
+				http.Error(w, "A model connection check is already running.", 429)
+				return
+			}
+			m.discardCandidate()
+			m.version++
+			version := m.version
+			m.Unlock()
+			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			defer cancel()
+			text, err := cfg.complete(r.WithContext(ctx), client, []chatTurn{{Role: "user", Content: "Reply with exactly DRYDOCK_OK and nothing else."}}, true)
+			m.Lock()
+			state = "unavailable"
+			if m.version == version {
+				if err == nil && strings.EqualFold(strings.TrimSpace(text), "DRYDOCK_OK") {
+					state = "connected"
+					m.pending = &cfg
+					candidate := m.pending
+					m.timer = time.AfterFunc(3*time.Minute, func() {
+						m.Lock()
+						defer m.Unlock()
+						if m.pending == candidate {
+							m.discardCandidate()
+						}
+					})
+				} else if err == nil {
+					state = "unexpected"
+				}
+			}
+		default:
+			m.Unlock()
+			bad()
+			return
+		}
+		out := map[string]any{"state": state, "activeProvider": "built-in", "canUse": m.pending != nil, "ready": m.ready}
+		if m.active != nil {
+			out["activeProvider"] = m.active.name
+			out["activeModel"] = m.active.model
+		}
+		m.Unlock()
+		conversationJSON(w, out)
+	})
+}

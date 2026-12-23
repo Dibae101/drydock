@@ -817,7 +817,7 @@ async function reviewGitHubSource(url,repoCard,r){
    if(project.repo!==r.Repo||!repoCard.isConnected)return false;
    const follow=chatAtEnd(thread);
    update.textContent=error.status===503
-    ? (location.port==='8766'?'Model not connected. In the app menu, choose Connect local Muse, then reopen Drydock.':'Model not connected. Configure the local Muse gateway, then retry.')
+    ? 'Model not connected. Open Settings → Model connection to test or choose a provider.'
     : error.status===422?'GitHub source files could not be read. The preview contains metadata only.'
     : error.status===429?'The model is busy. Retry the source review shortly.'
     :'The model did not finish the source review. The preview contains metadata only.';
@@ -974,6 +974,8 @@ targetForm.addEventListener('submit',async e=>{
  e.preventDefault();
  const msg=promptInput.value.trim();
  if(!msg)return;
+ if(window.drydockModelGate&&!(await window.drydockModelGate.allow()))return;
+ if(promptInput.value.trim()!==msg)return;
  const side=sideChatIntent(msg,!!guidedDeploymentProfile()&&!!window.drydockWorkflow?.chatContext()?.focus);
  if(side){
   if(maybeCredential.test(msg)){showSide(true,{chat:true});showMessage(sideThread,'assistant','Please remove keys, tokens or passwords first.');return;}

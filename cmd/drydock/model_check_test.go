@@ -14,7 +14,7 @@ func TestModelCheckRejectsArbitraryContentAndRequiresModelReply(t *testing.T) {
 	var probeErr error
 	registerModelCheck(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
 		calls++
-		if len(turns) != 2 || turns[1].Content != "Run the local connection check." {
+		if len(turns) != 2 || turns[1].Content != "Run the connection check." {
 			t.Fatal("unexpected check prompt")
 		}
 		return reply, probeErr

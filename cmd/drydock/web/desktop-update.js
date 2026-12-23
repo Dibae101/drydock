@@ -67,17 +67,17 @@
  check.addEventListener('click',async()=>{
   if(check.disabled)return;
   check.disabled=true;status.classList.remove('passed');
-  status.textContent='Waiting for a reply from Muse…';
+  status.textContent='Waiting for the selected model…';
   try{
    const r=await fetch('/api/model/check',{method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:'{}'});
    if(r.status===429){status.textContent='A model check is already running. Try again shortly.';return;}
    if(!r.ok)throw Error();
    const result=await r.json();
    status.classList.toggle('passed',result.state==='connected');
-   status.textContent=result.state==='connected'?'Connected · Muse replied in '+(result.elapsedMs/1000).toFixed(1)+' s.':
-    result.state==='not-configured'?'Not configured. In the app menu, choose Connect local Muse, then reopen Drydock.':
-    result.state==='unexpected'?'Muse replied, but it did not return the expected check response. Try once more.':
-    'Muse did not answer. Check that the local gateway is running and signed in.';
+   status.textContent=result.state==='connected'?'Connected · model replied in '+(result.elapsedMs/1000).toFixed(1)+' s.':
+    result.state==='not-configured'?'No model configured. Choose a provider or configure the built-in local gateway in the app menu.':
+    result.state==='unexpected'?'The model replied, but it did not return the expected check response. Try once more.':
+    'No reply. Check the selected model, API credentials, or local gateway.';
   }catch{status.textContent='Could not run the check. Try again from the local workspace.';}
   finally{check.disabled=false;}
  });

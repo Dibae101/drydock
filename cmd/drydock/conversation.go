@@ -766,8 +766,8 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		reply, err := complete(r, append([]chatTurn{{Role: "system", Content: prompt}}, in.Messages...))
-		if errors.Is(err, errMuseNotConfigured) {
-			http.Error(w, "The local Muse gateway is not configured.", http.StatusServiceUnavailable)
+		if errors.Is(err, errMuseNotConfigured) || errors.Is(err, errModelConnectionRequired) {
+			http.Error(w, "Connect a model in Settings first.", http.StatusServiceUnavailable)
 			return
 		}
 		if errors.Is(err, context.DeadlineExceeded) {

@@ -58,7 +58,9 @@ func webHandler(historyDir string) http.Handler {
 	registerDockerInstall(mux, dockerInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: localDockerRehearsal, install: dockerSSHInstall})
 	registerWorkspace(mux, historyDir)
 	registerRehearsalHistory(mux, ".drydock/rehearsals/jenkins-rehearsal-evidence.json")
-	complete := museCompletion(fixedClient(museDeadline))
+	models := &modelConnection{}
+	complete := models.completion(museCompletion(fixedClient(museDeadline)), fixedClient(museDeadline), desktopSecret != "")
+	registerModelProviders(mux, models, desktopSecret != "", fixedClient(15*time.Second))
 	sourceEvidence := &agentEvidenceStore{}
 	registerConversation(mux, complete, fixedClient(7*time.Second), sourceEvidence)
 	registerAgentStaticBuild(mux, sourceEvidence, fixedClient(18*time.Second))
@@ -66,8 +68,8 @@ func webHandler(historyDir string) http.Handler {
 	releaseGate := &agentServiceGate{}
 	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, loadAgentBatchImage, executeBoundTargetCommand, releaseGate.record)
 	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), loadAgentBatchImage, resolvePrivateService, applyPrivateService)
-	registerAgentPlanner(mux, museCompletion(fixedClient(49*time.Second)), fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
-	registerModelCheck(mux, complete)
+	registerAgentPlanner(mux, models.completion(museCompletion(fixedClient(49*time.Second)), fixedClient(49*time.Second), desktopSecret != ""), fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
+	registerModelCheck(mux, models.completion(museCompletion(fixedClient(museDeadline)), fixedClient(museDeadline), false), models.checkReceipt)
 	registerDatabaseCredentials(mux, desktopSecret != "", databaseCredentialTTL)
 	registerConnectors(mux, desktopSecret != "", databaseCredentialTTL, fixedClient(8*time.Second), complete)
 	registerCloudSetup(mux, complete)

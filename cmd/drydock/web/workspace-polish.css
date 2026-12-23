@@ -297,3 +297,12 @@ body.drydock-workbench-page #project-workspace {
 #overview #target-check .workflow-mode-picker button:hover {color:var(--accent);}
 #overview #workflow-mode-summary {color:var(--secondary);font-size:11px;line-height:1.2;}
 @media(max-width:570px){#overview .workflow-mode-control{align-items:flex-start;flex-direction:column;gap:3px;}}
+
+#workspace-sidebar .settings-model-provider {margin-top:9px;border-top:1px solid var(--border);padding-top:7px;}
+#workspace-sidebar .settings-model-provider > summary {display:flex;justify-content:space-between;cursor:pointer;list-style:none;font-size:13px;font-weight:700;gap:9px;}
+#workspace-sidebar .settings-model-provider > summary::-webkit-details-marker {display:none;}
+#workspace-sidebar .settings-model-provider[open] > summary span {transform:rotate(90deg);}
+#model-provider-form {display:grid;gap:8px;}
+#model-provider-form label {display:grid;gap:3px;font-size:12px;font-weight:650;}
+#model-provider-form :is(input,select) {font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:6px 7px;width:100%;min-width:0;}
+.settings-model-actions {display:flex;flex-wrap:wrap;gap:6px;}

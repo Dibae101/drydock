@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func registerModelCheck(mux *http.ServeMux, complete textChat) {
+func registerModelCheck(mux *http.ServeMux, complete textChat, readyHook ...func() func(bool)) {
 	slot := make(chan struct{}, 1)
 	mux.HandleFunc("POST /api/model/check", func(w http.ResponseWriter, r *http.Request) {
 		if !dockerLocalOrigin(r) {
@@ -26,9 +26,13 @@ func registerModelCheck(mux *http.ServeMux, complete textChat) {
 			return
 		}
 		start := time.Now()
+		finish := func(bool) {}
+		if len(readyHook) > 0 {
+			finish = readyHook[0]()
+		}
 		reply, err := complete(r, []chatTurn{
-			{Role: "system", Content: "You are answering a local model connection test. Reply exactly DRYDOCK_OK and nothing else."},
-			{Role: "user", Content: "Run the local connection check."},
+			{Role: "system", Content: "You are answering a model connection test. Reply exactly DRYDOCK_OK and nothing else."},
+			{Role: "user", Content: "Run the connection check."},
 		})
 		state := "unavailable"
 		switch {
@@ -40,6 +44,7 @@ func registerModelCheck(mux *http.ServeMux, complete textChat) {
 		case strings.TrimSpace(reply) != "":
 			state = "unexpected"
 		}
+		finish(state == "connected")
 		conversationJSON(w, map[string]any{"state": state, "elapsedMs": time.Since(start).Milliseconds()})
 	})
 }
