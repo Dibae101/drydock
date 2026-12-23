@@ -150,7 +150,6 @@
 .terminal-run-row button:disabled{opacity:.5;cursor:not-allowed}
 #terminal-command-hint{margin:0;font-size:12px;overflow-wrap:anywhere}
 #integration-library{margin-top:13px}
-.integration-settings{margin-top:12px}
 .integration-library-body{min-width:0}
 #integration-search{width:100%;box-sizing:border-box;padding:6px 7px;border:1px solid var(--border);border-radius:5px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px}
 .integration-pin-filter{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:5px}

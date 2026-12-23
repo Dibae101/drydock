@@ -72,8 +72,9 @@
   const verified=!!(project.target&&project.probe?.reachable&&!project.pending);
   const connection=verified?'verified':project.pending?'checking':'no-target';
   statusTarget.dataset.connection=connection;
-  statusTarget.title=verified?'Show server status':'Set up a deployment target';
-  statusText.textContent=verified?'Target: '+targetNames[project.target]:project.pending?'Checking connection…':'Choose a deployment target';
+  statusTarget.title=verified?'Show server status':'Choose a deployment target';
+  statusTarget.setAttribute('aria-label',verified?'Show server status for '+targetNames[project.target]:'Choose a deployment target');
+  statusText.textContent=verified?'Target: '+targetNames[project.target]:project.pending?'Checking target…':'Choose target';
   connectionText.textContent=verified?'Connected · read-only':'';
   connectionText.hidden=!verified;
  }

@@ -45,6 +45,7 @@ func webHandler(historyDir string) http.Handler {
 		activity(w, r)
 	})
 	registerDesktopUpdate(mux, fixedClient(6*time.Second))
+	registerDesktopBuild(mux, desktopVersion, localDesktopVersion, runningBuildID)
 	registerStaticPreview(mux, fixedClient(18*time.Second))
 	registerTargets(mux)
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
@@ -59,8 +60,13 @@ func webHandler(historyDir string) http.Handler {
 	registerWorkspace(mux, historyDir)
 	registerRehearsalHistory(mux, ".drydock/rehearsals/jenkins-rehearsal-evidence.json")
 	models := &modelConnection{}
-	complete := models.completion(museCompletion(fixedClient(museDeadline)), fixedClient(museDeadline), desktopSecret != "")
-	registerModelProviders(mux, models, desktopSecret != "", fixedClient(15*time.Second))
+	modelClient := fixedClient(modelReplyDeadline)
+	var legacyConversation textChat
+	if desktopSecret == "" {
+		legacyConversation = museCompletion(modelClient)
+	}
+	complete := models.completion(legacyConversation, modelClient, desktopSecret != "")
+	registerModelProviders(mux, models, desktopSecret != "", fixedClient(modelTestDeadline))
 	sourceEvidence := &agentEvidenceStore{}
 	registerConversation(mux, complete, fixedClient(7*time.Second), sourceEvidence)
 	registerAgentStaticBuild(mux, sourceEvidence, fixedClient(18*time.Second))
@@ -68,8 +74,13 @@ func webHandler(historyDir string) http.Handler {
 	releaseGate := &agentServiceGate{}
 	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, loadAgentBatchImage, executeBoundTargetCommand, releaseGate.record)
 	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), loadAgentBatchImage, resolvePrivateService, applyPrivateService)
-	registerAgentPlanner(mux, models.completion(museCompletion(fixedClient(49*time.Second)), fixedClient(49*time.Second), desktopSecret != ""), fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
-	registerModelCheck(mux, models.completion(museCompletion(fixedClient(museDeadline)), fixedClient(museDeadline), false), models.checkReceipt)
+	registerAgentPlanner(mux, complete, fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
+	checkClient := fixedClient(modelTestDeadline)
+	var checkGateway textChat
+	if desktopSecret == "" {
+		checkGateway = museCompletion(checkClient)
+	}
+	registerModelCheck(mux, func() modelCheckTarget { return models.checkTarget(checkGateway, checkClient) })
 	registerDatabaseCredentials(mux, desktopSecret != "", databaseCredentialTTL)
 	registerConnectors(mux, desktopSecret != "", databaseCredentialTTL, fixedClient(8*time.Second), complete)
 	registerCloudSetup(mux, complete)
@@ -117,6 +128,9 @@ func serve() error {
 		return err
 	}
 	defer listener.Close()
+	if desktopVersion == "dev" {
+		runningBuildID = executableBuildID()
+	}
 	// Finish initialising the embedded workspace before notifying Electron.
 	// The first reload must not race handler and adapter registration.
 	handler := webHandler(".drydock/runs")
@@ -126,6 +140,6 @@ func serve() error {
 	}
 	log.Printf("Drydock preview: http://%s", addr)
 	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 3 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: museDeadline + 8*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+		ReadTimeout: 5 * time.Second, WriteTimeout: modelReplyDeadline + 20*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.Serve(listener)
 }

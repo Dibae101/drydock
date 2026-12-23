@@ -32,3 +32,14 @@ test('Map contains progress and plan without adding a rail button; reset is near
  assert.match(html,/<div class="plan-memory-card"><button[^>]+id="project-clear-memory"[^>]*>[^<]+<\/button><details id="project-memory"/);
  for(const id of new Set([...html.matchAll(/data-panel-toggle="([^"]+)"/g)].map(m=>m[1])))assert.ok(workbench.includes(id+':['),'Quick-open metadata missing for '+id);
 });
+
+test('Milestones keeps the expandable checklist separate from its primary Chat action',()=>{
+ const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ const progress=html.split('id="map-progress-view"')[1].split('id="map-plan-view"')[0];
+ const checklist=progress.match(/<details class="workspace-group project-milestones">[\s\S]*?<\/details>/)[0];
+ const summary=checklist.match(/<summary[\s\S]*?<\/summary>/)[0];
+ assert.match(summary,/>Plan checklist</);
+ assert.match(summary,/class="milestone-checklist-chevron"[^>]*aria-hidden="true"/);
+ assert.doesNotMatch(summary,/<button/);
+ assert.match(progress.slice(progress.indexOf(checklist)+checklist.length),/<div class="milestone-actions">\s*<button id="milestone-chat-next" class="rail-action workbench-primary"[^>]*>Continue in Chat/);
+});

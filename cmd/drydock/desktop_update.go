@@ -1,7 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 )
@@ -42,11 +46,58 @@ func registerDesktopUpdate(mux *http.ServeMux, client *http.Client) {
 				newest, tag = n, release.Tag
 			}
 		}
-		current, isRelease := desktopReleaseNumber("desktop-v" + desktopVersion)
+		version := effectiveDesktopVersion(desktopVersion, localDesktopVersion)
+		current, comparisonKnown := desktopReleaseNumber("desktop-v" + version)
+		available := comparisonKnown && tag != "" && newest > current
 		url := desktopReleaseURL
-		if tag != "" {
+		if available {
 			url += "/tag/" + tag
 		}
-		conversationJSON(w, map[string]any{"current": desktopVersion, "latest": tag, "available": tag != "" && (!isRelease || newest > current), "url": url, "desktop": desktopSecret != ""})
+		conversationJSON(w, map[string]any{"current": version, "latest": tag, "available": available, "comparisonKnown": comparisonKnown, "url": url, "desktop": desktopSecret != ""})
+	})
+}
+
+// Release builds set desktopVersion. Local builds can include the package version
+// but keep their distinct local marker, rather than appearing to be a release.
+var localDesktopVersion string
+var runningBuildID string
+
+func executableBuildID() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(f, (256<<20)+1))
+	if err != nil || n == 0 || n > 256<<20 {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil)[:4])
+}
+
+func effectiveDesktopVersion(release, local string) string {
+	if release == "dev" && local != "" {
+		return local
+	}
+	return release
+}
+
+func registerDesktopBuild(mux *http.ServeMux, release, localVersion, buildID string) {
+	mux.HandleFunc("GET /api/desktop/build", func(w http.ResponseWriter, r *http.Request) {
+		if !integrationRead(r) || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+r.Host) {
+			http.Error(w, "Open the local workspace.", http.StatusForbidden)
+			return
+		}
+		version, local := effectiveDesktopVersion(release, localVersion), release == "dev"
+		id := buildID
+		if !local {
+			id = ""
+		}
+		conversationJSON(w, map[string]any{"version": version, "local": local, "build": id})
 	})
 }

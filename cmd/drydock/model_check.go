@@ -1,13 +1,20 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 )
 
-func registerModelCheck(mux *http.ServeMux, complete textChat, readyHook ...func() func(bool)) {
+type modelCheckTarget struct {
+	complete        textChat
+	record          func(bool)
+	provider, model string
+}
+
+func registerModelCheck(mux *http.ServeMux, selectTarget func() modelCheckTarget) {
 	slot := make(chan struct{}, 1)
 	mux.HandleFunc("POST /api/model/check", func(w http.ResponseWriter, r *http.Request) {
 		if !dockerLocalOrigin(r) {
@@ -26,11 +33,12 @@ func registerModelCheck(mux *http.ServeMux, complete textChat, readyHook ...func
 			return
 		}
 		start := time.Now()
-		finish := func(bool) {}
-		if len(readyHook) > 0 {
-			finish = readyHook[0]()
+		target := selectTarget()
+		if target.complete == nil {
+			conversationJSON(w, map[string]any{"state": "not-configured", "elapsedMs": 0})
+			return
 		}
-		reply, err := complete(r, []chatTurn{
+		reply, err := target.complete(r, []chatTurn{
 			{Role: "system", Content: "You are answering a model connection test. Reply exactly DRYDOCK_OK and nothing else."},
 			{Role: "user", Content: "Run the connection check."},
 		})
@@ -38,13 +46,18 @@ func registerModelCheck(mux *http.ServeMux, complete textChat, readyHook ...func
 		switch {
 		case errors.Is(err, errMuseNotConfigured):
 			state = "not-configured"
+		case errors.Is(err, context.DeadlineExceeded):
+			state = "timeout"
 		case err != nil:
 		case strings.EqualFold(strings.TrimSpace(reply), "DRYDOCK_OK"):
 			state = "connected"
 		case strings.TrimSpace(reply) != "":
 			state = "unexpected"
 		}
-		finish(state == "connected")
-		conversationJSON(w, map[string]any{"state": state, "elapsedMs": time.Since(start).Milliseconds()})
+		target.record(state == "connected")
+		conversationJSON(w, map[string]any{
+			"state": state, "elapsedMs": time.Since(start).Milliseconds(),
+			"testedProvider": target.provider, "testedModel": target.model,
+		})
 	})
 }

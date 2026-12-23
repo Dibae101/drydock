@@ -1086,7 +1086,7 @@
    const hasDrafts=visibleServerDrafts().size>0;
    if(!hasDrafts)add('p','No files have been generated. Open the draft workspace to create or review deployment recipes for this project.',card,'muted');
    action(card,hasDrafts?'Open deployment drafts':'Open draft workspace',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
-   action(card,'Open tool library',()=>document.getElementById('integration-open-settings').click());
+   action(card,'Open tool library',()=>document.dispatchEvent(new Event('drydock:open-tool-library')));
    void deploymentGuidance(card,'drafts','Help me prepare the first required deployment artifact.');
   }
   if(next)action(card,'Draft a deployment pipeline',()=>composeDeployment('Create a deployment plan',{request:true,choices:{}}));

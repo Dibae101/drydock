@@ -675,8 +675,7 @@ details[open]>summary .explorer-folder-open{display:inline}
 #workspace-sidebar #panel-settings .settings-card :is(button,a,summary):focus-visible{
  outline:2px solid var(--focus);outline-offset:2px;
 }
-#workspace-sidebar #panel-settings .settings-card .settings-status,
-#workspace-sidebar #panel-settings .settings-card #integration-settings-note{
+#workspace-sidebar #panel-settings .settings-card .settings-status{
  margin:0;color:var(--secondary);font-size:var(--workflow-helper-size,12px);
  line-height:var(--workflow-copy-leading,1.5);overflow-wrap:anywhere;
 }
@@ -693,8 +692,6 @@ details[open]>summary .explorer-folder-open{display:inline}
  background:var(--panel);color:var(--ink);border-color:var(--workflow-action-border,var(--border));
  box-shadow:0 1px 3px color-mix(in srgb,var(--ink) 8%,transparent);
 }
-#workspace-sidebar #panel-settings .integration-settings.settings-card .workspace-group-body{padding:0}
-#workspace-sidebar #panel-settings .integration-settings.settings-card button{margin-block-start:7px}
 
 /* Projects: a readable decision ledger and an independently grouped handoff. */
 #workspace-sidebar #panel-project #project-memory{

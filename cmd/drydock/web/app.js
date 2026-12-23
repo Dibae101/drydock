@@ -152,8 +152,15 @@ loadWorkspace();
 const waterfall = document.getElementById('server-status');
 const waterfallSummary = document.getElementById('waterfall-summary');
 const waterfallStages = document.getElementById('waterfall-stages');
+const emptyServerStatus = document.getElementById('server-status-empty');
+const chooseServerStatus = document.getElementById('server-status-choose');
+chooseServerStatus.addEventListener('click',()=>{
+ document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
+ document.querySelector('#ssh-setup > summary')?.focus({preventScroll:true});
+});
 document.getElementById('show-server-status').addEventListener('click', () => {
  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}));
+ if(waterfall.hidden){chooseServerStatus.focus({preventScroll:true});return;}
  waterfall.open=true;
  waterfall.scrollIntoView({block:'nearest'});
  waterfallSummary.focus({preventScroll:true});
@@ -165,8 +172,10 @@ function showWaterfall(target, report, pending = false) {
  selectedServer.textContent=title;
  connectionState.textContent=pending?'Checking…':report?.reachable?'Connected · read-only':'Not verified';
  connectionState.className=report?.reachable?'passed':'pending';
+ connectionState.hidden=false;
+ emptyServerStatus.hidden=true;
+ waterfall.hidden=false;
  document.dispatchEvent(new CustomEvent('drydock:target',{detail:{target,report,pending}}));
- waterfallSummary.textContent='Server status · '+title;
  waterfallStages.replaceChildren();
  const stage=(name,state,detail,cls)=>{
   const item=add('li','',waterfallStages,'waterfall-step');

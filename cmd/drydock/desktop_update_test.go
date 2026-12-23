@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -81,5 +82,78 @@ func TestWindowsNativeLocalReadinessAndDiskCommand(t *testing.T) {
 	result, err := executeBoundTargetCommand(ctx, "local", "df -h .", "", "")
 	if err != nil || result.Status != "completed" || !strings.Contains(result.Output, "Free") {
 		t.Fatalf("Windows disk check: %s %q %v", result.Status, result.Output, err)
+	}
+}
+
+func TestDesktopBuildReportsRunningIdentityWithoutGitHub(t *testing.T) {
+	for _, tt := range []struct{ name, release, local, build, version, buildResult string }{
+		{"local", "dev", "0.1.3", "aa921abc", "0.1.3", "aa921abc"},
+		{"release", "0.1.3", "", "aa921abc", "0.1.3", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			registerDesktopBuild(mux, tt.release, tt.local, tt.build)
+			r := httptest.NewRequest("GET", "http://127.0.0.1:8765/api/desktop/build", nil)
+			r.Header.Set("X-Drydock-Conversation", "1")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			body := w.Body.String()
+			if w.Code != http.StatusOK || !strings.Contains(body, `"version":"`+tt.version+`"`) || !strings.Contains(body, `"build":"`+tt.buildResult+`"`) {
+				t.Fatalf("unexpected response: %d %s", w.Code, body)
+			}
+			r.Header.Set("Origin", "https://example.invalid")
+			w = httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			if w.Code != http.StatusForbidden {
+				t.Fatalf("unexpected cross-origin response: %d", w.Code)
+			}
+		})
+	}
+}
+
+func TestLocalDesktopUpdateNeverOffersAReleaseAtOrBelowItsRunningVersion(t *testing.T) {
+	release, local := desktopVersion, localDesktopVersion
+	defer func() { desktopVersion, localDesktopVersion = release, local }()
+	for _, tt := range []struct {
+		name, current, published string
+		want, known              bool
+	}{
+		{"older", "0.1.3", "0.1.1", false, true},
+		{"same", "0.1.3", "0.1.3", false, true},
+		{"newer", "0.1.3", "0.1.4", true, true},
+		{"unknown local", "", "0.1.4", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			desktopVersion, localDesktopVersion = "dev", tt.current
+			client := &http.Client{Transport: conversationTransport(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[{"tag_name":"desktop-v` + tt.published + `"}]`))}, nil
+			})}
+			mux := http.NewServeMux()
+			registerDesktopUpdate(mux, client)
+			r := httptest.NewRequest("GET", "http://127.0.0.1:8765/api/desktop/update", nil)
+			r.Header.Set("X-Drydock-Conversation", "1")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+			var result struct {
+				Current, Latest, URL       string
+				Available, ComparisonKnown bool
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != 200 || result.Available != tt.want || result.ComparisonKnown != tt.known {
+				t.Fatalf("incorrect comparison: %s", w.Body)
+			}
+			if tt.current != "" && result.Current != tt.current {
+				t.Fatalf("wrong running version: %q", result.Current)
+			}
+			wantURL := desktopReleaseURL
+			if tt.want {
+				wantURL += "/tag/desktop-v" + tt.published
+			}
+			if result.URL != wantURL {
+				t.Fatalf("wrong link: %q", result.URL)
+			}
+		})
 	}
 }

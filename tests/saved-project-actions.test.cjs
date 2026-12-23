@@ -20,7 +20,20 @@ test('saved workspace favorites survive reload and can be removed independently'
  storage.set(key,'{invalid');
  assert.equal(load().projectFavorites().size,0);
 });
-test('tool settings is an accessible disclosure with a descriptive label and chevron',()=>{
+test('Settings excludes navigation-only shortcuts, while Chat and About can still open the library',()=>{
  const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
- assert.match(html,/<details class="workspace-group integration-settings settings-card">\s*<summary><span><strong>Tool settings<\/strong><small>[^<]+<\/small><\/span><svg/);
+ const settings=html.split('id="panel-settings"')[1].split('</aside>')[0];
+ assert.doesNotMatch(settings,/Tool settings|Open tool library|Open Connectors|integration-open-settings/);
+ assert.match(settings,/Model connection/);
+ const js=fs.readFileSync('cmd/drydock/web/integrations.js','utf8');
+ const listener=js.slice(js.indexOf(" document.addEventListener('drydock:open-tool-library'"),js.indexOf(' new MutationObserver'));
+ const actions=[];
+ vm.runInNewContext(listener,{
+  document:{addEventListener:(event,open)=>{assert.equal(event,'drydock:open-tool-library');open();},
+   dispatchEvent:evt=>actions.push([evt.name,evt.detail])},
+  CustomEvent:class{constructor(name,{detail}){this.name=name;this.detail=detail;}},
+  openLibrary:()=>actions.push('open')
+ });
+ assert.deepEqual(actions,[['drydock:panel','tools'],'open']);
+ for(const f of ['about','pipeline'])assert.match(fs.readFileSync('cmd/drydock/web/'+f+'.js','utf8'),/new Event\('drydock:open-tool-library'\)/);
 });

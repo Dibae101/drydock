@@ -43,3 +43,14 @@ test('Connectors rail opens a secret-free list, and unknown chat tools open docs
  assert.equal(shell('connector-picker').value,'custom');
  assert.equal(shell('connector-submit').hidden,true);
 });
+
+test('Cloud and Connectors use the shared primary action and explicit SSO disclosure',()=>{
+ const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ assert.match(html,/id="new-connector"[^>]*workbench-primary[^>]*aria-controls="connectors-dialog"/);
+ assert.match(html,/id="connector-cloud-profiles"[^>]*class="rail-action workbench-text-action"/);
+ const panel=html.split('id="panel-connectors"')[1].split('id="panel-cloud"')[0];
+ assert.match(panel,/<header class="connector-panel-header">\s*<h2>Connectors<\/h2>\s*<button id="new-connector"/);
+ assert.ok(panel.indexOf('id="connector-session-list"')<panel.indexOf('id="connector-cloud-profiles"'));
+ assert.match(html,/id="aws-account-check"[^>]*workbench-primary/);
+ assert.match(html,/<summary>Set up an SSO profile <svg[^>]*aria-hidden="true"/);
+});

@@ -1,11 +1,10 @@
 'use strict';
 (()=>{
  const targets={
-  'setup-thread':'Chat messages','workspace-sidebar':'Workspace panel',
+  'setup-thread':'Chat messages',
   'terminal-output':'Terminal output','terminal-controls':'Terminal controls',
   'file-pane':'File editor','workspace-source':'File contents','workspace-tabs':'Workspace tabs',
-  'btw-guide':'Help guide','btw-thread':'Side chat','setup-guide':'Setup guide',
-  'setup-chat-thread':'Setup chat','about-stage-detail':'About details'
+  'about-stage-detail':'About details'
  };
  const entries=[];
  let frame=0;

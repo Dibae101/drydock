@@ -2,14 +2,13 @@
 {
  const desktop=location.origin==='http://127.0.0.1:8766';
  const dialog=document.getElementById('connectors-dialog');
- const launch=document.getElementById('open-connectors');
  const side=document.getElementById('connector-session-list'), newConnection=document.getElementById('new-connector');
  const sidebarNote=document.getElementById('connector-sidebar-note');
  document.getElementById('connector-cloud-profiles').addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'})));
 
  if(desktop){
-  launch.hidden=false;newConnection.hidden=false;
-  sidebarNote.textContent='Connections staged for this workspace in the current Desktop session.';
+  newConnection.hidden=false;
+  sidebarNote.hidden=true;
   const form=document.getElementById('connector-form'), picker=document.getElementById('connector-picker');
   const info=document.getElementById('connector-info'), guide=document.getElementById('connector-docs');
   const fields=document.getElementById('connector-fields'), status=document.getElementById('connector-status');
@@ -138,7 +137,7 @@
     const ref=await scope(source,'');
     const rows=await send({action:'list',scope:ref});
     if(order!==listEpoch||source!==context()||!Array.isArray(rows))return;
-    if(!rows.length){const empty=document.createElement('p');empty.textContent='No credentials staged in this workspace.';side.append(empty);}
+    if(!rows.length){const empty=document.createElement('p');empty.textContent='No connections in this workspace yet.';empty.className='muted connector-empty';side.append(empty);}
     for(const row of rows){
      const item=document.createElement('p'),button=document.createElement('button');
      button.type='button';button.className='rail-action';
@@ -151,7 +150,6 @@
   newConnection.addEventListener('click',()=>void open());
   document.querySelector('[data-panel-toggle="connectors"]').addEventListener('click',()=>void refreshList());
   document.addEventListener('drydock:panel',event=>{if(event.detail==='connectors')void refreshList();});
-  launch.addEventListener('click',()=>void open());
   picker.addEventListener('change',update);
   name.addEventListener('input',()=>{
    if(selected?.id==='custom'&&customName&&name.value.trim()!==customName){

@@ -18,7 +18,11 @@ import (
 	"time"
 )
 
-const museDeadline = 35 * time.Second
+const (
+	modelReplyDeadline = 100 * time.Second
+	modelTestDeadline  = 60 * time.Second
+	museGatewayURL     = "http://127.0.0.1:8780/v1/chat/completions"
+)
 
 var chatBranch = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$`)
 
@@ -762,7 +766,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		case conversationSlots <- struct{}{}:
 			defer func() { <-conversationSlots }()
 		default:
-			http.Error(w, "Muse is busy. Try again.", 429)
+			http.Error(w, "The model is busy. Try again.", 429)
 			return
 		}
 		reply, err := complete(r, append([]chatTurn{{Role: "system", Content: prompt}}, in.Messages...))
@@ -775,7 +779,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		if err != nil || strings.TrimSpace(reply) == "" {
-			http.Error(w, "Muse did not return a reply.", 502)
+			http.Error(w, "The selected model did not return a usable reply.", 502)
 			return
 		}
 		if knownArtifact {
@@ -1145,27 +1149,21 @@ func museCompletion(client *http.Client) textChat {
 		if err != nil {
 			return "", err
 		}
-		req, err := http.NewRequestWithContext(r.Context(), "POST", "http://127.0.0.1:8780/v1/chat/completions", bytes.NewReader(b))
+		req, err := http.NewRequestWithContext(r.Context(), "POST", museGatewayURL, bytes.NewReader(b))
 		if err != nil {
 			return "", err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+key)
-		if strings.HasPrefix(messages[0].Content, "You are Drydock agent") {
-			req.Header.Set("x-muse-timeout-ms", "43000")
-		} else if strings.HasPrefix(messages[0].Content, "You produce one concise, review-only deployment file") {
-			req.Header.Set("x-muse-timeout-ms", "31000")
-		} else {
-			req.Header.Set("x-muse-timeout-ms", "26000")
-		}
+		setMuseWait(req, strings.HasPrefix(messages[0].Content, "You are answering a model connection test."))
 		req.Header.Set("x-muse-thread", "new")
 		resp, err := client.Do(req)
 		if err != nil {
 			return "", err
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode != 200 {
-			return "", nil
+		if resp.StatusCode != http.StatusOK {
+			return "", modelHTTPError(resp.StatusCode)
 		}
 		var data struct{ Choices []struct{ Message chatTurn } }
 		if err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&data); err != nil {

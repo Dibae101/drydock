@@ -7,7 +7,7 @@ const path=require('node:path');
 const {createInterface}=require('node:readline');
 const origin='http://127.0.0.1:8766';
 const {installManualTerminal}=require('./manual-terminal/main.cjs');
-let engine, win, runningBuild, refreshing=false;
+let engine, win, runningBuild, refreshing=false, reloadPending=false;
 function modelSettingsPath(){return path.join(app.getPath('userData'),'local-muse.json');}
 function modelEnv(){
  if(process.env.DRYDOCK_MUSE_TOKEN||process.env.DRYDOCK_MUSE_TOKEN_FILE)return {};
@@ -82,20 +82,46 @@ async function stopEngine(){
   old.kill();
  });
 }
+function isWorkspaceSender(event){
+ const sender=event.senderFrame;
+ return !!(win&&sender&&event.sender===win.webContents&&sender===win.webContents.mainFrame&&sender.url===origin+'/');
+}
+async function loadWorkspacePage(window){
+ let failure;
+ for(let attempt=0;attempt<3;attempt++){
+  if(window.isDestroyed())return false;
+  try{
+   if(attempt>0)await window.webContents.session.clearCache();
+   await window.loadURL(origin+'/');
+   if(await window.webContents.executeJavaScript('!!document.getElementById("project-workspace")'))return true;
+   failure=new Error('The workspace did not render.');
+  }catch(error){failure=error;}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,150*(attempt+1)));
+ }
+ throw failure||new Error('The workspace did not load.');
+}
 function installLocalRefresh(secret){
  if(app.isPackaged)return;
  ipcMain.handle('drydock:refresh-local-build',async event=>{
-  const sender=event.senderFrame;
-  if(!win||event.sender!==win.webContents||sender!==win.webContents.mainFrame||
-     sender.url!==origin+'/')return {status:'unavailable'};
+  if(!isWorkspaceSender(event))return {status:'unavailable'};
   if(refreshing)return {status:'busy'};
   let marker;
   try{marker=buildMarker();}catch{return {status:'missing'};}
   if(engine&&marker===runningBuild)return {status:'unchanged'};
   refreshing=true;
-  try{await stopEngine();await startEngine(secret);return {status:'refreshed'};}
+  try{await stopEngine();await startEngine(secret);reloadPending=true;return {status:'refreshed'};}
   catch{return {status:engine?'busy':'failed'};}
   finally{refreshing=false;}
+ });
+ ipcMain.handle('drydock:reload-workspace',async event=>{
+  if(!isWorkspaceSender(event)||!reloadPending||!engine)return {status:'unavailable'};
+  reloadPending=false;
+  const window=win;
+  try{await loadWorkspacePage(window);return {status:'loaded'};}
+  catch{
+   if(!window.isDestroyed())await dialog.showMessageBox(window,{type:'error',title:'Drydock did not reload',message:'The workspace did not reopen.',detail:'Quit and reopen Drydock to recover the window. Saved projects and files were not deleted.'});
+   return {status:'failed'};
+  }
  });
 }
 async function launch(){
@@ -127,7 +153,7 @@ async function launch(){
   return {action:'deny'};
  });
  win.once('ready-to-show',()=>win.show());
- await win.loadURL(origin+'/');
+ await loadWorkspacePage(win);
 }
 if(!app.requestSingleInstanceLock())app.quit();
 else{

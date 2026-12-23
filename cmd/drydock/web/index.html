@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=inline-shell" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=dismiss-notice" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drydock</title>
 <script src="/theme.js?v=source-startup"></script><link rel="icon" type="image/svg+xml" href="/drydock.svg?v=3"><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=terminal-tab" defer></script><script src="/target-intent.js?v=deployment-choice-refinement" defer></script><script src="/chat-context.js?v=deployment-choice-refinement" defer></script><script src="/conversation.js?v=deployment-choice-refinement" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=project-memory"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=chat-reveal"><script src="/workbench.js?v=ssh-shell" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=cloud-connections" defer></script><script src="/ssh-setup.js?v=chat-reveal" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=deployment-choice-refinement" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=1" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js" defer></script><link rel="stylesheet" href="/workspace-polish.css"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/model-providers.js" defer></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=terminal-tab" defer></script><script src="/target-intent.js?v=deployment-choice-refinement" defer></script><script src="/chat-context.js?v=deployment-choice-refinement" defer></script><script src="/conversation.js?v=model-progress" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=project-memory"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=chat-reveal"><script src="/workbench.js?v=footer-connection" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=cloud-connections" defer></script><script src="/ssh-setup.js?v=chat-reveal" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=deployment-choice-refinement" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=native-sidebar-scroll" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js" defer></script><link rel="stylesheet" href="/workspace-polish.css?v=first-steps-right"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/first-steps.js?v=visible-chat" defer></script><script src="/model-progress.js" defer></script><script src="/model-providers.js?v=explicit-provider" defer></script></head>
 <body class="drydock-workbench-page"><template id="deployment-start-guide">
 <p>Start by describing your app, sharing a GitHub link, importing a ZIP, or choosing where it should run. Once the target is verified and the project source is previewed, we’ll plan the deployment together.</p>
 <div class="workflow-starters" role="group" aria-label="Ways to start">
@@ -15,7 +15,11 @@
 <div class="chat-layout sidebar-closed" id="project-workspace">
 <div class="workbench-bar"><span class="workbench-brand"><span class="product-mark"><img src="/drydock.svg?v=3" alt="" width="24" height="24"></span><span class="product-name">Drydock</span></span><button type="button" id="quick-open" title="Find workspace views"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class=""><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg><span>Go to a view…</span><kbd>⌘ / Ctrl K</kbd></button><div class="workbench-top-actions"><button id="terminal-tab" type="button" aria-controls="terminal-panel" aria-label="Open Terminal" title="Terminal"><svg class="chat-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button><button type="button" id="sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="workspace-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg></button></div></div>
 <nav class="workbench-actions" aria-label="Workspace panels"><button type="button" data-panel-toggle="files" aria-controls="panel-files" aria-expanded="false" aria-label="Files" title="Explorer: Project files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg><span class="activity-label" aria-hidden="true">Files</span></button><button type="button" data-panel-toggle="project" aria-controls="panel-project" aria-expanded="false" aria-label="Project" title="Project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/></svg><span class="activity-label" aria-hidden="true">Project</span></button><button type="button" id="deployment-map-rail" data-running="" data-panel-toggle="map" aria-controls="panel-map" aria-expanded="false" aria-label="Milestones" title="Deployment milestones"><svg class="map-base-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v3m0 4v3m5-12h8m-8 7h6m-6 7h8"/><circle cx="7" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="7" cy="19" r="2"/></svg><svg class="map-live-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2 4 2 4H5"/></svg><span class="activity-label" aria-hidden="true">Milestones</span></button><button type="button" data-panel-toggle="tools" aria-controls="panel-tools" aria-expanded="false" aria-label="Integrations" title="Integrations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h4v4h5v5h-4v7H9v-7H5V8h5z"/></svg><span class="activity-label" aria-hidden="true">Tools</span></button><button type="button" data-panel-toggle="connectors" aria-controls="panel-connectors" aria-expanded="false" aria-label="Connectors" title="Connectors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4"/></svg><span class="activity-label" aria-hidden="true">Connectors</span></button><button type="button" data-panel-toggle="cloud" aria-controls="panel-cloud" aria-expanded="false" aria-label="Cloud Platforms" title="Cloud Platforms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h11a4 4 0 0 0 .6-8A6.3 6.3 0 0 0 6.5 9 4.6 4.6 0 0 0 7 18Z"/></svg><span class="activity-label" aria-hidden="true">Cloud</span></button><button type="button" data-panel-toggle="status" aria-controls="panel-status" aria-expanded="false" aria-label="Server status" title="Server status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg><span class="activity-label" aria-hidden="true">Status</span></button><button type="button" id="terminal-toggle" aria-controls="terminal-panel" aria-label="Open Terminal tab" title="Terminal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span class="activity-label" aria-hidden="true">Terminal</span></button><button type="button" id="about-toggle" aria-haspopup="dialog" aria-controls="about-workflow" aria-label="About" title="About Drydock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span class="activity-label" aria-hidden="true">About</span></button><button type="button" data-panel-toggle="settings" aria-controls="panel-settings" aria-expanded="false" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="activity-label" aria-hidden="true">Settings</span></button></nav>
-<main class="chat-main" id="overview"><nav id="workspace-tabs" aria-label="Open workspace tabs"><button id="chat-tab" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chat-tab-icon"><path d="M18.5 16H10l-4.5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1Z"/><path d="M7 10h9"/></svg> Chat</button><span id="extra-tabs"></span><button id="setup-resume" class="setup-resume" type="button" aria-controls="setup-panel" aria-expanded="false" hidden><span aria-hidden="true">↗</span><strong>Resume /setup</strong><span id="setup-resume-provider"></span></button></nav><section id="chat-pane" class="conversation" aria-label="Drydock chat"><section id="active-source-card" aria-labelledby="active-source-title" hidden>
+<main class="chat-main" id="overview"><nav id="workspace-tabs" aria-label="Open workspace tabs"><button id="chat-tab" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chat-tab-icon"><path d="M18.5 16H10l-4.5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1Z"/><path d="M7 10h9"/></svg> Chat</button><span id="extra-tabs"></span><button id="setup-resume" class="setup-resume" type="button" aria-controls="setup-panel" aria-expanded="false" hidden><span aria-hidden="true">↗</span><strong>Resume /setup</strong><span id="setup-resume-provider"></span></button></nav><section id="chat-pane" class="conversation" aria-label="Drydock chat">
+<aside id="first-steps-note" class="first-steps-note" hidden role="status">
+ <span class="first-steps-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6h12m-12 6h12m-12 6h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+ <div><strong>First steps</strong><p>Connect an LLM and choose a deployment target below.</p></div>
+</aside><section id="active-source-card" aria-labelledby="active-source-title" hidden>
  <div class="active-source-copy"><p id="active-source-kind" class="chat-kicker"></p><h1 id="active-source-title"></h1><p id="active-source-next"></p></div>
  <div class="active-source-actions"><button id="active-source-continue" class="rail-action" type="button"></button><button id="active-source-files" class="rail-action" type="button">Open project files</button><button id="active-source-replace" class="rail-action" type="button">Replace with GitHub</button><button id="active-source-saved" class="rail-action" type="button">Saved projects</button></div>
  </section><div id="setup-thread" class="thread" role="log" aria-live="polite" aria-busy="true"><div id="chat-starters" class="welcome chat-welcome" hidden><span class="welcome-mark"><img src="/drydock.svg?v=3" alt="" width="24" height="24"></span><h1>What are we shipping?</h1><div data-deployment-start></div>
@@ -30,7 +34,7 @@
 <p>An existing server connects over SSH. Cloud account setup is separate and does not verify a deployment target.</p></section>
 <section class="start-help-section"><h3>Find help inside a feature</h3><p>Open Files, Terminal, or another panel and select Help for its guide. Use side chat if the guide doesn’t answer your question.</p></section></div>
 <div id="btw-thread" class="btw-thread" role="log" aria-live="polite" hidden></div>
-<div class="help-doc-actions"><button id="btw-next" class="rail-action" type="button">Show next step in main chat</button><button id="btw-chat-mode" type="button" class="rail-action">Ask in side chat</button></div>
+<div class="help-doc-actions"><button id="btw-chat-mode" type="button" class="rail-action">Ask in side chat</button><button id="btw-next" class="rail-action workbench-primary" type="button">Continue in Chat <span aria-hidden="true">→</span></button></div>
 <form id="btw-form" hidden><label class="sr-only" for="btw-input">Message side chat</label><input id="btw-input" maxlength="1800" placeholder="Ask for help…" autocomplete="off" required><button type="submit">Send</button></form>
 </section><section id="setup-panel" class="btw-panel setup-panel" aria-labelledby="setup-heading" hidden>
 <div class="btw-header"><div><span class="chat-kicker" id="setup-kicker">/SETUP · SIDE CHAT</span><h2 id="setup-heading">Cloud setup</h2></div><div class="setup-window-actions"><button id="setup-minimize" type="button" aria-label="Minimize cloud setup chat" title="Minimize setup">−</button><button id="setup-maximize" type="button" aria-label="Maximize cloud setup chat" title="Maximize setup" aria-pressed="false">⤢</button><button id="setup-close" type="button" aria-label="Close cloud setup chat" title="Close setup">×</button></div></div>
@@ -95,9 +99,9 @@
 <section id="panel-project" class="workbench-panel project-panel" aria-label="Project" hidden>
 <header class="project-panel-header"><h2>Projects</h2><button id="new-project" class="rail-action" type="button">New workspace</button></header>
 <p id="project-switch-note" class="muted" role="status" hidden></p>
-<div id="project-empty" class="project-empty"><strong>No active project</strong><p>Choose a saved project below, or start with a ZIP or GitHub link.</p><div class="project-file-shortcuts"><button id="project-start-chat" class="rail-action" type="button">Start in Chat</button><button type="button" class="rail-action" data-open-files-view="source">Import ZIP</button></div></div>
+<div id="project-empty" class="project-empty"><strong>No active project</strong><p>Choose a saved project below, or start with a ZIP or GitHub link.</p><div class="project-file-shortcuts workbench-action-row"><button type="button" class="rail-action" data-open-files-view="source">Import ZIP</button><button id="project-start-chat" class="rail-action workbench-primary" type="button">Start in Chat</button></div></div>
 <section id="project-active" class="project-tracker" aria-labelledby="project-title" hidden><p class="chat-kicker">CURRENT PROJECT</p>
-<h3 id="project-title">Deployment plan</h3><div class="project-file-shortcuts"><button id="project-next-step" class="rail-action" type="button">Start workflow</button><button type="button" class="rail-action" data-open-files-view="source">Project files ↗</button><button type="button" class="rail-action" data-open-files-view="deploy">Deployment files ↗</button></div>
+<h3 id="project-title">Deployment plan</h3><div class="project-file-shortcuts workbench-action-row"><button type="button" class="rail-action" data-open-files-view="source">Project files</button><button type="button" class="rail-action" data-open-files-view="deploy">Deployment files</button><button id="project-next-step" class="rail-action workbench-primary" type="button">Start workflow</button></div>
 <div class="plan-memory-card"><button type="button" id="project-clear-memory" class="rail-action" hidden>Start a blank plan</button><details id="project-memory" class="project-memory" open><summary class="project-disclosure"><span>Plan memory</span></summary>
 <div id="project-memory-summary"></div>
 <form id="project-memory-form" hidden><label for="project-memory-note">Handoff note</label>
@@ -108,18 +112,28 @@
 <button id="delete-project" class="project-delete" type="button" hidden>Delete project…</button></section>
 <details class="workspace-group project-saved" open><summary class="project-disclosure"><span>Saved projects</span></summary><ol id="recent-projects" aria-label="Saved workspaces"></ol></details>
 </section>
-<section id="panel-map" class="workbench-panel task-map-panel" aria-label="Milestones" hidden><header class="deployment-map-header"><h2>Milestones</h2><div id="deployment-map-views" role="tablist" aria-label="Milestone views"><button id="map-progress-tab" type="button" role="tab" aria-selected="true" aria-controls="map-progress-view">Progress</button><button id="map-plan-tab" type="button" role="tab" aria-selected="false" aria-controls="map-plan-view" tabindex="-1">Plan</button></div></header><div id="map-progress-view" role="tabpanel" aria-labelledby="map-progress-tab"><header class="milestones-header"><p id="milestone-live" role="status"></p></header><div id="milestone-stage-list"></div><details class="workspace-group project-milestones"><summary class="project-disclosure"><span>Plan task checklist</span></summary><ol id="project-stages" aria-label="Deployment plan tasks"></ol></details><button id="milestone-chat-next" class="rail-action" type="button">Continue in Chat</button></div><div id="map-plan-view" role="tabpanel" aria-labelledby="map-plan-tab" hidden><div id="task-map-body"></div></div></section>
+<section id="panel-map" class="workbench-panel task-map-panel" aria-label="Milestones" hidden><header class="deployment-map-header"><h2>Milestones</h2><div id="deployment-map-views" role="tablist" aria-label="Milestone views"><button id="map-progress-tab" type="button" role="tab" aria-selected="true" aria-controls="map-progress-view">Progress</button><button id="map-plan-tab" type="button" role="tab" aria-selected="false" aria-controls="map-plan-view" tabindex="-1">Plan</button></div></header><div id="map-progress-view" role="tabpanel" aria-labelledby="map-progress-tab"><header class="milestones-header"><p id="milestone-live" role="status"></p></header><div id="milestone-stage-list"></div><details class="workspace-group project-milestones">
+ <summary class="project-disclosure milestone-checklist-toggle">
+  <svg class="milestone-checklist-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 1.5 1.5L8 6m2 1h10M4 12l1.5 1.5L8 11m2 1h10M4 17l1.5 1.5L8 16m2 1h10"/></svg>
+  <span>Plan checklist</span>
+  <svg class="milestone-checklist-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+ </summary>
+ <ol id="project-stages" aria-label="Deployment plan tasks"></ol>
+</details>
+<div class="milestone-actions">
+ <button id="milestone-chat-next" class="rail-action workbench-primary" type="button">Continue in Chat <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+</div></div><div id="map-plan-view" role="tabpanel" aria-labelledby="map-plan-tab" hidden><div id="task-map-body"></div></div></section>
 <section id="panel-tools" class="workbench-panel" aria-label="Integrations" hidden>
 <div class="integration-hero">
 <p class="integration-eyebrow">WORKSPACE TOOLKIT</p><h2>Integrations</h2>
 <p>Find the tools you need to build, ship, and monitor your app.</p>
-<div class="integration-hero-actions"><button type="button" id="integration-browse">Browse all tools <span aria-hidden="true">↗</span></button><button type="button" id="integration-show-pins"><span aria-hidden="true">★</span> <span id="integration-pin-count">Pinned</span></button></div>
+<div class="integration-hero-actions workbench-action-row"><button type="button" id="integration-show-pins" class="rail-action"><span aria-hidden="true">★</span> <span id="integration-pin-count">Pinned</span></button><button type="button" id="integration-browse" class="rail-action workbench-primary">Browse tools</button></div>
 </div>
 <div class="integration-connection" id="integration-connection" data-state="no-target">
 <span class="integration-signal" aria-hidden="true"></span><div><strong id="integration-connection-name">No target selected</strong><small id="integration-connection-detail">Choose a server to check installed tools.</small></div>
 <button type="button" id="integration-connection-action">Choose target</button>
 </div>
-<div id="tools-gate" class="panel-gate" hidden><p id="tools-gate-description"></p><div class="gate-actions"><button id="tools-next-step" class="rail-action" type="button">Show next step in chat</button><button class="rail-action" type="button" data-help-feature="integrations">Tools help guide</button></div></div>
+<div id="tools-gate" class="panel-gate" hidden><p id="tools-gate-description"></p><div class="gate-actions workbench-action-row"><button class="rail-action" type="button" data-help-feature="integrations">Tools guide</button><button id="tools-next-step" class="rail-action workbench-primary" type="button">Next in Chat</button></div></div>
 <section class="tool-catalog" aria-labelledby="tool-catalog-title"><h2 id="tool-catalog-title">Project tools</h2><div id="integration-project-picks"></div><div id="tool-list"></div></section>
 <div class="integration-categories" aria-labelledby="integration-categories-title"><h3 id="integration-categories-title">Explore by category</h3><div class="integration-tiles">
 <button type="button" class="integration-tile" data-integrations-group="code"><span class="integration-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6 3 12l5 6m8-12 5 6-5 6m-3-14-2 16"/></svg></span><span class="integration-tile-name">Source & runtimes</span><small>Git, Python, Go</small></button>
@@ -137,12 +151,20 @@
 <button id="integration-reload" type="button" class="rail-action" hidden>Retry tool library</button>
 <div id="integration-items" aria-label="Available integrations"></div><nav id="integrations-page" class="integration-pagination" aria-label="Tool results pages" hidden><button id="integrations-prev" class="rail-action" type="button">Previous</button><span id="integrations-page-range" role="status"></span><button id="integrations-next" class="rail-action" type="button">Next</button></nav>
 </div></details></section>
-<section id="panel-connectors" class="workbench-panel" aria-label="Connectors" hidden><h2>Connectors</h2><p id="connector-sidebar-note" class="muted">Add or check a connection in Drydock Desktop.</p><div id="connector-session-list"></div><button id="new-connector" type="button" class="rail-action" hidden>New connection</button><button id="connector-cloud-profiles" type="button" class="rail-action">AWS and SSH profiles</button></section><section id="panel-cloud" class="workbench-panel cloud-panel" aria-label="Cloud Platforms" hidden>
-<div class="cloud-intro"><h2>Connections</h2></div>
+<section id="panel-connectors" class="workbench-panel" aria-label="Connectors" hidden>
+<header class="connector-panel-header">
+ <h2>Connectors</h2>
+ <button id="new-connector" type="button" class="rail-action workbench-primary" aria-haspopup="dialog" aria-controls="connectors-dialog" hidden><span aria-hidden="true">+</span> New connection</button>
+</header>
+<p id="connector-sidebar-note" class="muted">Use Drydock Desktop to add secure connections.</p>
+<div id="connector-session-list" aria-live="polite"></div>
+<button id="connector-cloud-profiles" type="button" class="rail-action workbench-text-action" aria-controls="panel-cloud">AWS and SSH profiles <span aria-hidden="true">→</span></button>
+</section><section id="panel-cloud" class="workbench-panel cloud-panel" aria-label="Cloud Platforms" hidden>
+<header class="connection-panel-header"><h2>Connections</h2><p>Choose how Drydock connects.</p></header>
 <details id="ssh-setup" class="cloud-card ssh-wizard cloud-route">
-<summary><span><strong>SSH connections</strong><small>Connect to an existing server</small></span></summary>
+<summary><span class="connection-route-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 10l2 2-2 2m5 0h5"/></svg></span><span class="connection-route-copy"><strong>SSH servers</strong><small>Connect to a server you already have.</small></span></summary>
 <div class="cloud-route-body">
-<label for="ssh-platform">Profile type</label><select id="ssh-platform"><option value="server">Linux server</option><option value="aws">AWS VM</option><option value="azure">Azure VM</option></select>
+<label for="ssh-platform">Server type</label><select id="ssh-platform"><option value="server">Linux server</option><option value="aws">AWS VM</option><option value="azure">Azure VM</option></select>
 <section id="ssh-saved-profile" class="ssh-saved-card" aria-label="Saved SSH profile" hidden></section>
 <dialog id="ssh-forget-dialog" class="delete-dialog" aria-labelledby="ssh-forget-title" aria-describedby="ssh-forget-note">
  <h2 id="ssh-forget-title">Forget saved connection?</h2>
@@ -157,7 +179,7 @@
 <label for="ssh-port">SSH port</label><input id="ssh-port" type="number" min="1" max="65535" value="22" required>
 <label for="ssh-auth">Sign-in method</label><select id="ssh-auth"><option value="agent">Local SSH agent</option><option value="key">Local private key file</option><option value="provider">No SSH credential yet</option></select>
 <p id="ssh-auth-note" class="muted"></p></details>
-<div class="ssh-form-actions"><button type="submit" class="rail-action cloud-primary" id="ssh-generate">Next: verify connection</button></div>
+<div class="ssh-form-actions"><button type="submit" class="rail-action workbench-primary" id="ssh-generate">Review connection</button></div>
 </form>
 <div id="ssh-provider-help" hidden></div>
 <button id="ssh-guide-reopen" class="rail-action" type="button" hidden>Open SSH connection guide ↗</button></details>
@@ -172,7 +194,7 @@
 </ul></details>
 </div></details>
 <details id="cloud-account-options" class="cloud-card cloud-route">
-<summary><span><strong>Cloud accounts</strong><small>AWS, Azure, and Google Cloud</small></span></summary>
+<summary><span class="connection-route-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 18h11a4 4 0 0 0 .6-8A6 6 0 0 0 6.5 9 4.6 4.6 0 0 0 6 18Z"/></svg></span><span class="connection-route-copy"><strong>Cloud accounts</strong><small>Check AWS access or find provider setup guides.</small></span></summary>
 <div class="cloud-route-body">
 <div class="cloud-picker" role="group" aria-label="Cloud providers">
 <button type="button" data-cloud-provider="aws" aria-controls="cloud-aws" aria-pressed="true">AWS</button>
@@ -183,8 +205,8 @@
 <section class="cloud-account-card">
 <div class="cloud-card-head"><h3>AWS Identity Center</h3><span id="aws-profile-badge" class="cloud-badge">Read-only</span></div>
 
-<div class="cloud-profile-status"><p id="aws-profile-status" class="muted" role="status">Waiting to check local profiles.</p><button id="aws-profiles-reload" type="button" class="rail-action">Refresh profiles</button></div>
-<details id="aws-first-setup" class="cloud-setup"><summary>How to sign in with AWS</summary>
+<div class="cloud-profile-status"><p id="aws-profile-status" class="muted" role="status">Waiting to check local profiles.</p><button id="aws-profiles-reload" type="button" class="rail-action" aria-describedby="aws-profile-status">Refresh profiles</button></div>
+<details id="aws-first-setup" class="cloud-setup"><summary>Set up an SSO profile <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
 <p class="muted">Run these on the computer running Drydock, not in an SSH session. After browser sign-in, return here and refresh profiles.</p>
 <ol class="cloud-steps"><li><span>Configure a named profile</span><code>aws configure sso</code></li>
 <li><span>Sign in through AWS</span><code>aws sso login --profile PROFILE_NAME</code></li>
@@ -194,7 +216,7 @@
 <form id="aws-account-form" hidden>
 <label for="aws-profile">Local SSO profile</label><select id="aws-profile" required></select>
 <label for="aws-region">AWS region</label><input id="aws-region" type="text" maxlength="35" placeholder="us-east-1" spellcheck="false" autocapitalize="none" required>
-<button id="aws-account-check" type="submit" class="rail-action cloud-primary">Check AWS account</button>
+<div class="workbench-action-row"><button id="aws-account-check" type="submit" class="rail-action workbench-primary">Check AWS account</button></div>
 </form>
 <dl id="aws-account-result" class="cloud-result" role="status" hidden></dl>
 
@@ -211,34 +233,41 @@
 <button id="cloud-setup-chat" class="rail-action cloud-setup-shortcut" type="button">Get setup help in Chat</button>
 </div></details>
 <details id="cloud-local" class="cloud-card cloud-route">
-<summary><span><strong>This computer</strong><small>Use a local target</small></span></summary>
-<div class="cloud-route-body"><button type="button" class="rail-action cloud-ssh-check" data-cloud-target="local">Check this computer</button><p class="cloud-ssh-result muted" role="status"></p></div>
+<summary><span class="connection-route-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v12H3zM8 21h8m-4-4v4"/></svg></span><span class="connection-route-copy"><strong>This computer</strong><small>Check this machine as a deployment target.</small></span></summary>
+<div class="cloud-route-body"><div class="workbench-action-row"><button type="button" class="rail-action workbench-primary cloud-ssh-check" data-cloud-target="local">Check this computer</button><p class="cloud-ssh-result muted" role="status"></p></div></div>
 </details>
 </section>
-<section id="panel-status" class="workbench-panel" aria-label="Server status" hidden><h2>Server status</h2><section class="target-section" aria-label="Server connection"><h2 class="sidebar-title">Selected server</h2><div class="target-state"><strong id="selected-server">No server selected</strong><small id="connection-state" role="status">Not checked</small></div></section><details id="server-status" class="server-waterfall" open><summary id="waterfall-summary">Server status</summary><ol id="waterfall-stages"><li class="muted">Type a target in chat to check its status.</li></ol></details></section>
+<section id="panel-status" class="workbench-panel" aria-label="Server status" hidden>
+ <h2>Server status</h2>
+ <section class="target-section" aria-label="Server connection">
+  <div class="target-state"><strong id="selected-server">No server selected</strong><small id="connection-state" role="status" hidden></small></div>
+  <div id="server-status-empty"><p class="muted">Choose a target in Chat to check its connection, or open Connections.</p><div class="workbench-action-row"><button type="button" id="server-status-choose" class="rail-action workbench-primary">Open Connections</button></div></div>
+ </section>
+ <details id="server-status" class="server-waterfall" hidden><summary id="waterfall-summary" class="workbench-disclosure"><span>Connection checks</span><svg class="workbench-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><ol id="waterfall-stages"></ol></details>
+</section>
 <section id="panel-settings" class="workbench-panel" aria-label="Settings" hidden>
 <h2>Settings</h2>
 <section class="settings-card" aria-labelledby="settings-appearance-title">
  <h3 id="settings-appearance-title">Appearance</h3>
  <div class="theme-choices" role="group" aria-label="Color theme"><button type="button" data-drydock-theme="light" aria-pressed="true">Light</button><button type="button" data-drydock-theme="dark" aria-pressed="false">Dark</button></div>
 </section>
-<section class="settings-card" aria-labelledby="settings-connectors-title"><h3 id="settings-connectors-title">Secure connections</h3><button id="open-connectors" type="button" class="rail-action" hidden>Open Connectors</button></section><section class="settings-card" aria-labelledby="settings-model-title">
+<section class="settings-card" aria-labelledby="settings-model-title">
  <h3 id="settings-model-title">Model connection</h3>
- <p class="muted">Test the selected language model with a sample prompt. No project or server data is included.</p>
- <button id="check-model-connection" type="button" class="rail-action">Check model connection</button>
- <p id="model-connection-status" class="muted settings-status" role="status">Not checked this session.</p><details id="model-provider-settings" class="settings-model-provider" hidden>
-<summary>Configure a provider <span aria-hidden="true">›</span></summary>
-<p id="model-provider-active" class="muted" role="status"></p>
+ <p id="model-provider-active" class="muted" role="status">No LLM connected.</p>
+ <button id="check-model-connection" type="button" class="rail-action workbench-secondary">Check LLM connection</button>
+ <p id="model-connection-status" class="muted settings-status" role="status"></p>
+</section>
+<details id="model-provider-settings" class="settings-card settings-model-provider" hidden>
+<summary class="workbench-disclosure"><span class="settings-provider-heading"><strong>Choose a provider</strong><small>Set up and test an LLM for Chat.</small></span><svg class="workbench-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
 <form id="model-provider-form" autocomplete="off">
-<label for="model-provider">Provider<select id="model-provider"><option value="openai">OpenAI</option><option value="anthropic">Claude (Anthropic)</option><option value="openrouter">OpenRouter</option><option value="compatible">OpenAI-compatible / local</option></select></label>
+<label for="model-provider">Provider<select id="model-provider" required><option value="" selected disabled>Select a provider</option><option value="openai">OpenAI</option><option value="anthropic">Claude (Anthropic)</option><option value="openrouter">OpenRouter</option><option value="compatible">OpenAI-compatible / local</option></select></label>
 <label for="model-provider-base" hidden>API base URL<input id="model-provider-base" type="url" maxlength="350" placeholder="http://127.0.0.1:11434/v1"></label>
 <label for="model-provider-id">Model ID<input id="model-provider-id" type="text" maxlength="130" required autocomplete="off" spellcheck="false"></label>
 <label for="model-provider-token">API key or token<input id="model-provider-token" type="password" maxlength="1024" autocomplete="off"></label>
-<p class="muted">Testing sends only a sample prompt. Use for Chat sends Chat and relevant project context to the selected provider. Keys stay in memory for this Desktop session.</p>
-<div class="settings-model-actions"><button id="model-provider-test" type="submit" class="rail-action">Test this provider</button><button id="model-provider-apply" type="button" class="rail-action" hidden>Use for Chat</button><button id="model-provider-reset" type="button" class="rail-action" hidden>Use local gateway</button></div>
+<p class="muted">The test sends only a sample. Switching providers shares Chat and relevant project context. Keys stay in memory for this session.</p>
+<div class="settings-model-actions"><button id="model-provider-test" type="submit" class="rail-action workbench-secondary workbench-primary">Test provider</button><button id="model-provider-apply" type="button" class="rail-action workbench-primary" hidden>Use for Chat</button><button id="model-provider-reset" type="button" class="rail-action workbench-secondary" hidden>Disconnect</button></div>
 <p id="model-provider-status" class="muted settings-status" role="status"></p>
 </form></details>
-</section>
 <section class="settings-card" aria-labelledby="settings-updates-title">
  <h3 id="settings-updates-title">App updates</h3>
  <button id="check-app-update" type="button" class="rail-action">Check for updates</button>
@@ -247,7 +276,8 @@
 </section>
 <section id="local-build-settings" class="settings-card" aria-labelledby="settings-local-build-title" hidden>
  <h3 id="settings-local-build-title">Local development build</h3>
- <button id="refresh-local-build" type="button" class="rail-action"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-2 5" stroke-linecap="round" stroke-linejoin="round"/></svg> Refresh local build</button>
+ <button id="refresh-local-build" type="button" class="rail-action" aria-describedby="local-build-status"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-2 5" stroke-linecap="round" stroke-linejoin="round"/></svg> Refresh local build</button>
+ <button id="refresh-open-terminal" type="button" class="rail-action" hidden>Go to Terminal</button>
  <p id="local-build-status" class="muted settings-status" role="status">Loads a newly built copy from this computer. Reloading clears open chat and Terminal history, but keeps saved projects and files.</p>
 </section>
 <section class="settings-card" aria-labelledby="settings-activity-title">
@@ -255,16 +285,26 @@
  <p class="muted">Review recorded workspace updates without leaving Drydock.</p><button id="workbench-activity-open" class="rail-action" type="button" aria-haspopup="dialog" aria-controls="workbench-activity-dialog">Open activity log</button>
 </section>
 <button id="export-legacy-drafts" type="button" class="rail-action" hidden>Export older unassigned drafts</button>
-<details class="workspace-group integration-settings settings-card">
- <summary><span><strong>Tool settings</strong><small>Manage pinned tools and open the tool library</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary><div class="workspace-group-body">
-  <p id="integration-settings-note" class="muted">Pinned tools stay in this browser. Pins do not install tools or approve changes.</p>
-  <button type="button" id="integration-open-settings" class="rail-action">Open tool library</button>
- </div>
-</details>
 </section>
 </aside>
 <div class="rail-splitter" data-rail="right" role="separator" hidden tabindex="0" aria-label="Resize workspace sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
-<div class="workbench-status"><button type="button" id="status-target" title="Set up a deployment target"><span aria-hidden="true">◉</span> <span id="status-target-text">Choose a deployment target</span><span id="status-connection-text" aria-live="polite" hidden></span></button><span class="workbench-host">Drydock running</span><button type="button" id="help-launcher" aria-controls="btw-panel" aria-expanded="false" aria-label="Open Help guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10h7m6-1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v2l-3-2"/></svg><span>Help</span></button></div></div>
+<div class="workbench-status"><div class="workbench-status-start">
+ <button type="button" id="status-target" title="Choose a deployment target" aria-label="Choose a deployment target"><svg class="footer-status-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/></svg><span id="status-target-text">Choose target</span><span id="status-connection-text" aria-live="polite" hidden></span></button>
+ <button type="button" id="status-model" data-ready="checking" aria-controls="panel-settings" title="Open Model Connection settings" aria-label="Connect LLM" hidden><svg class="footer-status-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/></svg><span id="status-model-text" aria-live="polite">Connect LLM</span></button>
+ <span id="status-model-progress" hidden role="status"><span class="model-progress-spinner" aria-hidden="true"></span><span id="status-model-progress-text"></span></span>
+</div><span class="workbench-host">Drydock running<span id="running-build" hidden></span></span>
+<div class="footer-update-tools" role="group" aria-label="Build and updates">
+ <button type="button" id="footer-refresh-build" aria-label="Refresh local build" title="Refresh local build" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5m5 0a8 8 0 1 0-2 5"/></svg></button>
+ <button type="button" id="footer-check-update" aria-label="Check GitHub for updates" title="Check GitHub for updates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg></button>
+ <div id="footer-update-feedback" hidden>
+  <span class="footer-feedback-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/></svg></span>
+  <strong id="footer-update-heading">App updates</strong><p id="footer-update-status" role="status"></p>
+  <button type="button" id="footer-update-dismiss" aria-label="Dismiss update status" title="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  <button type="button" class="rail-action" id="footer-update-terminal" hidden>Go to Terminal</button>
+  <a id="footer-update-release" href="https://github.com/Dibae101/drydock/releases" target="_blank" rel="noopener noreferrer" hidden>View release ↗</a>
+ </div>
+</div>
+<button type="button" id="help-launcher" aria-controls="btw-panel" aria-expanded="false" aria-label="Open Help guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10h7m6-1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v2l-3-2"/></svg><span>Help</span></button></div></div>
 <dialog id="about-workflow" class="about-workflow" aria-labelledby="about-title" aria-describedby="about-intro">
 <div class="about-header"><div><p class="chat-kicker">DRYDOCK WORKBENCH</p><h2 id="about-title">From repository to running service</h2><p id="about-intro">Explore each stage to see the expected evidence, supported actions, and tools you can choose.</p></div><button type="button" id="about-close" aria-label="Close About Drydock">×</button></div>
 <div class="about-layout">
@@ -276,7 +316,7 @@
 <div id="about-tools" aria-label="Tools for this stage"></div>
 </section>
 </div>
-<div class="about-footer"><p>Guidance is not execution. An installed tool is not a deployed application.</p><button type="button" class="rail-action" data-help-feature="workflow">Ask about this map</button><button type="button" id="about-open-tools" class="rail-action">Open tool library</button></div>
+<div class="about-footer"><p>Guidance is not execution. An installed tool is not a deployed application.</p><div class="about-footer-actions workbench-action-row"><button type="button" class="rail-action" data-help-feature="workflow">Ask about this map</button><button type="button" id="about-open-tools" class="rail-action workbench-primary">Open tool library</button></div></div>
 </dialog>
 <dialog id="view-picker" class="view-picker" aria-labelledby="view-title">
  <header class="view-picker-header"><div><h2 id="view-title">Go to a view</h2><p>Jump to any part of Drydock.</p></div><form method="dialog"><button type="submit" aria-label="Close quick open" title="Close">×</button></form></header>
@@ -327,7 +367,7 @@
   <div id="connector-fields"></div>
   <div class="connector-session-note"><span aria-hidden="true">◷</span><p>Credentials stay in this Desktop session for up to 30 minutes. Staging does not sign in, install, or deploy.</p></div>
   <p id="connector-status" role="status"></p>
-  <div class="connector-footer"><button id="connector-reuse" type="button" class="rail-action" hidden></button><button id="connector-clear" type="button" class="rail-action" hidden>Clear staged</button><button id="connector-submit" type="submit" class="rail-action connector-primary" hidden>Stage credentials</button><button id="connector-verify" type="button" class="rail-action connector-primary" hidden>Verify sign-in</button></div>
+  <div class="connector-footer"><button id="connector-reuse" type="button" class="rail-action workbench-primary" hidden></button><button id="connector-clear" type="button" class="rail-action" hidden>Clear staged</button><button id="connector-submit" type="submit" class="rail-action connector-primary" hidden>Stage credentials</button><button id="connector-verify" type="button" class="rail-action connector-primary" hidden>Verify sign-in</button></div>
  </form>
 </div></dialog><dialog id="workbench-activity-dialog" class="connector-dialog workbench-activity-dialog" aria-labelledby="workbench-activity-title">
 <header class="connector-header">
@@ -339,4 +379,13 @@
  <div class="workbench-activity-toolbar"><p id="workbench-activity-status" role="status"></p><button id="workbench-activity-refresh" class="rail-action" type="button">Refresh</button></div>
  <ol id="workbench-activity-entries"></ol>
 </div>
-</dialog><dialog id="model-needed-dialog" class="delete-dialog" aria-labelledby="model-needed-title"><p class="chat-kicker">MODEL CONNECTION</p><h2 id="model-needed-title">Connect an LLM to continue</h2><p id="model-needed-status"></p><p>Your message is still in the composer. Nothing was sent.</p><div class="delete-actions"><button type="button" id="model-needed-cancel" class="rail-action">Not now</button><button type="button" id="model-needed-settings" class="rail-action connector-primary">Open Model connection</button></div></dialog></body></html>
+</dialog>
+<dialog id="model-needed-dialog" class="connector-dialog model-needed-dialog" aria-labelledby="model-needed-title" aria-describedby="model-needed-status">
+ <header class="connector-header">
+  <span class="connector-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="12" rx="3"/><path d="M8 10h8m-8 3h5m-5 4-2 3v-3"/></svg></span>
+  <div><h2 id="model-needed-title">Connect an LLM</h2><p id="model-needed-status">Your draft stays in Chat.</p></div>
+  <button type="button" id="model-needed-cancel" class="rail-action connector-close" aria-label="Close model connection prompt">×</button>
+ </header>
+ <footer class="model-needed-actions"><button type="button" id="model-needed-settings" class="rail-action workbench-primary" autofocus>Open settings</button></footer>
+</dialog>
+</body></html>

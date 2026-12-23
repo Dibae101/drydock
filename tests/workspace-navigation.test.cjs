@@ -98,5 +98,25 @@ test('Terminal is in the header immediately before the sidebar toggle, and Progr
  const toolbar=html.slice(html.indexOf('class="workbench-top-actions"'),html.indexOf('class="workbench-actions"'));
  assert.ok(toolbar.indexOf('id="terminal-tab"')>=0);
  assert.ok(toolbar.indexOf('id="terminal-tab"')<toolbar.indexOf('id="sidebar-toggle"'));
- assert.match(html,/id="milestone-chat-next"[^>]*>Continue in Chat<\/button><\/div><div id="map-plan-view"/);
+ assert.match(html,/id="milestone-chat-next"[^>]*>Continue in Chat\s+<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><\/button>\s*<\/div><\/div><div id="map-plan-view"/);
+});
+
+test('panel actions stay grouped, guide text stays visible, and sidebars keep native scrolling',()=>{
+ const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ const app=fs.readFileSync('cmd/drydock/web/app.js','utf8');
+ const scroll=fs.readFileSync('cmd/drydock/web/scroll-controls.js','utf8');
+ assert.match(html,/class="project-file-shortcuts workbench-action-row"[^>]*>[\s\S]*?id="project-start-chat" class="rail-action workbench-primary"/);
+ assert.match(html,/class="integration-hero-actions workbench-action-row"[^>]*>[\s\S]*?id="integration-browse" class="rail-action workbench-primary"/);
+ assert.match(html,/class="gate-actions workbench-action-row"[^>]*>[\s\S]*?id="tools-next-step" class="rail-action workbench-primary"/);
+ assert.match(html,/class="about-footer-actions workbench-action-row"[^>]*>[\s\S]*?id="about-open-tools" class="rail-action workbench-primary"/);
+ assert.match(html,/id="server-status-empty"[\s\S]*?<details id="server-status"[^>]*hidden>/);
+ assert.match(html,/id="waterfall-summary" class="workbench-disclosure"/);
+ assert.match(html,/Choose a provider<\/strong><small>[^<]+<\/small><\/span><svg class="workbench-chevron"/);
+ assert.match(app,/emptyServerStatus\.hidden=true;\s*waterfall\.hidden=false;/);
+ assert.doesNotMatch(scroll,/'workspace-sidebar'|'btw-guide'|'setup-guide'/);
+});
+
+test('the final model script cannot swallow the workspace body',()=>{
+ const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ assert.match(html,/<script src="\/model-providers\.js(?:\?[^"\s<>]+)?" defer><\/script><\/head>\s*<body\b[^>]*>/);
 });

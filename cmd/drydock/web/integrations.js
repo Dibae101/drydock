@@ -405,7 +405,7 @@
   if(project.target&&!verified()){checkTarget(project.target,{quiet:true});return;}
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
  });
- document.getElementById('integration-open-settings').addEventListener('click',()=>{
+ document.addEventListener('drydock:open-tool-library',()=>{
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));openLibrary();
  });
  new MutationObserver(()=>{if(!panel.hidden&&!failed)load();}).observe(panel,{attributes:true,attributeFilter:['hidden']});

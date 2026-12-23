@@ -154,7 +154,7 @@
   if(document.activeElement===document.body||dialog.contains(document.activeElement))trigger.focus();
  });
  document.getElementById('about-open-tools').addEventListener('click',()=>{
-  dialog.close();document.getElementById('integration-open-settings').click();
+  dialog.close();document.dispatchEvent(new Event('drydock:open-tool-library'));
  });
  show(0,true);
 }

@@ -87,6 +87,29 @@ func resolveModelProvider(in modelProviderInput) (modelProvider, bool) {
 	return modelProvider{in.Provider, base + suffix, in.Model, in.Token}, true
 }
 
+// The local gateway must give up before Drydock's own HTTP client does.
+func setMuseWait(req *http.Request, test bool) {
+	if test {
+		req.Header.Set("x-muse-timeout-ms", "50000")
+	} else {
+		req.Header.Set("x-muse-timeout-ms", "85000")
+	}
+}
+
+func modelHTTPError(status int) error {
+	if status == http.StatusRequestTimeout || status == http.StatusGatewayTimeout {
+		return context.DeadlineExceeded
+	}
+	return errProviderUnavailable
+}
+
+func modelIOError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return err
+	}
+	return errProviderUnavailable
+}
+
 func (p modelProvider) complete(r *http.Request, client *http.Client, turns []chatTurn, test bool) (string, error) {
 	msg := map[string]any{"model": p.model, "stream": false}
 	if p.name == "anthropic" {
@@ -131,20 +154,23 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 	} else if p.token != "" {
 		req.Header.Set("Authorization", "Bearer "+p.token)
 	}
+	if p.name == "compatible" && p.endpoint == museGatewayURL {
+		setMuseWait(req, test)
+	}
 	res, err := client.Do(req)
 	if err != nil {
-		return "", errProviderUnavailable
+		return "", modelIOError(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", errProviderUnavailable
+		return "", modelHTTPError(res.StatusCode)
 	}
 	var reply struct {
 		Choices []struct{ Message chatTurn }
 		Content []struct{ Type, Text string }
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply) != nil {
-		return "", errProviderUnavailable
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply); err != nil {
+		return "", modelIOError(err)
 	}
 	var text string
 	if p.name == "anthropic" {
@@ -177,27 +203,41 @@ func (m *modelConnection) completion(fallback textChat, client *http.Client, req
 		m.Lock()
 		active, ready := m.active, m.ready
 		m.Unlock()
-		if requireReady && !ready {
+		if requireReady && (active == nil || !ready) {
 			return "", errModelConnectionRequired
 		}
 		if active == nil {
+			if fallback == nil {
+				return "", errModelConnectionRequired
+			}
 			return fallback(r, turns)
 		}
 		return active.complete(r, client, turns, false)
 	}
 }
 
-func (m *modelConnection) checkReceipt() func(bool) {
+func (m *modelConnection) checkTarget(fallback textChat, client *http.Client) modelCheckTarget {
 	m.Lock()
 	active, version := m.active, m.version
 	m.Unlock()
-	return func(ok bool) {
+	target := modelCheckTarget{complete: fallback, provider: "built-in"}
+	if fallback == nil {
+		target.provider = ""
+	}
+	if active != nil {
+		target.provider, target.model = active.name, active.model
+		target.complete = func(r *http.Request, turns []chatTurn) (string, error) {
+			return active.complete(r, client, turns, false)
+		}
+	}
+	target.record = func(ok bool) {
 		m.Lock()
 		defer m.Unlock()
 		if m.active == active && m.version == version {
 			m.ready = ok
 		}
 	}
+	return target
 }
 
 func (m *modelConnection) discardCandidate() {
@@ -268,7 +308,7 @@ func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool
 			m.version++
 			version := m.version
 			m.Unlock()
-			ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+			ctx, cancel := context.WithTimeout(r.Context(), modelTestDeadline)
 			defer cancel()
 			text, err := cfg.complete(r.WithContext(ctx), client, []chatTurn{{Role: "user", Content: "Reply with exactly DRYDOCK_OK and nothing else."}}, true)
 			m.Lock()
@@ -285,6 +325,8 @@ func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool
 							m.discardCandidate()
 						}
 					})
+				} else if errors.Is(err, context.DeadlineExceeded) {
+					state = "timeout"
 				} else if err == nil {
 					state = "unexpected"
 				}
@@ -294,7 +336,7 @@ func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool
 			bad()
 			return
 		}
-		out := map[string]any{"state": state, "activeProvider": "built-in", "canUse": m.pending != nil, "ready": m.ready}
+		out := map[string]any{"state": state, "activeProvider": "", "canUse": m.pending != nil, "ready": m.ready}
 		if m.active != nil {
 			out["activeProvider"] = m.active.name
 			out["activeModel"] = m.active.model

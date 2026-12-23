@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -114,5 +115,42 @@ func TestModelEndpointPolicyAndAnthropicFormat(t *testing.T) {
 	answer, err := p.complete(req, client, []chatTurn{{Role: "system", Content: "fixture system"}, {Role: "user", Content: "fixture user"}}, false)
 	if err != nil || answer != "fixture response" {
 		t.Fatal("Anthropic response not parsed")
+	}
+}
+
+func TestMuseCompatibleDeadlinesAndTimeoutReporting(t *testing.T) {
+	p, ok := resolveModelProvider(modelProviderInput{Provider: "compatible", BaseURL: "http://localhost:8780/v1", Model: "muse-spark-1.3"})
+	if !ok || p.endpoint != museGatewayURL {
+		t.Fatal("local gateway was not resolved")
+	}
+	for _, tc := range []struct {
+		name, header string
+		sample       bool
+		status       int
+		err          error
+	}{
+		{"sample transport timeout", "50000", true, 0, context.DeadlineExceeded},
+		{"chat gateway timeout", "85000", false, http.StatusGatewayTimeout, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := fixedClient(time.Second)
+			client.Transport = connectorTransport(func(r *http.Request) (*http.Response, error) {
+				if got := r.Header.Get("x-muse-timeout-ms"); got != tc.header {
+					t.Fatalf("wrong gateway timeout: %q", got)
+				}
+				if tc.err != nil {
+					return nil, tc.err
+				}
+				return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader("test fixture"))}, nil
+			})
+			r := httptest.NewRequest("POST", "http://127.0.0.1:8766", nil)
+			_, err := p.complete(r, client, []chatTurn{{Role: "user", Content: "sample"}}, tc.sample)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("deadline was hidden: %v", err)
+			}
+		})
+	}
+	if modelTestDeadline <= 50*time.Second || modelReplyDeadline <= 85*time.Second {
+		t.Fatal("Drydock must wait longer than the local gateway")
 	}
 }

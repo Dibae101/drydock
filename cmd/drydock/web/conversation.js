@@ -287,10 +287,21 @@ function showMessage(where,role,content,{follow=true}={}){
  followChatEnd(where,follow);
  return item;
 }
+const modelWorkLabels={
+ '/api/conversation':'Waiting for LLM…',
+ '/api/repo-review':'Reviewing source…',
+ '/api/agent/plan':'Preparing plan…',
+ '/api/cloud/setup-chat':'Waiting for LLM…',
+ '/api/troubleshoot':'Waiting for LLM…'
+};
 async function localPost(endpoint,body,signal){
- const r=await fetch(endpoint,{signal,method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
- if(!r.ok){const error=Error((await r.text()).trim());error.status=r.status;throw error;}
- return r.json();
+ const send=async()=>{
+  const r=await fetch(endpoint,{signal,method:'POST',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify(body)});
+  if(!r.ok){const error=Error((await r.text()).trim());error.status=r.status;throw error;}
+  return r.json();
+ };
+ return modelWorkLabels[endpoint]&&window.drydockModelProgress?
+  window.drydockModelProgress.track(modelWorkLabels[endpoint],send):send();
 }
 // Format the model's one closing question as a separate, accessible line.
 function renderDecisionReply(node,reply){
