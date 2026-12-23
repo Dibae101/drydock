@@ -158,5 +158,6 @@ function installManualTerminal(getWorkspace,origin,getEnginePath,getWorkspacePat
   if(paused&&pending<65536){paused=false;terminal.resume();}
  });
  app.on('will-quit',dispose);
+ return ()=>!!(terminal||view||opening);
 }
 module.exports={installManualTerminal};

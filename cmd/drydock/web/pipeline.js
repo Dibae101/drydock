@@ -1010,7 +1010,7 @@
    milestones:[...modelTaskNodes(key,choices,focus),...milestones],files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:planningSourceRevision()};
  }
- window.drydockWorkflow={confirmedIntegrationIDs,taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={confirmedIntegrationIDs,taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,acceptServerReuseChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
@@ -1121,14 +1121,14 @@
   const actions=add('div','',card,'chat-action-row');
   const sourceName=source==='refresh'?repo.split('/').at(-1):projectSourceLabel();
   const label=source==='refresh'?'Refresh '+sourceName+' preview':
-   source==='continue'?'Continue with '+sourceName:'Continue to project source';
+   source==='continue'?'Continue with '+sourceName:'Choose project source';
   action(actions,label,()=>{
    if(targetReview!==report||!targetNeedsReview()||project.repo!==repo||checkingTarget||lane.deployment.busy)return;
    targetReview=null;render();document.dispatchEvent(new Event('drydock:workflow-changed'));
    if(source==='refresh'){card.remove();void refreshSavedSource(repo);}
    else writeGuide();
   }).classList.add('chat-primary-action');
-  action(actions,'Open Server Status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}))).classList.add('chat-secondary-action');
+  action(actions,'Server status',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'status'}))).classList.add('chat-secondary-action');
   card.scrollIntoView({block:'nearest'});
  }
  function showToolReview(key,step,value){
@@ -1164,8 +1164,17 @@
   showMessage(thread,'user',userText);
   writeGuide();return true;
  }
+ function acceptServerReuseChoice(message){
+  if(typeof acceptsServerReuse!=='function'||!project.repoFresh||!project.probe?.reachable||project.pending)return false;
+  const key=planKey();if(!key)return false;
+  const choices=planChoices(key);
+  if(decisionFocus(key,choices)!=='infrastructure')return false;
+  const question=projectConversation.question(chatContext().scope)||savedPlanningQuestion(key,'infrastructure',choices);
+  return acceptsServerReuse(message,question)&&composeDeployment(message,{choices:{infrastructure:'existing'}});
+ }
  function acceptTypedChoice(message){
   if(message.includes('?'))return false;
+  if(acceptServerReuseChoice(message))return true;
   const composed=sequence();
   if(composed){
    const match=textByStep.flatMap(step=>step.choices.filter(([id,label])=>[id,label.toLowerCase()].includes(message.toLowerCase().trim())).map(([id])=>[step.id,id]));

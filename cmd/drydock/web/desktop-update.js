@@ -67,6 +67,45 @@
  button.addEventListener('click',()=>checkUpdate());
  shortcut.addEventListener('click',()=>checkUpdate(true));
 
+ const resetBridge=window.drydockWorkspaceReset;
+ const resetSection=get('settings-reset');
+ const resetButton=get('reset-drydock');
+ const resetStatus=get('reset-drydock-status');
+ let resetting=false;
+ async function resetWorkspace(reason,fromFooter=false){
+  if(resetting)return;
+  const localStatus=get('local-build-status');
+  const quick=get('footer-refresh-build');
+  const terminal=get('refresh-open-terminal');
+  const say=(message,needsTerminal=false)=>{
+   const status=reason==='settings'?resetStatus:localStatus;
+   status.textContent=message;
+   if(fromFooter)report(quick,message,{terminal:needsTerminal});
+  };
+  if(window.drydockTerminal?.hasManualShell?.()){
+   if(reason==='development')terminal.hidden=false;
+   say('End the open shell in Terminal before resetting.',true);return;
+  }
+  if(checkingTarget||lane.deployment.busy||lane.side.busy||window.drydockTerminal?.isBusy?.()||
+     get('model-provider-test')?.disabled||get('check-model-connection')?.disabled){
+   say('Wait for the active check to finish before resetting.');return;
+  }
+  terminal.hidden=true;
+  resetting=true;resetButton.disabled=true;quick.disabled=true;get('refresh-local-build').disabled=true;
+  try{
+   const response=await resetBridge.reset(reason);
+   if(response?.status==='reset')return;
+   say(({cancelled:'Reset cancelled. Nothing changed.',busy:'Finish active work or close Terminal before resetting.',missing:'No ready local build was found.',unavailable:'Reset isn’t available in this window.'})[response?.status]||'Drydock couldn’t finish resetting. Reopen the app before trying again.');
+  }catch(error){
+   if(/no handler registered/i.test(error?.message||''))say('Quit Drydock completely (⌘Q on Mac), then reopen it to load Reset. Nothing was cleared.');
+   else say('Drydock couldn’t start the reset. Try again after reopening the app.');
+  }
+  finally{resetting=false;resetButton.disabled=false;quick.disabled=false;get('refresh-local-build').disabled=false;}
+ }
+ if(resetBridge&&resetSection&&resetButton){
+  resetSection.hidden=false;
+  resetButton.addEventListener('click',()=>resetWorkspace('settings'));
+ }
  const local=window.drydockLocalBuild;
  if(local){
   const section=get('local-build-settings'),refresh=get('refresh-local-build'),quick=get('footer-refresh-build');
@@ -74,6 +113,10 @@
   terminal.addEventListener('click',()=>get('terminal-tab').click());
   section.hidden=quick.hidden=false;
   let refreshing=false;
+  if(resetBridge){
+   localStatus.textContent='Refresh loads the local build and starts a clean test workspace after confirmation.';
+   quick.title='Refresh local build and reset test workspace';
+  }
   const restoreKey='drydock:local-build-refreshed';
   const validPanels=new Set(['files','project','map','tools','connectors','cloud','status','settings']);
   const knownDetails=['model-provider-settings','project-memory','ssh-setup','cloud-account-options','cloud-local','server-status'];
@@ -105,6 +148,7 @@
    }
   }catch{}
   async function refreshLocal(fromFooter=false){
+   if(resetBridge)return resetWorkspace('development',fromFooter);
    if(refreshing)return;
    terminal.hidden=true;
    function message(value,{needsTerminal=false,initial=false,temporary=false}={}){

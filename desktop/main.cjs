@@ -1,13 +1,15 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell}=require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, session, shell}=require('electron');
 const {createHash,randomBytes}=require('node:crypto');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
 const {createInterface}=require('node:readline');
 const origin='http://127.0.0.1:8766';
+const {stageWorkspaceReset}=require('./workspace-reset.cjs');
+const {modelProfileStore}=require('./model-profile.cjs');
 const {installManualTerminal}=require('./manual-terminal/main.cjs');
-let engine, win, runningBuild, refreshing=false, reloadPending=false;
+let engine, win, runningBuild, terminalBusy, modelProfileBusy, refreshing=false, reloadPending=false;
 function modelSettingsPath(){return path.join(app.getPath('userData'),'local-muse.json');}
 function modelEnv(){
  if(process.env.DRYDOCK_MUSE_TOKEN||process.env.DRYDOCK_MUSE_TOKEN_FILE)return {};
@@ -61,8 +63,9 @@ function startEngine(secret){
  const marker=app.isPackaged?null:buildMarker();
  const workspace=path.join(app.getPath('userData'),'workspace');
  fs.mkdirSync(workspace,{recursive:true,mode:0o700});
+ const importRoot=fs.existsSync(path.join(workspace,'.reset-imports-isolated'))?{DRYDOCK_DESKTOP_IMPORT_ROOT:path.join(workspace,'project-imports')}:{};
  return new Promise((resolve,reject)=>{
-  const child=spawn(binary,['serve'],{cwd:workspace,env:{...process.env,...modelEnv(),DRYDOCK_DESKTOP_SESSION:secret},stdio:['pipe','pipe','ignore'],windowsHide:true});
+  const child=spawn(binary,['serve'],{cwd:workspace,env:{...process.env,...modelEnv(),...importRoot,DRYDOCK_DESKTOP_SESSION:secret},stdio:['pipe','pipe','ignore'],windowsHide:true});
   engine=child;
   const reader=createInterface({input:child.stdout});
   const timer=setTimeout(()=>{child.kill();reject(new Error('The bundled workspace did not start.'));},10000);
@@ -124,15 +127,86 @@ function installLocalRefresh(secret){
   }
  });
 }
+function installWorkspaceReset(secret){
+ ipcMain.handle('drydock:reset-workspace',async(event,reason)=>{
+  if(!isWorkspaceSender(event)||!['settings','development'].includes(reason)||reason==='development'&&app.isPackaged)return {status:'unavailable'};
+  if(refreshing||terminalBusy?.()||modelProfileBusy?.())return {status:'busy'};
+  const window=win;
+  refreshing=true;
+  let reset;
+  let freshStarted=false;
+  try{
+   if(reason==='development'){try{buildMarker();}catch{return {status:'missing'};}}
+   const result=await dialog.showMessageBox(window,{type:'warning',title:'Reset Drydock?',
+    message:reason==='development'?'Refresh and start a clean test session?':'Reset this Drydock workspace?',
+    detail:'This clears saved projects and drafts, chat, activity, settings, model connections, and saved SSH and tool profiles from Drydock. A local copy of the workspace files is kept for recovery. Your PEM files, original project files, and remote servers are not changed.',
+    buttons:['Cancel',reason==='development'?'Refresh and reset':'Reset Drydock'],defaultId:0,cancelId:0,noLink:true});
+   if(result.response!==1)return {status:'cancelled'};
+   if(!isWorkspaceSender(event)||terminalBusy?.()||modelProfileBusy?.())return {status:'busy'};
+   await stopEngine();
+   reset=await stageWorkspaceReset(app.getPath('userData'));
+   await startEngine(secret);freshStarted=true;
+   const contents=window.webContents;
+   await contents.executeJavaScript('sessionStorage.clear()');
+   await window.loadURL('about:blank');
+   await contents.session.clearStorageData({origin});
+   await contents.session.clearCache();
+   await loadWorkspacePage(window);
+   if(reason==='development')await contents.executeJavaScript("document.dispatchEvent(new Event('drydock:replay-first-steps'))");
+   return {status:'reset'};
+  }catch{
+   if(!freshStarted){
+    try{await stopEngine();if(reset)await reset.rollback();await startEngine(secret);}catch{}
+   }else{
+    try{await loadWorkspacePage(window);}catch{}
+    if(!window.isDestroyed())await dialog.showMessageBox(window,{type:'error',message:'Drydock could not finish clearing the window.',detail:'A local recovery copy of the previous workspace exists. Quit and reopen Drydock before trying again.'});
+   }
+   return {status:'failed'};
+  }finally{refreshing=false;}
+ });
+}
+
+function installSavedModel(secret){
+ const store=modelProfileStore(path.join(app.getPath('userData'),'workspace','model-profile.json'),safeStorage);
+ let busy=false;
+ ipcMain.handle('drydock:model-profile',async(event,action,payload)=>{
+  if(!isWorkspaceSender(event)||!['status','save','test','forget'].includes(action))return {status:'unavailable'};
+  if(busy||refreshing)return {status:'busy'};
+  busy=true;
+  try{
+   if(action==='status')return {status:'ok',...await store.status()};
+   if(action==='save'){await store.save(payload);return {status:'ok'};}
+   if(action==='forget'){
+    const choice=await dialog.showMessageBox(win,{type:'warning',message:'Forget the saved model profile?',detail:'This removes the saved connection and key from Drydock. It does not revoke the key at your provider.',buttons:['Cancel','Forget profile'],defaultId:0,cancelId:0,noLink:true});
+    if(choice.response!==1)return {status:'cancelled'};
+    await store.forget();return {status:'ok'};
+   }
+   const saved=await store.load();if(!saved)return {status:'missing'};
+   const reply=await fetch(origin+'/api/model/connection',{method:'POST',redirect:'error',signal:AbortSignal.timeout(65000),
+    headers:{'Content-Type':'application/json','Origin':origin,'X-Drydock-Conversation':'1','X-Drydock-Desktop':secret},
+    body:JSON.stringify({action:'test',...saved})});
+   if(!reply.ok)return {status:'failed'};
+   const result=await reply.json();
+   // Do not return the saved token, endpoint, or an arbitrary engine payload to the renderer.
+   return {status:'ok',result:{state:result.state,ready:result.ready,canUse:result.canUse,
+    activeProvider:result.activeProvider,activeModel:result.activeModel,pendingProvider:result.pendingProvider,pendingModel:result.pendingModel}};
+  }catch{return {status:'failed'};}
+  finally{busy=false;}
+ });
+ return ()=>busy;
+}
+
 async function launch(){
  const icon=nativeImage.createFromPath(path.join(__dirname,'branding','icon.png'));
  if(!icon.isEmpty())app.dock?.setIcon(icon);
 
- installManualTerminal(()=>win,origin,enginePath,()=>path.join(app.getPath('userData'),'workspace'));
+ terminalBusy=installManualTerminal(()=>win,origin,enginePath,()=>path.join(app.getPath('userData'),'workspace'));
  installMenu();
  const secret=randomBytes(32).toString('hex');
  await startEngine(secret);
  installLocalRefresh(secret);
+ installWorkspaceReset(secret);
+ modelProfileBusy=installSavedModel(secret);
  const isolated=session.fromPartition('persist:drydock-desktop');
  isolated.setPermissionRequestHandler((_web,_permission,callback)=>callback(false));
  isolated.setPermissionCheckHandler(()=>false);

@@ -74,3 +74,21 @@
 #project-workspace #overview :is(#starter-pipeline,#active-source-continue,#target-check .composer-send):active:not(:disabled) {
  background:#1a458d;border-color:#1a458d;color:#fff;
 }
+
+/* Keep strong blue for setup outside the conversation, not chat actions. */
+#project-workspace #overview #setup-thread :is(.chat-primary-action,.workbench-primary,.ssh-verify-action):not(:disabled) {
+ background:var(--surface);border-color:var(--border);color:var(--ink);
+}
+#project-workspace #overview #setup-thread :is(.chat-primary-action,.workbench-primary,.ssh-verify-action):hover:not(:disabled) {
+ background:var(--hover);border-color:var(--border);color:var(--ink);
+}
+#project-workspace #overview #target-check .composer-send:not(:disabled) {
+ background:var(--ink);border-color:var(--ink);color:var(--canvas);
+}
+#project-workspace #overview #target-check .composer-send:hover:not(:disabled) {
+ background:color-mix(in srgb,var(--ink) 85%,var(--canvas));
+}
+#project-workspace #overview #setup-thread .chat-connection-receipt {
+ box-sizing:border-box;align-self:center;max-inline-size:100%;margin:0;
+ color:var(--secondary);font-size:12px;line-height:1.4;text-align:center;overflow-wrap:anywhere;
+}

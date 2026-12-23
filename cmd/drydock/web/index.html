@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=first-steps-replay" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=reset-restart-hint" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drydock</title>
 <script src="/theme.js?v=source-startup"></script><link rel="icon" type="image/svg+xml" href="/drydock.svg?v=tricolor"><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=single-terminal" defer></script><script src="/target-intent.js?v=ssh-chat-intent" defer></script><script src="/chat-context.js?v=deployment-choice-refinement" defer></script><script src="/conversation.js?v=ssh-chat-card" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=project-memory"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=chat-reveal"><script src="/workbench.js?v=cloud-and-servers" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=aws-chat-card" defer></script><script src="/ssh-setup.js?v=clear-fingerprint" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=deployment-choice-refinement" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=native-sidebar-scroll" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js?v=tool-connectors" defer></script><link rel="stylesheet" href="/workspace-polish.css?v=steady-chat-ssh"><link rel="stylesheet" href="/design-system.css?v=steady-chat"><link rel="stylesheet" href="/brand.css?v=tricolor-native-icons"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/first-steps.js?v=ordered-replay" defer></script><script src="/model-progress.js" defer></script><script src="/model-providers.js?v=provider-profile" defer></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=single-terminal" defer></script><script src="/target-intent.js?v=ssh-chat-intent" defer></script><script src="/chat-context.js?v=server-reuse-confirmation" defer></script><script src="/conversation.js?v=ordered-planning" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js?v=transient-notices" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=saved-check-status"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=compact-connection-review"><script src="/workbench.js?v=cloud-and-servers" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=aws-chat-card" defer></script><script src="/ssh-setup.js?v=saved-check-status" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=ordered-planning" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=native-sidebar-scroll" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js?v=tool-connectors" defer></script><link rel="stylesheet" href="/workspace-polish.css?v=saved-model-profile"><link rel="stylesheet" href="/design-system.css?v=steady-chat"><link rel="stylesheet" href="/brand.css?v=quiet-chat"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/first-steps.js?v=ordered-replay" defer></script><script src="/model-progress.js" defer></script><script src="/model-providers.js?v=saved-model-profile" defer></script></head>
 <body class="drydock-workbench-page"><template id="deployment-start-guide">
 <p>Start by describing your app, sharing a GitHub link, importing a ZIP, or choosing where it should run. Once the target is verified and the project source is previewed, we’ll plan the deployment together.</p>
 <div class="workflow-starters" role="group" aria-label="Ways to start">
@@ -182,11 +182,7 @@
 <div class="cloud-route-body">
 <label for="ssh-platform">Server type</label><select id="ssh-platform"><option value="server">Linux server</option><option value="aws">AWS VM</option><option value="azure">Azure VM</option></select>
 <section id="ssh-saved-profile" class="ssh-saved-card" aria-label="Saved SSH profile" hidden></section>
-<dialog id="ssh-forget-dialog" class="delete-dialog" aria-labelledby="ssh-forget-title" aria-describedby="ssh-forget-note">
- <h2 id="ssh-forget-title">Forget saved connection?</h2>
- <p id="ssh-forget-note"></p><p id="ssh-forget-error" class="muted" role="status" hidden></p>
- <form method="dialog"><button type="submit" value="cancel" class="rail-action" autofocus>Cancel</button><button type="button" id="ssh-forget-confirm" class="danger-button">Forget profile</button></form>
-</dialog>
+
 <details id="ssh-new-profile" class="ssh-new-profile"><summary id="ssh-new-profile-label">Set up a server</summary>
 <form id="ssh-setup-form">
 <label for="ssh-host">Server IP or DNS name</label><input id="ssh-host" maxlength="253" required placeholder="server.example.com" autocomplete="off" spellcheck="false">
@@ -199,6 +195,11 @@
 </form>
 <div id="ssh-provider-help" hidden></div>
 <button id="ssh-guide-reopen" class="rail-action" type="button" hidden>Open SSH connection guide ↗</button></details>
+<dialog id="ssh-forget-dialog" class="delete-dialog ssh-remove-dialog" aria-labelledby="ssh-forget-title" aria-describedby="ssh-forget-note">
+ <h2 id="ssh-forget-title">Remove SSH connection?</h2>
+ <p id="ssh-forget-note"></p><p id="ssh-forget-error" class="muted" role="status" hidden></p>
+ <form method="dialog"><button type="submit" value="cancel" class="rail-action" autofocus>Cancel</button><button type="button" id="ssh-forget-confirm" class="danger-button">Remove connection</button></form>
+</dialog>
 <dialog id="ssh-guide-document" aria-labelledby="ssh-guide-title">
  <div class="ssh-document-header"><div><p class="chat-kicker">CONNECTION GUIDE / SSH</p><h2 id="ssh-guide-title">Connect a Linux server</h2></div><div class="ssh-document-actions"><button type="button" class="rail-action" data-help-feature="ssh">Ask SSH chat</button><button id="ssh-document-close" class="rail-action" type="button" aria-label="Close SSH connection guide">Close</button></div></div>
  <div class="ssh-document-grid"><div class="ssh-document-body"><div id="ssh-setup-steps" aria-live="polite"></div></div><div id="ssh-document-chat"></div></div>
@@ -270,7 +271,7 @@
 <section class="settings-card" aria-labelledby="settings-model-title">
  <h3 id="settings-model-title">Model connection</h3>
  <div class="model-profile-summary" role="status"><div><strong id="model-provider-active">No LLM connected</strong><small id="model-active-provider"></small></div><span id="model-active-badge" class="model-profile-badge" hidden></span></div>
- <div id="model-active-actions" class="model-profile-actions"><button id="check-model-connection" type="button" class="rail-action workbench-secondary">Check connection</button><button id="model-provider-reset" type="button" class="rail-action model-quiet-action" hidden>Disconnect</button></div>
+ <div id="model-active-actions" class="model-profile-actions" role="group" aria-label="Active model actions"><button id="check-model-connection" type="button" class="rail-action workbench-secondary">Check connection</button><button id="model-provider-reset" type="button" class="rail-action destructive-text-action" hidden>Disconnect</button></div>
  <p id="model-connection-status" class="muted settings-status" role="status"></p>
 </section>
 <details id="model-provider-settings" class="settings-card settings-model-provider" hidden>
@@ -281,12 +282,22 @@
 <label for="model-provider-base" hidden>API base URL<input id="model-provider-base" type="url" maxlength="350" placeholder="http://127.0.0.1:11434/v1"></label>
 <label for="model-provider-id">Model ID<input id="model-provider-id" type="text" maxlength="130" required autocomplete="off" spellcheck="false"></label>
 <label for="model-provider-token">API key or token<input id="model-provider-token" type="password" maxlength="1024" autocomplete="off"></label>
-<small class="model-settings-note">Testing sends a sample only. Keys stay in memory.</small>
+<small class="model-settings-note">Testing sends a sample only. Keys stay in memory unless you save a profile.</small>
+<label id="model-profile-remember-row" class="model-profile-remember" hidden><input id="model-profile-remember" type="checkbox">Remember this connection and key on this device</label>
 </fieldset>
 <div id="model-tested-profile" class="model-profile-summary" hidden><div><strong id="model-tested-name"></strong><small id="model-tested-provider"></small></div><span class="model-profile-badge" data-state="ready">Test passed</span></div>
 <div class="settings-model-actions"><button id="model-provider-test" type="submit" class="rail-action workbench-primary">Test provider</button><button id="model-provider-edit" type="button" class="rail-action model-quiet-action" hidden>Edit setup</button><button id="model-provider-apply" type="button" class="rail-action workbench-primary" hidden>Use for Chat</button></div>
 <p id="model-provider-status" class="muted settings-status" role="status"></p>
 </form></details>
+<section id="saved-model-connection" class="settings-card" aria-labelledby="saved-model-title" hidden>
+ <h3 id="saved-model-title">Saved LLM profile</h3>
+ <p class="muted">Protected by your system. Test it before using it for Chat.</p>
+ <div class="model-profile-actions saved-model-actions">
+  <button type="button" id="test-saved-model" class="rail-action workbench-secondary">Test saved profile</button>
+  <button type="button" id="forget-saved-model" class="rail-action destructive-text-action">Forget…</button>
+ </div>
+ <p id="saved-model-status" role="status" class="muted settings-status"></p>
+</section>
 <section class="settings-card" aria-labelledby="settings-updates-title">
  <h3 id="settings-updates-title">App updates</h3>
  <button id="check-app-update" type="button" class="rail-action">Check for updates</button>
@@ -302,6 +313,12 @@
 <section class="settings-card" aria-labelledby="settings-activity-title">
  <h3 id="settings-activity-title">Activity</h3>
  <p class="muted">Review recorded workspace updates without leaving Drydock.</p><button id="workbench-activity-open" class="rail-action" type="button" aria-haspopup="dialog" aria-controls="workbench-activity-dialog">Open activity log</button>
+</section>
+<section id="settings-reset" class="settings-card settings-reset-card" aria-labelledby="settings-reset-title" hidden>
+ <h3 id="settings-reset-title">Reset workspace</h3>
+ <p class="muted">Start over with no saved projects, connections, or app settings.</p>
+ <button id="reset-drydock" type="button" class="rail-action destructive-text-action" aria-haspopup="dialog">Reset Drydock…</button>
+ <p id="reset-drydock-status" class="muted settings-status" role="status"></p>
 </section>
 <button id="export-legacy-drafts" type="button" class="rail-action" hidden>Export older unassigned drafts</button>
 </section>
@@ -400,11 +417,12 @@
 </div>
 </dialog>
 <dialog id="model-needed-dialog" class="connector-dialog model-needed-dialog" aria-labelledby="model-needed-title" aria-describedby="model-needed-status">
- <header class="connector-header">
-  <span class="connector-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="12" rx="3"/><path d="M8 10h8m-8 3h5m-5 4-2 3v-3"/></svg></span>
-  <div><h2 id="model-needed-title">Connect an LLM</h2><p id="model-needed-status">Your draft stays in Chat.</p></div>
-  <button type="button" id="model-needed-cancel" class="rail-action connector-close" aria-label="Close model connection prompt">×</button>
- </header>
- <footer class="model-needed-actions"><button type="button" id="model-needed-settings" class="rail-action workbench-primary" autofocus>Open settings</button></footer>
+ <div class="model-needed-card">
+  <div class="model-needed-copy"><h2 id="model-needed-title">Connect an LLM</h2><p id="model-needed-status">Your draft stays in Chat.</p></div>
+  <button type="button" id="model-needed-cancel" class="rail-action connector-close" aria-label="Close model connection prompt" title="Close">
+   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
+  <footer class="model-needed-actions"><button type="button" id="model-needed-settings" class="rail-action workbench-primary" autofocus>Open model settings</button></footer>
+ </div>
 </dialog>
 </body></html>

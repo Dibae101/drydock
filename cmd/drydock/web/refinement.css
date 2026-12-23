@@ -534,6 +534,7 @@ details[open]>summary .explorer-folder-open{display:inline}
 }
 :is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre code{color:inherit;background:none}
 #overview .assistant-message .message-text strong{color:var(--accent)}
+#overview .assistant-message .message-text .chat-markdown-strong{color:inherit;font-weight:700}
 
 /* Keep inline setup in the scrollable transcript, above the composer. */
 #overview #setup-thread{min-block-size:0;scroll-padding-block:10px}
@@ -779,10 +780,10 @@ details[open]>summary .explorer-folder-open{display:inline}
  font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions{
- display:flex;flex-wrap:wrap;align-items:stretch;gap:5px;margin:0;
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;margin:0;
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions > button.rail-action{
- flex:1 1 auto;min-height:var(--workflow-action-height,36px);max-width:100%;margin:0;padding:6px 8px;
+ flex:0 1 auto;min-height:31px;max-width:100%;margin:0;padding:4px 7px;
  border:1px solid var(--border);border-radius:var(--workflow-action-radius,10px);
  background:var(--panel);color:var(--ink);font-family:inherit;font-size:var(--workflow-helper-size,12px);
  line-height:var(--workflow-label-leading,1.3);font-weight:640;white-space:normal;overflow-wrap:anywhere;
@@ -791,13 +792,13 @@ details[open]>summary .explorer-folder-open{display:inline}
  background:var(--accent-soft);border-color:var(--workflow-action-border,var(--border));font-weight:700;
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions > button.ssh-forget-profile{
- flex:0 1 auto;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 25%,var(--border));
+ flex:0 1 auto;color:var(--bad);border-color:transparent;background:transparent;
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions > button.rail-action:hover:not(:disabled){
  background:var(--workflow-action-hover,var(--hover));border-color:var(--workflow-action-border,var(--border));
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions > button.ssh-forget-profile:hover:not(:disabled){
- background:color-mix(in srgb,var(--bad) 10%,var(--panel));border-color:var(--bad);
+ background:var(--bad-soft);border-color:transparent;color:var(--bad);
 }
 #workspace-sidebar #panel-cloud #ssh-saved-profile :is(#ssh-saved-profile-status,.ssh-profile-details .muted){
  margin:0;color:var(--secondary);font-size:var(--workflow-helper-size,12px);line-height:var(--workflow-copy-leading,1.5);

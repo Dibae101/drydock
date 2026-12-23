@@ -44,6 +44,10 @@ type archivePreview struct {
 }
 
 func registerArchivePreview(mux *http.ServeMux) {
+	if root := os.Getenv("DRYDOCK_DESKTOP_IMPORT_ROOT"); desktopSecret != "" && filepath.IsAbs(root) {
+		registerArchivePreviewAt(mux, root)
+		return
+	}
 	config, err := os.UserConfigDir()
 	if err != nil {
 		registerArchivePreviewAt(mux, "")

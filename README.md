@@ -29,3 +29,8 @@ For development and UI testing, build the bundled Go engine and launch with `npm
 Download a published desktop preview from [GitHub Releases](https://github.com/Dibae101/drydock/releases). The first package targets Apple silicon, Intel Macs, and Windows x64. **Settings → Check for updates** compares your build with the latest published desktop preview. Preview builds are installed manually; silent updates are not enabled for unsigned packages.
 
 Local read-only Terminal checks are built in. On Mac, the existing SSH workflow uses local OpenSSH. Windows uses native PowerShell for local checks; in-app Windows SSH verification is not supported in this preview.
+
+For EC2 SSH, keep the two checks separate:
+
+1. **Server identity:** In EC2, select the instance and open **Actions → Monitor and troubleshoot → Get system log**. Find **SSH HOST KEY FINGERPRINTS**, not **SSH HOST KEY KEYS** or **Authorized keys**. Paste only the complete value starting with `SHA256:`, up to the next space. Leave out the leading number, `root@…` comment, and key type.
+2. **Sign-in:** Use the correct account (typically `ubuntu` for an Ubuntu EC2 image) and choose the local PEM for the instance's EC2 key pair. Check **Instance details → Key pair name**. Never paste the PEM contents. A sign-in rejection is separate from a host fingerprint mismatch; check the username and PEM before retrying.

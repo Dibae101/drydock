@@ -21,6 +21,21 @@
   let footerSequence=0;
   const names={openai:'OpenAI',anthropic:'Claude (Anthropic)',openrouter:'OpenRouter',compatible:'OpenAI-compatible endpoint'};
   let busy=false,sameTest=false;
+  const storage=window.drydockSavedModel;
+  const remember=storage?get('model-profile-remember'):null;
+  const savedCard=storage?get('saved-model-connection'):null;
+  const savedStatus=storage?get('saved-model-status'):null;
+  let toRemember=null,protectedAvailable=false;
+  async function refreshSavedModel(){
+   if(!storage)return;
+   try{
+    const result=await storage.call('status');
+    protectedAvailable=result?.status==='ok'&&result.available===true;
+    get('model-profile-remember-row').hidden=!protectedAvailable;
+    savedCard.hidden=!result?.saved;
+   }catch{protectedAvailable=false;}
+  }
+
   async function send(action,payload={}){
    const result=await fetch('/api/model/connection',{method:'POST',cache:'no-store',mode:'same-origin',redirect:'error',headers:{'Content-Type':'application/json','X-Drydock-Conversation':'1'},body:JSON.stringify({action,...payload})});
    if(!result.ok)throw Error(result.status===400?'Check the API base URL, model ID, and credentials.':result.status===409?'The tested connection expired. Test it again.':'The model connection request did not finish.');
@@ -50,7 +65,7 @@
     .catch(()=>{if(sequence===footerSequence)paintFooter(null);return null;});
   }
   let hasActive=false;
-  window.drydockModelConnection={refreshStatus:refreshFooter,checkingActive:showModelChecking,openSetupIfUnselected(){
+  window.drydockModelConnection={refreshStatus:refreshFooter,checkingActive:showModelChecking,openSettings:openModelSettings,openSetupIfUnselected(){
    if(hasActive)return false;openModelSettings();return true;
   }};
   function displayActive(reply){
@@ -98,16 +113,18 @@
    busy=value;
    for(const part of [provider,base,model,key,test,use,edit,reset])part.disabled=value;
   }
-  provider.addEventListener('change',()=>{key.value='';fields();});
-  form.addEventListener('input',()=>{sameTest=false;showNextAction();status.textContent='';});
+  provider.addEventListener('change',()=>{toRemember=null;key.value='';fields();});
+  form.addEventListener('input',()=>{toRemember=null;sameTest=false;showNextAction();status.textContent='';});
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(busy||!Object.hasOwn(names,provider.value))return;
    const payload={provider:provider.value,baseURL:provider.value==='compatible'?base.value.trim():'',model:model.value.trim(),token:key.value};
-   key.value='';sameTest=false;showNextAction();
+   const requested=protectedAvailable&&remember?.checked;
+   toRemember=null;key.value='';sameTest=false;showNextAction();
    lock(true);status.textContent='Sending a sample prompt to the selected provider…';
    try{
     const reply=await (window.drydockModelProgress?.track('Testing LLM…',()=>send('test',payload))??send('test',payload));
     state(reply);
+    if(sameTest&&requested)toRemember=payload;
     status.textContent=sameTest?'Use for Chat shares your chat and relevant project context with this provider.':
      reply.state==='timeout'?'The model did not reply within 60 seconds. Retry once it is ready.':
      reply.state==='unexpected'?'The model replied but didn’t return the expected sample.':
@@ -118,6 +135,7 @@
   edit.addEventListener('click',async()=>{
    if(busy||!sameTest)return;
    lock(true);
+   toRemember=null;
    try{state(await send('discard'));status.textContent='';}
    catch(err){status.textContent=err.message;}finally{lock(false);}
   });
@@ -125,7 +143,16 @@
    if(busy||!sameTest)return;
    lock(true);
    try{
+    const candidate=toRemember;toRemember=null;
     const reply=await send('use');sameTest=false;state(reply);document.getElementById('model-connection-status').textContent='';status.textContent='';card.open=false;get('check-model-connection').focus({preventScroll:true});
+    if(reply.ready)document.dispatchEvent(new CustomEvent('drydock:model-activated',{detail:{model:reply.activeModel||'',provider:names[reply.activeProvider]||''}}));
+    if(reply.ready&&candidate?.provider===reply.activeProvider&&candidate?.model===reply.activeModel&&storage){
+     let stored=false;
+     try{stored=(await storage.call('save',candidate))?.status==='ok';}catch{}
+     get('model-connection-status').textContent=stored?'Saved on this device.':'Connected for this session. Protected storage could not save the profile.';
+     if(remember)remember.checked=false;
+     await refreshSavedModel();
+    }
    }catch(err){sameTest=false;showNextAction();status.textContent=err.message;}
    finally{lock(false);}
   });
@@ -136,6 +163,35 @@
    catch(err){status.textContent=err.message;}
    finally{lock(false);}
   });
+  if(storage){
+   const savedTest=get('test-saved-model'),forget=get('forget-saved-model');
+   const savedLock=value=>{lock(value);savedTest.disabled=forget.disabled=value;if(remember)remember.disabled=value;};
+   savedTest.addEventListener('click',async()=>{
+    if(busy)return;
+    savedLock(true);toRemember=null;savedStatus.textContent='Testing the saved connection…';
+    try{
+     const reply=await (window.drydockModelProgress?.track('Testing saved LLM…',()=>storage.call('test'))??storage.call('test'));
+     if(reply?.status!=='ok'||!reply.result)throw Error();
+     state(reply.result);
+     if(sameTest){
+      savedStatus.textContent='Test passed. Choose Use for Chat to activate it.';
+      openModelSettings(true);
+     }else savedStatus.textContent='The saved model didn’t pass its check. Try again or set up a different provider.';
+    }catch{savedStatus.textContent='Could not test the saved profile. Check the provider or reopen Drydock.';}
+    finally{savedLock(false);}
+   });
+   forget.addEventListener('click',async()=>{
+    if(busy)return;
+    savedLock(true);
+    try{
+     const reply=await storage.call('forget');
+     if(reply?.status==='ok'){await refreshSavedModel();get('model-connection-status').textContent='Saved LLM profile removed from this device.';}
+     else if(reply?.status!=='cancelled')throw Error();
+    }catch{savedStatus.textContent='Could not remove the saved profile.';}
+    finally{savedLock(false);}
+   });
+   void refreshSavedModel();
+  }
   const gate=document.getElementById('model-needed-dialog');
   const gateStatus=document.getElementById('model-needed-status');
   let checking=false;

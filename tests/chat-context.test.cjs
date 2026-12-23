@@ -175,3 +175,29 @@ test('model-offered replies are exact, scoped and cannot carry into another proj
  c.offer(epoch,'phase1',['Use a private database']);
  assert.equal(c.offered('phase1','Use a private database'),false);
 });
+
+test('chat formats literal Markdown emphasis safely without modifying code spans',()=>{
+ const {chatMarkdownParts}=require('../cmd/drydock/web/chat-context.js');
+ const parts=chatMarkdownParts('- **Reuse the server as-is:** Keep it.\n- **Terraform:** Optional. `**literal**` <img onerror=bad>',[]);
+ assert.deepEqual(parts.filter(x=>x.markdown).map(x=>x.text),['Reuse the server as-is:','Terraform:']);
+ assert.equal(parts.find(x=>x.code).text,'**literal**');
+ assert.ok(parts.some(x=>!x.strong&&!x.code&&x.text.includes('<img onerror=bad>')));
+ assert.equal(chatMarkdownParts('**incomplete',[])[0].text,'**incomplete');
+});
+
+test('a clear reuse choice or a scoped yes records only server reuse',()=>{
+ const {acceptsServerReuse}=require('../cmd/drydock/web/chat-context.js');
+ assert.equal(acceptsServerReuse('reuse server as it is'),true);
+ assert.equal(acceptsServerReuse('yes','Do you want to confirm reusing the existing server as-is?'),true);
+ assert.equal(acceptsServerReuse('yes','Reuse the verified server as-is?'),true);
+ assert.equal(acceptsServerReuse('yes','Reuse the server or create a new one?'),false);
+ assert.equal(acceptsServerReuse('yes','Install Docker?'),false);
+ assert.equal(acceptsServerReuse('no','Reuse the verified server as-is?'),false);
+});
+
+test('server reuse is recorded before guided planning hands the message back to the model',()=>{
+ const source=require('node:fs').readFileSync('cmd/drydock/web/conversation.js','utf8');
+ const choice=source.indexOf('acceptServerReuseChoice?.(msg)');
+ const guided=source.indexOf("if(interview?.phase==='prepare'");
+ assert.ok(choice>=0&&guided>choice);
+});

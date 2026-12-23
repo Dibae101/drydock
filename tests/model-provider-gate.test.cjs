@@ -85,8 +85,8 @@ test('model connection prompt has a labeled close and one primary action',()=>{
  assert.ok(gate);
  assert.match(gate,/aria-describedby="model-needed-status"/);
  assert.match(gate,/<h2 id="model-needed-title">Connect an LLM<\/h2>/);
- assert.match(gate,/aria-label="Close model connection prompt">×<\/button>/);
- assert.match(gate,/id="model-needed-settings"[^>]*autofocus>Open settings<\/button>/);
+ assert.match(gate,/aria-label="Close model connection prompt"[^>]*>[\s\S]*?<svg[^>]*aria-hidden="true"[\s\S]*?<\/button>/);
+ assert.match(gate,/id="model-needed-settings"[^>]*autofocus>Open model settings<\/button>/);
  assert.equal((gate.match(/workbench-primary/g)||[]).length,1);
 });
 

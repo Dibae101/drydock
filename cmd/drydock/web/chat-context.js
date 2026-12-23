@@ -43,6 +43,17 @@ function chatEmphasisParts(text,known){
  if(end<text.length)parts.push({text:text.slice(end),strong:false});
  return parts;
 }
+// Keep model text literal except for safe inline emphasis and code spans.
+function chatMarkdownParts(text,known=[]){
+ const parts=[];let offset=0;
+ for(const match of String(text).matchAll(/(?<![\\*])\*\*([^*\n]+)\*\*(?!\*)|(?<![\\`])`([^`\n]+)`(?!`)/g)){
+  if(match.index>offset)parts.push(...chatEmphasisParts(text.slice(offset,match.index),known));
+  parts.push(match[1]!==undefined?{text:match[1],strong:true,markdown:true}:{text:match[2],code:true});
+  offset=match.index+match[0].length;
+ }
+ if(offset<text.length)parts.push(...chatEmphasisParts(text.slice(offset),known));
+ return parts;
+}
 // Amount to scroll only the conversation, keeping the composer in place.
 function chatRevealOffset(control,viewport,gap=10){
  if(control.bottom>viewport.bottom-gap)return control.bottom-viewport.bottom+gap;
@@ -66,7 +77,7 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatMarkdownParts,acceptsServerReuse,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
@@ -87,6 +98,13 @@ function projectSourceResume(repo,fresh){
  return /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(repo)?'refresh':'choose';
 }
 
+// Accept a bare affirmative only for a matching, single live plan question.
+function acceptsServerReuse(message,question=''){
+ const reply=String(message).trim().replace(/[.!]$/,'');
+ if(/^(?:yes,? )?(?:(?:please )?reuse (?:the )?(?:(?:existing|verified|current) )?(?:server|target)(?: as[- ](?:is|it is))?|use existing infrastructure)$/i.test(reply))return true;
+ if(!/^(?:yes|yep|yeah|confirm)$/i.test(reply))return false;
+ return /^(?:do you want to (?:confirm )?|would you like to |should we |shall we |can we )?reus(?:e|ing) (?:the |this |your )?(?:(?:existing|verified|current) )?(?:server|target)(?: as[- ](?:is|it is))?\?$/i.test(String(question).trim());
+}
 function wantsPlanningOptions(message){
  return /^(?:(?:please )?(?:give|show|tell|list)(?: me)? (?:the |my )?options|(?:what|which)(?: are|'re)? (?:my |the )?(?:options|choices|alternatives)|options)[.!?]*$/i.test(message.trim());
 }

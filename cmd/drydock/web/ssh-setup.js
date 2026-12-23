@@ -69,7 +69,7 @@ function showSSHKeyLoadingGuide(parent){
  let testing=false,profileSequence=0;
  let savedProfiles=new Map(), profileStatus=new Map(), savedViews=new Map();
  const savedStatus=document.createElement('p');
- savedStatus.id='ssh-saved-profile-status';savedStatus.setAttribute('role','status');
+ savedStatus.id='ssh-saved-profile-status';savedStatus.setAttribute('role','status');savedStatus.setAttribute('aria-atomic','true');
  function action(parent,label,run){
   const button=add('button',label,parent,'rail-action');button.type='button';
   button.addEventListener('click',run);return button;
@@ -92,7 +92,7 @@ function showSSHKeyLoadingGuide(parent){
   newLabel.textContent=profile?.Saved?'Replace saved profile':'Set up a server';
   updateNext();
   if(!profile&&!status)return;
-  const verified=!!(profile?.Saved&&savedViews.get(target)?.Scope===profile.Scope&&project.target===target&&project.probe?.reachable&&!project.pending);
+  const verified=!!(!testing&&profile?.Saved&&savedViews.get(target)?.Scope===profile.Scope&&project.target===target&&project.probe?.reachable&&!project.pending);
   savedCard.dataset.connected=String(verified);
   if(profile?.Saved){
    const head=add('div','',savedCard,'ssh-saved-head');
@@ -100,23 +100,22 @@ function showSSHKeyLoadingGuide(parent){
    if(verified)add('span','✓ Connected',head,'ssh-connected-badge');
    const address=profile.Host.includes(':')?'['+profile.Host+']':profile.Host;
    add('p',profile.User+'@'+address+':'+profile.Port,savedCard,'ssh-profile-destination');
+   savedStatus.textContent=status||(verified?'Connection verified.':'Not checked in this session.');
+   savedCard.append(savedStatus);
    const controls=add('div','',savedCard,'ssh-saved-actions');
-   const check=action(controls,verified?'Recheck connection':'Check saved connection',()=>runConnection(target,profile));
-   check.classList.add('cloud-primary');
+   const check=action(controls,testing?'Checking…':'Check connection',()=>runConnection(target,profile));
+   check.classList.add('ssh-check-profile');
    check.disabled=testing||checkingTarget||project.pending;
+   if(verified){
+    const back=action(controls,'Back to Chat',()=>{if(guide.open)guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
+    back.classList.add('ssh-back-to-chat');
+   }
    if(profile.CanForget){
-    const forget=action(controls,'Forget profile',()=>offerForget(target,profile));
+    const forget=action(controls,'Remove…',()=>offerForget(target,profile));
+    forget.setAttribute('aria-label','Remove saved SSH connection');
     forget.classList.add('ssh-forget-profile');forget.disabled=check.disabled;
    }
-   if(verified){
-    action(controls,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
-    const details=add('details','',savedCard,'ssh-profile-details');
-    add('summary','Connection details',details);
-    add('p',profile.Auth==='agent'?'Sign-in: local SSH agent':'Sign-in: local key file',details,'muted');
-    savedStatus.textContent=status||'The saved profile is verified.';
-    details.append(savedStatus);
-    return;
-   }
+   return;
   }
   savedStatus.textContent=status||'Not checked in this session.';
   savedCard.append(savedStatus);
@@ -151,6 +150,7 @@ function showSSHKeyLoadingGuide(parent){
    if(status)status.textContent=testing||checkingTarget||project.pending?'A connection check is already running. Try again when it finishes.':'No saved profile is available for this connection.';
    return;
   }
+  const recheck=!save&&!inline&&savedViews.get(target)?.Scope===saved?.Scope&&project.target===target&&project.probe?.reachable;
   const tell=message=>{
    profileStatus.set(target,message);
    if(status){
@@ -192,8 +192,8 @@ function showSSHKeyLoadingGuide(parent){
     status.classList.add('ssh-connection-result');
     status.textContent='✓ Connected. '+verification;
    }
-   const receipt=showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
-   receipt.dataset.origin='notice';
+   const receipt=recheck?null:showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
+   if(receipt)receipt.dataset.origin='notice';
    if(status){
     const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
     if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';}
@@ -204,9 +204,9 @@ function showSSHKeyLoadingGuide(parent){
     });
     next.classList.add('workbench-primary');
     surfaceVerified(status);
-   }else await continueAfterTarget();
+   }else if(!recheck)await continueAfterTarget();
    if(status&&!inline){
-    const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
+    const back=action(status.parentElement,'Back to Chat',()=>{if(guide.open)guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
     back.classList.add('ssh-back-to-chat');
    }
   }catch(error){tell(error.message||'Drydock couldn’t verify this connection.');}
@@ -278,7 +278,9 @@ function showSSHKeyLoadingGuide(parent){
   window.drydockSSHChat.show(result,target,{host:destination,user:login,port:number},
    ()=>guide.open&&platform.value===target,{sidebar:true,initialMethod:auth.value});
   const manual=add('details','',result,'ssh-manual-guide');
-  add('summary','Manual SSH instructions',manual);
+  const manualSummary=add('summary','',manual);
+  add('span','Manual SSH instructions',manualSummary);
+  add('small','For Terminal or PowerShell',manualSummary);
   manual.addEventListener('toggle',()=>{if(manual.open&&manual.children.length===1)
    renderSteps(manual,{destination,login,number,target,agent:auth.value==='agent'});});
  });
@@ -468,21 +470,35 @@ function showSSHKeyLoadingGuide(parent){
     }else{
      add('p','Step 3 of 3 · Verify the server',fields,'ssh-wizard-step');
      const label=add('label','Expected SSH host fingerprint',fields), input=add('input','',label);
-     input.placeholder='SHA256:…';input.value=fingerprint;input.autocomplete='off';input.spellcheck=false;input.maxLength=50;
+     input.placeholder='SHA256:…';input.value=fingerprint;input.autocomplete='off';input.spellcheck=false;input.maxLength=1024;
+     const formatError=add('p','',fields,'ssh-fingerprint-error');
+     formatError.hidden=true;formatError.setAttribute('role','alert');
+     input.addEventListener('input',()=>{formatError.hidden=true;input.removeAttribute('aria-invalid');});
      const help=add('div','',fields,'ssh-fingerprint-help');
      add('p','This fingerprint identifies the server, not your PEM file. Drydock matches it before signing in.',help);
-     add('p','For EC2: Select your instance, then Actions → Monitor and troubleshoot → Get system log. Under SSH HOST KEY FINGERPRINTS, copy a SHA256 value.',help);
-     add('p','For other servers, get the fingerprint from your administrator.',help);
-     link('EC2 fingerprint guide ↗','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connection-prereqs-general.html',help);
+     const ec2=add('details','',help,'ssh-fingerprint-disclosure');
+     const ec2Summary=add('summary','',ec2);
+     add('span','Find the fingerprint on EC2',ec2Summary);
+     const instructions=add('div','',ec2,'ssh-fingerprint-instructions');
+     add('p','Select your instance. Go to Actions → Monitor and troubleshoot → Get system log.',instructions);
+     add('p','In SSH HOST KEY FINGERPRINTS, copy the full value starting with SHA256:. Stop at the next space. Do not include the number before it or the root@… comment and key type after it.',instructions);
+     add('p','Skip SSH HOST KEY KEYS and Authorized keys. If the server rejects sign-in after verification, check the EC2 key pair name and choose the matching local PEM in Step 2.',instructions);
+     link('Open AWS documentation ↗','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connection-prereqs-general.html',instructions);
+     add('p','For other servers, ask your administrator for the fingerprint.',help);
      const existing=savedProfiles.get(target);
      const replaceLabel=add('label','',fields,'ssh-replace-option');replaceLabel.hidden=!existing?.Saved;
      const replace=add('input','',replaceLabel);replace.type='checkbox';replaceLabel.append('Replace the saved profile');
-     const controls=add('div','',fields,'workbench-action-row');
+     const controls=add('div','',fields,'workbench-action-row ssh-wizard-actions');
      action(controls,'Back',()=>{if(testing)return;fingerprint=input.value;status.textContent='';stage=2;render();});
      const verify=action(controls,'Verify and save connection',()=>{
       if(!current()||testing)return;
       fingerprint=input.value.trim();
-      if(!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)){status.textContent='Enter the full SHA256 fingerprint from a trusted source.';input.focus();return;}
+      if(!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)){
+       const keyLine=/^(?:ssh-|ecdsa-)/i.test(fingerprint);
+       formatError.textContent=keyLine?'That is a public key, not a fingerprint. Copy only the value starting with SHA256: from the SSH HOST KEY FINGERPRINTS section.':'Paste the complete SHA256: value only, without the leading number or trailing label.';
+       formatError.hidden=false;input.setAttribute('aria-invalid','true');input.focus();return;
+      }
+      input.value=fingerprint;
       if(savedProfiles.get(target)?.Saved&&!replace.checked){status.textContent='A saved profile already exists. Confirm replacement or check that profile instead.';return;}
       void runConnection(target,existing,status,{target,host:draft.host,user:draft.user,port:draft.port||22,key:method==='key'?keyPath:'',agent:method==='agent',fingerprint,replace:replace.checked},verify,!sidebar);
      });

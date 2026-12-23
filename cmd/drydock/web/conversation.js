@@ -105,16 +105,21 @@ function sshConversation(message,details=null,{echo=true,provider='',modelReply=
  void presentSSHChat({message,modelReply});
  return true;
 }
+const rawChatCopy=new WeakMap();
+function paintChatCopy(node,text,known=[]){
+ rawChatCopy.set(node,text);
+ node.replaceChildren(...chatMarkdownParts(text,known).map(part=>{
+  if(!part.strong&&!part.code)return document.createTextNode(part.text);
+  const element=document.createElement(part.code?'code':'strong');
+  if(part.markdown)element.className='chat-markdown-strong';
+  element.textContent=part.text;return element;
+ }));
+}
 function highlightDeploymentReply(node,draft){
  if(!node)return;
  const name=projectSourceLabel();
  const short=project.repo&&safeName.test(project.repo)?project.repo.split('/')[1]:'';
- const parts=chatEmphasisParts(node.textContent,[draft?.host,draft?.user,name,short,'SSH username','Linux server']);
- node.replaceChildren(...parts.map(part=>{
-  if(!part.strong)return document.createTextNode(part.text);
-  const strong=document.createElement('strong');
-  strong.textContent=part.text;return strong;
- }));
+ paintChatCopy(node,rawChatCopy.get(node)??node.textContent,[draft?.host,draft?.user,name,short,'SSH username','Linux server']);
 }
 function labelModelReply(card){
  const label=card.querySelector('.message-label');
@@ -280,16 +285,19 @@ function showMessage(where,role,content,{follow=true}={}){
  if(role==='assistant')add('small',where===sideThread?'Drydock · Side chat':'Drydock',item,'message-label');
  const fence=/```([\w.+-]*)\s*\n([\s\S]*?)```/g;
  const blocks=role==='assistant'?[...content.matchAll(fence)]:[];
- if(!blocks.length)add('p',content,item,'message-text');
+ if(!blocks.length){
+  const text=add('p',content,item,'message-text');
+  if(role==='assistant')paintChatCopy(text,content);
+ }
  else{
   let offset=0;
   for(const block of blocks){
    const before=content.slice(offset,block.index).trim();
-   if(before)add('p',before,item,'message-text');
+   if(before)paintChatCopy(add('p','',item,'message-text'),before);
    appendCodeBlock(item,block[2].trimEnd(),block[1]||'Code');
    offset=block.index+block[0].length;
   }
-  if(content.slice(offset).trim())add('p',content.slice(offset).trim(),item,'message-text');
+  if(content.slice(offset).trim())paintChatCopy(add('p','',item,'message-text'),content.slice(offset).trim());
  }
  followChatEnd(where,follow);
  return item;
@@ -313,7 +321,7 @@ async function localPost(endpoint,body,signal){
 // Format the model's one closing question as a separate, accessible line.
 function renderDecisionReply(node,reply){
  const parts=splitDeploymentReply(reply);
- node.textContent=parts.body;
+ paintChatCopy(node,parts.body);
  if(parts.question){
   const next=document.createElement('p');next.className='message-text deployment-next-question';
   add('strong',parts.question,next);node.after(next);
@@ -329,14 +337,31 @@ function workflowConversationFields(workflow,phase=workflow?.phase){
   ...(workflow?.focus?{focus:workflow.focus}:{}),...(openQuestion?{openQuestion}:{})};
 }
 let pendingDeploymentGuidance=null;
+let resumeGuidanceAfterModel=null;
 async function deploymentGuidance(card,kind,request){
  const node=card.querySelector('.message-text');
- const retry=add('button','Retry guidance',card,'rail-action');
+ const connectedHandoff=kind==='connected'&&window.drydockModelConnection;
+ const controls=connectedHandoff?add('div','',card,'connected-model-actions'):card;
+ const settings=connectedHandoff?add('button','Connect an LLM',controls,'rail-action'):null;
+ if(settings){
+  settings.type='button';settings.hidden=true;
+  settings.addEventListener('click',()=>connectedHandoff.openSettings(settings.dataset.configure==='true'));
+ }
+ const retry=add('button','Retry guidance',controls,'rail-action');
  retry.type='button';retry.hidden=true;
+ const showModelAction=(text,configure)=>{
+  node.textContent=text;
+  settings.textContent=configure?'Connect an LLM':'Check connection';
+  settings.dataset.configure=String(configure);settings.hidden=false;retry.hidden=false;
+ };
  const snapshot=()=>JSON.stringify([activeConversation(),project.target,window.drydockWorkflow?.chatContext()]);
  const scope=snapshot();
+ const currentReview=()=>card.isConnected&&scope===snapshot()&&project.probe?.reachable;
+ const resume=()=>{if(!currentReview())return false;void run();return true;};
  async function run(){
+  if(resumeGuidanceAfterModel===resume)resumeGuidanceAfterModel=null;
   retry.hidden=true;
+  if(settings)settings.hidden=true;
   if(scope!==snapshot()){
    node.textContent='That planning question is out of date. Continue from the current plan.';
    return;
@@ -348,11 +373,21 @@ async function deploymentGuidance(card,kind,request){
   pendingDeploymentGuidance?.abort();
   const controller=new AbortController();
   pendingDeploymentGuidance=controller;
-  node.textContent='Drydock is thinking…';
+  node.textContent=connectedHandoff?'Checking model connection…':'Drydock is thinking…';
   const messageCard=card.closest('article')||card;
-  messageCard.dataset.chatWaiting='true';
   let follow=false;
   try{
+   if(connectedHandoff){
+    const status=await connectedHandoff.refreshStatus();
+    if(!card.isConnected||controller.signal.aborted||scope!==snapshot())return;
+    if(!status?.ready){
+     showModelAction(!status?'Couldn’t check the model connection.':status.activeProvider?'The selected model needs a connection check.':'No LLM connected. Connect a model to get guidance in Chat.',Boolean(status&&!status.activeProvider));
+     if(currentReview())resumeGuidanceAfterModel=resume;
+     return;
+    }
+    node.textContent='Drydock is thinking…';
+   }
+   messageCard.dataset.chatWaiting='true';
    const chatEpoch=activeConversation();
    const workflow=window.drydockWorkflow?.chatContext();
    const result=await localPost('/api/conversation',{
@@ -393,13 +428,27 @@ async function deploymentGuidance(card,kind,request){
    if(!card.isConnected)return;
    if(controller.signal.aborted){node.textContent='';return;}
    follow=chatAtEnd(thread);
-   node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
-   retry.hidden=false;
+   if(connectedHandoff)showModelAction('The model didn’t respond. Check the connection or retry.',false);
+   else{
+    node.textContent='The model couldn’t provide guidance just now. Retry, or ask Drydock a question when it’s available.';
+    retry.hidden=false;
+   }
   }finally{delete messageCard.dataset.chatWaiting;if(pendingDeploymentGuidance===controller)pendingDeploymentGuidance=null;followChatEnd(thread,follow);}
  }
  retry.addEventListener('click',run);
  await run();
 }
+if(typeof document!=='undefined')document.addEventListener('drydock:model-activated',event=>{
+ const model=event.detail?.model||event.detail?.provider||'';
+ const resume=resumeGuidanceAfterModel;
+ resumeGuidanceAfterModel=null;
+ const follow=chatAtEnd(thread);
+ const receipt=add('p','LLM connected'+(model?' · '+model:'')+'.',thread,'chat-connection-receipt');
+ if(!resume?.()){
+  receipt.append(project.probe?.reachable?(project.repo?' Ready to continue planning.':' Choose a project source next.'):' Choose a deployment target when you’re ready.');
+ }
+ followChatEnd(thread,follow);
+});
 async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}={}){
  const desc=lane[mode];
  if(desc.busy)return;
@@ -1077,6 +1126,7 @@ targetForm.addEventListener('submit',async e=>{
   if(sshConversation(msg,directSSH||{},{provider}))return;
  }
  if(window.drydockConnectors?.offer(msg))return;
+ if(window.drydockWorkflow?.acceptServerReuseChoice?.(msg))return;
  const interview=window.drydockWorkflow?.chatContext();
  if(interview?.phase==='prepare'&&interview.focus&&project.repoFresh&&project.probe?.reachable&&!project.pending){
   await talk('deployment',msg,thread);return;

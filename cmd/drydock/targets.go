@@ -214,7 +214,7 @@ func sshReadinessHint(err, contextErr error) string {
 		case strings.Contains(stderr, "host key verification failed"), strings.Contains(stderr, "no host key is known"):
 			return "Drydock could not verify the host fingerprint. Compare it with a trusted source and complete the Terminal fingerprint step."
 		case strings.Contains(stderr, "permission denied (publickey"), strings.Contains(stderr, "too many authentication failures"), strings.Contains(stderr, "agent refused operation"):
-			return "The server did not accept the saved SSH credential. Check that the matching key is loaded for the saved username, or select the matching local key file."
+			return "SSH sign-in was rejected. Check the SSH username and select the matching local private key, or load it into the SSH agent. This is separate from the host fingerprint."
 		case strings.Contains(stderr, "timed out"), strings.Contains(stderr, "no route to host"), strings.Contains(stderr, "network is unreachable"):
 			return "This computer could not reach the saved SSH port. Check that the server is running and its firewall or security group allows SSH from here."
 		case strings.Contains(stderr, "connection refused"):
