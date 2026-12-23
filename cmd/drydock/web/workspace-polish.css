@@ -289,3 +289,11 @@ body.drydock-workbench-page #project-workspace {
 .workbench-top-actions #terminal-tab svg {width:18px;height:18px;color:inherit;}
 #project-workspace .workbench-top-actions #terminal-tab:focus-visible {outline:2px solid var(--focus);outline-offset:1px;}
 @media(max-width:480px){#project-workspace .workbench-bar{grid-template-columns:minmax(80px,1fr) minmax(90px,2fr) max-content;}}
+
+#overview .workflow-mode-control {display:flex;align-items:center;gap:8px;min-width:0;}
+#overview .workflow-mode-picker {display:flex;gap:2px;padding:2px;border-radius:9px;border:1px solid var(--border);background:var(--surface);}
+#overview #target-check .workflow-mode-picker button {min-height:26px;padding:3px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--secondary);font:650 12px/1.15 system-ui;cursor:pointer;}
+#overview #target-check .workflow-mode-picker button[aria-pressed=true] {background:var(--panel);color:var(--ink);border-color:var(--border);}
+#overview #target-check .workflow-mode-picker button:hover {color:var(--accent);}
+#overview #workflow-mode-summary {color:var(--secondary);font-size:11px;line-height:1.2;}
+@media(max-width:570px){#overview .workflow-mode-control{align-items:flex-start;flex-direction:column;gap:3px;}}

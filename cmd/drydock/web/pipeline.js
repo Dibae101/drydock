@@ -687,7 +687,7 @@
   if(!focus)action(overview,'Start Auto workflow',()=>{
    if(workflowMode.value!=='auto'){
     add('p','Choose Auto beside Send to run checks and create new local drafts without a pause.',overview,'muted');
-    workflowMode.focus();return;
+    if(window.focusDrydockMode)window.focusDrydockMode();else workflowMode.focus();return;
    }
    void runAutoWorkflow();
   });
