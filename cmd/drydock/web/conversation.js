@@ -1036,6 +1036,7 @@ targetForm.addEventListener('submit',async e=>{
  // During an active interview the model interprets the user's answer.
  // Explicit connection checks, drafts and approvals still use the guarded
  // routes above. No application-specific phrase parser chooses the next tool.
+ if(window.drydockConnectors?.offer(msg))return;
  const interview=window.drydockWorkflow?.chatContext();
  if(interview?.phase==='prepare'&&interview.focus&&project.repoFresh&&project.probe?.reachable&&!project.pending){
   await talk('deployment',msg,thread);return;

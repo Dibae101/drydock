@@ -1,5 +1,5 @@
 'use strict';
-const {app, BrowserWindow, dialog, ipcMain, Menu, session, shell}=require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell}=require('electron');
 const {createHash,randomBytes}=require('node:crypto');
 const {spawn}=require('node:child_process');
 const fs=require('node:fs');
@@ -99,6 +99,9 @@ function installLocalRefresh(secret){
  });
 }
 async function launch(){
+ const icon=nativeImage.createFromPath(path.join(__dirname,'branding','icon.png'));
+ if(!icon.isEmpty())app.dock?.setIcon(icon);
+
  installManualTerminal(()=>win,origin,enginePath,()=>path.join(app.getPath('userData'),'workspace'));
  installMenu();
  const secret=randomBytes(32).toString('hex');
@@ -108,7 +111,7 @@ async function launch(){
  isolated.setPermissionRequestHandler((_web,_permission,callback)=>callback(false));
  isolated.setPermissionCheckHandler(()=>false);
  isolated.webRequest.onBeforeSendHeaders({urls:[origin+'/*']},(details,done)=>done({requestHeaders:{...details.requestHeaders,'X-Drydock-Desktop':secret}}));
- win=new BrowserWindow({title:'Drydock',width:1250,height:820,minWidth:760,minHeight:570,show:false,webPreferences:{
+ win=new BrowserWindow({title:'Drydock',...(icon.isEmpty()?{}:{icon}),width:1250,height:820,minWidth:760,minHeight:570,show:false,webPreferences:{
   session:isolated,sandbox:true,contextIsolation:true,nodeIntegration:false,webviewTag:false,
   preload:path.join(__dirname,'local-refresh.cjs'),
   additionalArguments:app.isPackaged?[]:['--drydock-local-build']

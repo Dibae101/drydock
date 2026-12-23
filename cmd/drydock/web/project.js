@@ -6,10 +6,11 @@ const deleteDialog=document.getElementById('project-delete-dialog');
 const deleteCancel=document.getElementById('cancel-project-delete');
 const deleteConfirm=document.getElementById('confirm-project-delete');
 const deleteError=document.getElementById('project-delete-error');
-let deleteSnapshot=null, deleteDraftSnapshot=null, inactiveForget=null;
+let deleteSnapshot=null, deleteDraftSnapshot=null, inactiveForget=null, deleteTrigger=null;
 deleteProject.addEventListener('click',()=>{
  if(deleteProject.hidden||deleteDialog.open)return;
  inactiveForget=null;
+ deleteTrigger=document.activeElement;
  document.getElementById('project-delete-scope').textContent='Remove this workspace plan and its saved deployment drafts from Drydock. The GitHub repository, source copies, and server are not changed.';
  try{deleteSnapshot=localStorage.getItem(stateKey);deleteDraftSnapshot=draftDeleteSnapshot();}
  catch(_){return;}
@@ -18,7 +19,11 @@ deleteProject.addEventListener('click',()=>{
  deleteDialog.showModal();deleteCancel.focus();
 });
 deleteCancel.addEventListener('click',()=>deleteDialog.close());
-deleteDialog.addEventListener('close',()=>deleteProject.focus());
+deleteDialog.addEventListener('close',()=>{
+ const trigger=deleteTrigger;deleteTrigger=null;
+ if(trigger?.isConnected&&!trigger.hidden)trigger.focus();
+ else document.getElementById('new-project').focus();
+});
 deleteConfirm.addEventListener('click',()=>{
  if(!deleteDialog.open||deleteConfirm.disabled)return;
  deleteConfirm.disabled=true;
@@ -29,6 +34,7 @@ deleteConfirm.addEventListener('click',()=>{
    if(!current||current.planSession!==selected.planSession)throw Error('The saved project changed. Reopen Projects before trying again.');
    writeRecentProjects(readRecentProjects().filter(entry=>workspaceID(entry)!==workspaceID(selected)));
    forgetPlanSession(selected.planSession);
+   setProjectFavorite(workspaceID(selected),false);
    deleteDialog.close();renderRecentProjects();return;
   }
   if(localStorage.getItem(stateKey)!==deleteSnapshot){
@@ -43,6 +49,7 @@ deleteConfirm.addEventListener('click',()=>{
    localStorage.removeItem(key);localStorage.removeItem(key+':sequence');
   }
   writeRecentProjects(remaining);
+  setProjectFavorite(workspaceID(project),false);
   localStorage.removeItem(stateKey);
  }catch(error){
   deleteError.textContent=error.message||'Drydock couldn’t clear the saved project.';
@@ -56,6 +63,7 @@ const stateKey='drydock.project.v1';
 const recentKey='drydock.projects.v1';
 const savedArchiveKey='drydock.saved-archive.v1';
 const recentArchivesKey='drydock.recent-archives.v1';
+const favoritesKey='drydock.project-favorites.v1';
 const validArchiveSlot=id=>typeof id==='string'&&/^project-[0-9]{1,16}$/.test(id);
 const recentList=document.getElementById('recent-projects');
 const switchNote=document.getElementById('project-switch-note');
@@ -103,6 +111,7 @@ function rememberArchive(id,name){
  try{localStorage.setItem(recentArchivesKey,JSON.stringify([{id,name},...readRecentArchives().filter(item=>item.id!==id)].slice(0,32)));}catch(_){}
 }
 function forgetSavedArchive(id){
+ setProjectFavorite('archive:'+id,false);
  try{localStorage.setItem(recentArchivesKey,JSON.stringify(readRecentArchives().filter(item=>item.id!==id)));}catch(_){}
 }
 function localStorageReadable(key){try{return Array.isArray(JSON.parse(localStorage.getItem(key)||'null'));}catch(_){return false;}}
@@ -139,9 +148,43 @@ document.getElementById('project-start-chat').addEventListener('click',()=>{
  selectWorkspaceTab('chat');promptInput.focus();
 });
 document.getElementById('new-project').addEventListener('click',()=>switchWorkspace(null));
+function projectFavorites(){
+ try{
+  const rows=JSON.parse(localStorage.getItem(favoritesKey)||'[]');
+  return new Set(Array.isArray(rows)?rows.filter(x=>typeof x==='string'&&x.length<=260).slice(0,56):[]);
+ }catch(_){return new Set();}
+}
+function setProjectFavorite(id,selected){
+ const favorites=projectFavorites();
+ if(selected)favorites.add(id);else favorites.delete(id);
+ try{localStorage.setItem(favoritesKey,JSON.stringify([...favorites].slice(-56)));}catch(_){return false;}
+ return true;
+}
+function projectRowIcon(parent,kind){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+ path.setAttribute('d',kind==='favorite'?'m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z':'M4 7h16m-10-3h4m4 3-1 13H7L6 7m4 4v5m4-5v5');
+ svg.append(path);parent.append(svg);
+}
+function addProjectFavorite(parent,id,label,favorites){
+ const pressed=favorites.has(id);
+ parent.dataset.favorite=pressed?'yes':'no';
+ const button=add('button','',parent,'project-row-action project-saved-favorite');
+ button.type='button';button.dataset.favoriteKey=id;
+ button.setAttribute('aria-label','Favorite '+label);
+ button.setAttribute('aria-pressed',String(pressed));
+ button.title=pressed?'Remove from favorites':'Add to favorites';
+ projectRowIcon(button,'favorite');
+ button.addEventListener('click',()=>{
+  if(!setProjectFavorite(id,!pressed)){switchNote.textContent='Could not save the favorite.';switchNote.hidden=false;return;}
+  renderRecentProjects();
+  [...recentList.querySelectorAll('.project-saved-favorite')].find(x=>x.dataset.favoriteKey===id)?.focus();
+ });
+}
 function renderRecentProjects(){
  recentList.replaceChildren();
- const entries=readRecentProjects(), archives=readRecentArchives();
+ const entries=readRecentProjects(), archives=readRecentArchives(), favorites=projectFavorites();
  savedProjectsStarter.hidden=!entries.length&&!archives.length;
  if(!entries.length&&!archives.length){
   const empty=add('li','',recentList,'project-saved-empty');
@@ -150,11 +193,13 @@ function renderRecentProjects(){
   return;
  }
  for(const archive of archives){
-  const button=add('button','',add('li','',recentList),'project-choice');
+  const row=add('li','',recentList,'project-saved-row project-saved-archive');
+  const button=add('button','',row,'project-choice');
   button.type='button';
   if(project.facts?.ImportID===archive.id)button.setAttribute('aria-current','true');
   add('strong',archive.name,button);
   add('small','Local ZIP project',button);
+  addProjectFavorite(row,'archive:'+archive.id,archive.name,favorites);
   button.addEventListener('click',()=>{
    if(hasUnsavedDrafts()){
     switchNote.textContent='Save your open draft edits before switching projects.';switchNote.hidden=false;return;
@@ -171,17 +216,23 @@ function renderRecentProjects(){
   add('strong',entry.repo,button);
   add('small',targetNames[entry.target]||'No target selected',button);
   button.addEventListener('click',()=>{if(!selected)switchWorkspace(entry);});
-  const forget=add('button',selected?'Delete…':'Forget…',li,'rail-action project-saved-remove');
+  addProjectFavorite(li,workspaceID(entry),entry.repo,favorites);
+  const forget=add('button','',li,'project-row-action project-saved-remove');
+  forget.title=selected?'Delete project…':'Forget saved project…';
+  projectRowIcon(forget,'trash');
   forget.type='button';forget.setAttribute('aria-label',(selected?'Delete ':'Forget ')+entry.repo);
   forget.addEventListener('click',()=>{
    if(selected){deleteProject.click();return;}
    if(deleteDialog.open)return;
-   inactiveForget=entry;
+   inactiveForget=entry;deleteTrigger=forget;
    document.getElementById('project-delete-title').textContent='Forget '+entry.repo+'?';
    document.getElementById('project-delete-scope').textContent='Remove this saved project entry and its plan. Local source copies, drafts, and the server are not changed.';
    deleteError.hidden=true;deleteConfirm.disabled=false;deleteDialog.showModal();deleteCancel.focus();
   });
  }
+ const rows=[...recentList.children];
+ rows.sort((a,b)=>Number(b.dataset.favorite==='yes')-Number(a.dataset.favorite==='yes'));
+ if(rows.some((row,i)=>row!==recentList.children[i]))recentList.append(...rows);
 }
 document.getElementById('project-clear-memory').addEventListener('click',()=>{
  if(!project.repo||!window.confirm('Start a blank plan for '+project.repo+'? Source files, drafts, and the server are not changed.'))return;

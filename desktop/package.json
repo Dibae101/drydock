@@ -17,7 +17,8 @@
       "main.cjs",
       "package.json",
       "local-refresh.cjs",
-      "manual-terminal/**"
+      "manual-terminal/**",
+      "branding/icon.png"
     ],
     "extraResources": [
       {
@@ -31,16 +32,26 @@
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.developer-tools"
+      "category": "public.app-category.developer-tools",
+      "icon": "branding/icon.icns"
     },
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "branding/icon.ico"
     },
     "asarUnpack": [
       "**/node_modules/node-pty/**"
-    ]
+    ],
+    "dmg": {
+      "icon": "branding/icon.icns"
+    },
+    "nsis": {
+      "installerIcon": "branding/icon.ico",
+      "uninstallerIcon": "branding/icon.ico",
+      "installerHeaderIcon": "branding/icon.ico"
+    }
   },
   "devDependencies": {
     "electron": "45.8.2",

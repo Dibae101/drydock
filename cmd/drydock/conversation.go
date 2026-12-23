@@ -596,6 +596,9 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 		userAskedQuestion := planningQuestion(latest)
 		allowPlanChoice := canOfferChoice && !userAskedQuestion
 		prompt := deployPrompt + "\n\n" + srePlaybook + "\nSelected target: " + in.Target + "."
+		if in.Mode == "deployment" && in.Guide == "" && in.DraftKind == "" && in.SSHContext == nil {
+			prompt += connectorGuidance(latest, in.Focus)
+		}
 		explicitSuggestions := userAskedQuestion && strings.Contains(strings.ToLower(latest), "suggest replies")
 		suggestReplies := in.Mode == "deployment" && (in.Guide == "choose" || in.Guide == "options" || in.Guide == "sequence" || in.Guide == "tool" ||
 			(in.Guide == "" && in.View == "" && !knownArtifact && in.SSHContext == nil && len(in.TerminalEvidence) == 0 && explicitSuggestions))
