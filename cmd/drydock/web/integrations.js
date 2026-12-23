@@ -42,14 +42,23 @@
  }catch(_){}
  let catalog=null, loading=false, failed=false, targetVersion=0, actualTarget=project.target;
  const cards=new Map();
- const handBack=()=>document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
+ const confirmed=()=>new Set(window.drydockWorkflow?.confirmedIntegrationIDs?.()||[]);
+ const chosen=id=>confirmed().has(id);
+ const pinned=id=>pins.has(id)||chosen(id);
+ const handBack=()=>{
+  selectWorkspaceTab('chat');
+  document.dispatchEvent(new CustomEvent('drydock:continue-deployment'));
+ };
+ const projectPicks=document.getElementById('integration-project-picks');
+ const stampNow=()=>JSON.stringify([targetVersion,project.repo,project.planSession,project.target,project.probe?.sshScope,project.probe?.sshAuth]);
+
  const button=(parent,label,action)=>{
   const b=add('button',label,parent,'rail-action');
   b.type='button';b.addEventListener('click',action);return b;
  };
  const verified=()=>!!(project.target&&project.probe?.reachable&&!project.pending);
  const targetLabel=()=>targetNames[project.target]||'No target selected';
- const sameTarget=stamp=>stamp===targetVersion;
+ const sameTarget=stamp=>stamp===stampNow();
  const clean=value=>typeof value==='string'?value:'';
  function remind(tool,message){
   if(message)document.dispatchEvent(new CustomEvent('drydock:optional-tool',{detail:{label:tool.Label,message:message.slice(0,280)}}));
@@ -96,16 +105,16 @@
   if(pinnedOnly.checked)render();else renderOverview();
  }
  async function detect(tool,buttonEl,result){
-  if(buttonEl.disabled||window.drydockWorkflow?.block('tools'))return;
+  if(buttonEl.disabled||!chosen(tool.ID))return;
   if(!verified()){guideTarget(tool,'check');return;}
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();card.checkBusy=true;
   card.review?.remove();card.review=null;
-  const target=project.target, stamp=targetVersion;
+  const target=project.target, stamp=stampNow();
   const log=beginDrydockTerminal(targetLabel(),'Check '+tool.Label+' · read-only');
   buttonEl.disabled=true;result.textContent='Checking on '+targetLabel()+'…';
   try{
-   const data=await localPost('/api/integrations/check',{target,id:tool.ID});
+   const data=await localPost('/api/integrations/check',{target,id:tool.ID,...(target==='local'?{}:{profile:project.probe?.sshScope||'',auth:project.probe?.sshAuth||''})});
    const text=clean(data.Output)||clean(data.Status)||'No result returned.';
    writeDrydockTerminal(log,text);
    if(sameTarget(stamp)){
@@ -180,7 +189,7 @@
   checkbox.addEventListener('change',()=>{apply.disabled=!checkbox.checked||!sameTarget(stamp)||!verified();});
  }
  async function prepare(tool,control,box){
-  if(control.disabled||window.drydockWorkflow?.block('tools'))return;
+  if(control.disabled||!chosen(tool.ID))return;
   if(!verified()){guideTarget(tool,'prepare');return;}
   const card=cards.get(tool);if(!card)return;
   card.guided.replaceChildren();
@@ -193,7 +202,7 @@
    return;
   }
   card.planBusy=true;
-  const target=project.target, stamp=targetVersion;
+  const target=project.target, stamp=stampNow();
   box.replaceChildren();control.disabled=true;
   const msg=add('p','Checking target, exact package, and local rehearsal…',box);
   msg.setAttribute('role','status');
@@ -226,8 +235,38 @@
    if(sameTarget(stamp))msg.textContent=error.message||'Could not prepare the plan.';
   }finally{card.planBusy=false;if(sameTarget(stamp))control.disabled=project.pending;}
  }
+ function addPulumiCheck(parent){
+  if(!verified()||project.target==='local'||!project.probe?.sshScope)return;
+  const stamp=stampNow();
+  const form=add('form','',parent,'integration-pulumi-check');
+  const folderLabel=add('label','Remote project folder',form);
+  const folder=add('input','',folderLabel);folder.type='text';folder.placeholder='/home/ubuntu/project';folder.required=true;folder.maxLength=240;
+  const stackLabel=add('label','Exact stack name',form);
+  const stack=add('input','',stackLabel);stack.type='text';stack.placeholder='organization/project/stack';stack.required=true;stack.maxLength=160;
+  const request=add('button','Check Pulumi stack · read-only',form,'rail-action');request.type='submit';
+  const outcome=add('p','',form,'muted');outcome.setAttribute('role','status');
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();
+   if(request.disabled||!sameTarget(stamp)||!chosen('pulumi')||!verified()){outcome.textContent='The selected project or target changed. Reopen the check.';return;}
+   const target=project.target,profile=project.probe.sshScope,auth=project.probe.sshAuth;
+   request.disabled=true;outcome.textContent='Checking the named Pulumi stack…';
+   try{
+    const result=await localPost('/api/integrations/pulumi-stack',{target,profile,auth,directory:folder.value.trim(),stack:stack.value.trim()});
+    if(sameTarget(stamp)&&chosen('pulumi'))outcome.textContent=result.Output;
+   }catch(error){if(sameTarget(stamp))outcome.textContent=error.message||'The stack could not be checked.';}
+   finally{request.disabled=false;}
+  });
+ }
  function renderOverview(){
-  pinCount.textContent=pins.size?'Pinned ('+pins.size+')':'Pinned';
+  const active=confirmed();
+  const count=new Set([...pins,...active]).size;
+  pinCount.textContent=count?'Pinned ('+count+')':'Pinned';
+  projectPicks?.replaceChildren();
+  if(projectPicks&&catalog)for(const tool of catalog.filter(tool=>active.has(tool.ID))){
+   const row=add('div','',projectPicks,'integration-project-pick');
+   add('strong',tool.Label,row);add('small','Pinned by your deployment plan',row,'muted');
+   button(row,'Open tool checks',()=>openLibrary({query:tool.ID}));
+  }
   total.textContent=catalog?catalog.length+' tools':'';
   filter.hidden=!group;
   for(const tile of tiles){
@@ -242,9 +281,9 @@
   reload.hidden=!failed;pager.hidden=true;
   if(!catalog){add('p',failed?'Could not load the tool library.':'Loading tools…',items,'muted');syncTarget();return;}
   const query=search.value.trim().toLowerCase();
-  const matched=catalog.filter(tool=>(!group||groups.get(group).includes(tool.Category))&&(!pinnedOnly.checked||pins.has(tool.ID))&&
+  const matched=catalog.filter(tool=>(!group||groups.get(group).includes(tool.Category))&&(!pinnedOnly.checked||pinned(tool.ID))&&
    [tool.Label,tool.Category,tool.ID].map(clean).join(' ').toLowerCase().includes(query));
-  if(!matched.length)add('p',pinnedOnly.checked&&!pins.size?'No pinned tools yet. Browse the library and pin a tool to save it here.':'No tools match this filter.',items,'muted');
+  if(!matched.length)add('p',pinnedOnly.checked&&!pins.size&&!confirmed().size?'No pinned tools yet. Browse the library and pin a tool to save it here.':'No tools match this filter.',items,'muted');
   page=Math.max(0,Math.min(page,Math.ceil(matched.length/pageSize)-1));
   const first=page*pageSize,end=Math.min(first+pageSize,matched.length);
   pager.hidden=!matched.length;
@@ -259,9 +298,11 @@
    const title=add('span','',toggle,'integration-tool-title');
    add('strong',tool.Label,title);add('small',tool.Category,title);
    const chevron=add('span','›',toggle,'integration-tool-chevron');chevron.setAttribute('aria-hidden','true');
-   const pin=button(header,pins.has(tool.ID)?'Pinned':'Pin',()=>savePin(tool,pin));
-   pin.setAttribute('aria-label','Pin '+tool.Label);
-   pin.setAttribute('aria-pressed',String(pins.has(tool.ID)));
+   const selected=chosen(tool.ID);
+   const pin=button(header,selected?'In plan':pins.has(tool.ID)?'Pinned':'Pin',()=>{if(!chosen(tool.ID))savePin(tool,pin);});
+   pin.setAttribute('aria-label',selected?tool.Label+' is pinned by this plan':'Pin '+tool.Label);
+   pin.setAttribute('aria-pressed',String(pinned(tool.ID)));
+   if(selected){pin.disabled=true;pin.title='Confirmed in the current deployment plan';}
    const description={
     apt:'Approval-gated Ubuntu installer',
     docker:'Existing approval-gated Docker workflow',
@@ -281,16 +322,24 @@
    add('small',description,detail);
    if(clean(tool.Summary))add('p',tool.Summary,detail,'muted');
    const actions=add('div','',detail,'integration-actions');
-   const help=button(actions,'Troubleshoot '+tool.Label,()=>{});
-   help.dataset.helpFeature='tool:'+tool.ID;
-   help.dataset.helpLabel=tool.Label;
-
    const guided=add('div','',detail);
+   if(!selected)add('p','Browsing only. Confirm this tool in Chat to unlock its project checks.',guided,'muted');
+   if(selected)button(actions,'Troubleshoot '+tool.Label.replace(' & Compose',''),()=>{
+    selectWorkspaceTab('chat');
+    const task=showMessage(thread,'assistant',tool.Label+' is selected in this deployment plan.');
+    add('p',verified()?'Target: '+targetLabel()+'. You can run the read-only installation check.':'Verify your deployment target before running checks.',task);
+    if(verified())button(task,'Check installed on '+targetLabel(),()=>{if(chosen(tool.ID))check?.click();});
+    if(tool.ID==='pulumi'){
+     add('p','Pulumi stack checks need the remote project folder and exact stack name. No state export or secret values are shown.',task,'muted');
+     addPulumiCheck(task);
+    }
+    button(task,'Return to deployment plan',handBack);
+   });
    const result=add('p','',detail,'integration-result');result.setAttribute('role','status');
    const planBox=add('div','',detail,'integration-plan');
-   const check=button(actions,'Check installed',()=>detect(tool,check,result));
-   const plan=tool.Mode==='apt'?button(actions,'Prepare install',()=>prepare(tool,plan,planBox)):null;
-   if(tool.Mode==='docker')button(actions,'Open Docker workflow',()=>{
+   const check=selected?button(actions,'Check installed',()=>detect(tool,check,result)):null;
+   const plan=selected&&tool.Mode==='apt'?button(actions,'Prepare install',()=>prepare(tool,plan,planBox)):null;
+   if(selected&&tool.Mode==='docker')button(actions,'Open Docker workflow',()=>{
     document.dispatchEvent(new CustomEvent('drydock:tool',{detail:'docker'}));
    });
    try{
@@ -300,8 +349,8 @@
      link.href=guide.href;link.target='_blank';link.rel='noopener noreferrer';
     }
    }catch(_){}
-   if(tool.Mode==='guided')button(actions,'Get setup guidance in chat',()=>integrationGuide(tool,'guide','Drydock can check for this tool, but has no installer for it. Use the official guide for the selected platform, then return to Integrations → Check installed. You can also choose a supported alternative and continue the deployment plan.'));
-   button(actions,'Continue deployment',handBack);
+   if(selected&&tool.Mode==='guided')button(actions,'Get setup guidance in chat',()=>integrationGuide(tool,'guide','Drydock can check for this tool, but has no installer for it. Use the official guide for the selected platform, then return to Integrations → Check installed. You can also choose a supported alternative and continue the deployment plan.'));
+   if(selected)button(actions,'Return to deployment plan',handBack);
    cards.set(tool,{detail,toggle,check,plan,guided,review:null,checkBusy:false,planBusy:false});
   }
   syncTarget();
@@ -353,6 +402,7 @@
  });
  new MutationObserver(()=>{if(!panel.hidden&&!failed)load();}).observe(panel,{attributes:true,attributeFilter:['hidden']});
  renderOverview();syncTarget();
+ for(const event of ['drydock:workflow-changed','drydock:plan-memory-changed','drydock:source-cleared'])document.addEventListener(event,render);
  document.addEventListener('drydock:integration',event=>{
   if(!isID(event.detail))return;
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'tools'}));

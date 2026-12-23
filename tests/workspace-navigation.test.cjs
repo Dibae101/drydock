@@ -23,9 +23,11 @@ test('Tool Library renders eight compact rows, expands one detail, and scrolls o
  get('tile').dataset.integrationsGroup='code';
  const panelTools=Array.from({length:51},(_,i)=>({ID:'tool'+i,Label:'Tool '+i,Category:i<27?'Runtime':'Infrastructure',Summary:'Description '+i,Mode:'guided'}));
  const add=(kind,text,parent,klass='')=>{const el=get('new'+id++);el.kind=kind;el.textContent=text;el.className=klass;parent.append(el);return el;};
- const document={getElementById:get,addEventListener(){},createElement:()=>get('new'+id++)};
+ const handlers={};
+ let confirmed=[];
+ const document={getElementById:get,addEventListener:(event,fn)=>{handlers[event]=fn;},createElement:()=>get('new'+id++)};
  vm.runInNewContext(file('integrations.js'),{
-  document,window:{},project:{target:'',pending:false},localStorage:{getItem:()=>null},targetNames:{},add,
+  document,window:{drydockWorkflow:{confirmedIntegrationIDs:()=>confirmed}},project:{target:'',pending:false},localStorage:{getItem:()=>null},targetNames:{},add,
   URL,MutationObserver:class{observe(){}},fetch:async()=>({ok:true,json:async()=>panelTools})
  });
  get('tile').handlers.click();
@@ -47,6 +49,17 @@ test('Tool Library renders eight compact rows, expands one detail, and scrolls o
  get('integration-search').handlers.input();
  assert.equal(get('integrations-page-range').textContent,'1–1 of 1');
  assert.equal(items.children.length,1);
+ const inspect=()=>items.children[0].children[1].children.find(x=>x.className==='integration-actions').children.map(x=>x.textContent);
+ assert.ok(!inspect().includes('Check installed'));
+ assert.ok(!inspect().includes('Return to deployment plan'));
+ confirmed=['tool26'];handlers['drydock:plan-memory-changed']();
+ assert.ok(inspect().includes('Check installed'));
+ assert.ok(inspect().includes('Return to deployment plan'));
+ assert.equal(items.children[0].children[0].children[1].textContent,'In plan');
+ assert.equal(get('integration-pin-count').textContent,'Pinned (1)');
+ confirmed=[];handlers['drydock:plan-memory-changed']();
+ assert.ok(!inspect().includes('Check installed'));
+ assert.equal(get('integration-pin-count').textContent,'Pinned');
 });
 
 test('Terminal tab opens before shell startup and restoring an existing shell does not launch another',()=>{

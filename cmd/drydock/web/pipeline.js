@@ -23,6 +23,19 @@
    return Object.fromEntries(textByStep.filter(step=>step.choices.some(([value])=>value===raw?.[step.id])).map(step=>[step.id,raw[step.id]]));
   }catch(_){return {};}
  }
+ function confirmedIntegrationIDs(){
+  const key=planKey(),choices=planChoices(key),facts=planFacts(key,choices);
+  const names={
+   infrastructure:{pulumi:'pulumi',opentofu:'opentofu',terraform:'terraform',ansible:'ansible'},
+   build:{'github-actions':'github-actions',jenkins:'jenkins','gitlab-runner':'gitlab-runner'},
+   delivery:{docker:'docker',kubernetes:'kubectl',argocd:'argocd',flux:'flux'},
+   monitoring:{prometheus:'prometheus',grafana:'grafana',otel:'otel'}
+  };
+  const ids=Object.entries(choices).map(([field,value])=>names[field]?.[value]).filter(Boolean);
+  if(facts['java-runtime'])ids.push('java');
+  if(project.method==='docker'&&!choices.delivery)ids.push('docker');
+  return [...new Set(ids)];
+ }
  function planNote(key){
   try{
    const note=key?JSON.parse(localStorage.getItem(key)||'{}')?.note:'';
@@ -994,7 +1007,7 @@
    milestones:[...modelTaskNodes(key,choices,focus),...milestones],files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:planningSourceRevision()};
  }
- window.drydockWorkflow={taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ window.drydockWorkflow={confirmedIntegrationIDs,taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
  nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){

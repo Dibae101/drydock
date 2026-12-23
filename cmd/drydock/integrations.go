@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -76,8 +78,90 @@ func getIntegration(id string) (integration, bool) {
 	return integration{}, false
 }
 
+type integrationCheckTarget struct{ Target, Profile, Auth string }
+
+var integrationScopePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var pulumiDirectoryPattern = regexp.MustCompile(`^/[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*$`)
+var pulumiStackPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:/[a-zA-Z0-9][a-zA-Z0-9_.-]*){0,2}$`)
+
+func validIntegrationCheckTarget(input integrationCheckTarget) bool {
+	if input.Target == "local" {
+		return input.Profile == "" && input.Auth == ""
+	}
+	return (input.Target == "server" || input.Target == "aws" || input.Target == "azure") &&
+		integrationScopePattern.MatchString(input.Profile) && (input.Auth == "agent" || input.Auth == "key")
+}
+
+func pulumiStackProbe(directory, stack string) (string, bool) {
+	if len(directory) > 240 || len(stack) > 160 || !pulumiDirectoryPattern.MatchString(directory) || path.Clean(directory) != directory ||
+		!pulumiStackPattern.MatchString(stack) {
+		return "", false
+	}
+	// Only the identity lookup runs. Suppress stack output and backend diagnostics;
+	// never export state, read configuration values, refresh, select, or apply.
+	return fmt.Sprintf(`if ! cd '%s' 2>/dev/null || { [ ! -f Pulumi.yaml ] && [ ! -f Pulumi.yml ]; }; then
+ printf 'not-project\n'
+elif ! command -v pulumi >/dev/null 2>&1; then
+ printf 'missing\n'
+elif PULUMI_SKIP_UPDATE_CHECK=true pulumi stack --non-interactive --show-name --stack '%s' >/dev/null 2>&1; then
+ printf 'reachable\n'
+else
+ printf 'unverified\n'
+fi`, directory, stack), true
+}
+
+type integrationCommand func(context.Context, string, string, string, string) (commandOutput, error)
+
+func registerPulumiStackCheck(mux *http.ServeMux, run integrationCommand, slots chan struct{}) {
+	mux.HandleFunc("POST /api/integrations/pulumi-stack", func(w http.ResponseWriter, r *http.Request) {
+		if !dockerLocalOrigin(r) {
+			http.Error(w, "Local workspace request required.", 403)
+			return
+		}
+		var in struct {
+			integrationCheckTarget
+			Directory, Stack string
+		}
+		if !decodeLocalJSON(w, r, &in) {
+			return
+		}
+		script, ok := pulumiStackProbe(in.Directory, in.Stack)
+		if !ok || in.Target == "local" || !validIntegrationCheckTarget(in.integrationCheckTarget) {
+			http.Error(w, "Choose the verified SSH target, an absolute Pulumi project folder, and an exact stack name.", 400)
+			return
+		}
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		default:
+			http.Error(w, "Tool checks are busy. Try again shortly.", 429)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		result, err := run(ctx, in.Target, script, in.Profile, in.Auth)
+		if err != nil || result.Status != "completed" {
+			http.Error(w, "The bound SSH target could not be checked.", 502)
+			return
+		}
+		label := strings.TrimSpace(result.Output)
+		messages := map[string]string{
+			"reachable":   "Pulumi could access the named stack. No state values, outputs, or secrets were read back; no changes were applied.",
+			"unverified":  "Pulumi could not verify access to that stack. Check the backend sign-in, permissions, and exact stack name.",
+			"not-project": "No Pulumi project file was found in that folder.",
+			"missing":     "The Pulumi CLI was not found on the target.",
+		}
+		if messages[label] == "" {
+			http.Error(w, "No trustworthy stack-check result.", 502)
+			return
+		}
+		conversationJSON(w, commandOutput{label, messages[label]})
+	})
+}
+
 func serveIntegrations(mux *http.ServeMux) {
 	slots := make(chan struct{}, 2)
+	registerPulumiStackCheck(mux, executeBoundTargetCommand, slots)
 	mux.HandleFunc("GET /api/integrations/catalog", func(w http.ResponseWriter, r *http.Request) {
 		if !integrationRead(r) {
 			http.Error(w, "Local workspace request required.", 403)
@@ -90,12 +174,15 @@ func serveIntegrations(mux *http.ServeMux) {
 			http.Error(w, "Local workspace request required.", 403)
 			return
 		}
-		var in struct{ Target, ID string }
+		var in struct {
+			integrationCheckTarget
+			ID string
+		}
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
 		item, ok := getIntegration(in.ID)
-		if !ok || !validIntegrationTarget(in.Target) {
+		if !ok || !validIntegrationCheckTarget(in.integrationCheckTarget) {
 			http.Error(w, "Choose a registered tool and target.", 400)
 			return
 		}
@@ -113,7 +200,7 @@ func serveIntegrations(mux *http.ServeMux) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		script := fmt.Sprintf("if command -v '%s' >/dev/null 2>&1; then printf 'found\\n'; else printf 'missing\\n'; fi", item.executable)
-		result, err := executeTargetCommand(ctx, in.Target, script)
+		result, err := executeBoundTargetCommand(ctx, in.Target, script, in.Profile, in.Auth)
 		if err != nil {
 			http.Error(w, "Tool availability could not be checked on this target.", 502)
 			return
