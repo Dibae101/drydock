@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"time"
 )
 
 type modelProviderInput struct {
@@ -193,7 +192,6 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 type modelConnection struct {
 	sync.Mutex
 	active, pending *modelProvider
-	timer           *time.Timer
 	version         uint64
 	ready           bool
 }
@@ -242,10 +240,6 @@ func (m *modelConnection) checkTarget(fallback textChat, client *http.Client) mo
 
 func (m *modelConnection) discardCandidate() {
 	m.pending = nil
-	if m.timer != nil {
-		m.timer.Stop()
-		m.timer = nil
-	}
 }
 
 func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool, client *http.Client) {
@@ -317,14 +311,6 @@ func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool
 				if err == nil && strings.EqualFold(strings.TrimSpace(text), "DRYDOCK_OK") {
 					state = "connected"
 					m.pending = &cfg
-					candidate := m.pending
-					m.timer = time.AfterFunc(3*time.Minute, func() {
-						m.Lock()
-						defer m.Unlock()
-						if m.pending == candidate {
-							m.discardCandidate()
-						}
-					})
 				} else if errors.Is(err, context.DeadlineExceeded) {
 					state = "timeout"
 				} else if err == nil {
@@ -337,6 +323,9 @@ func registerModelProviders(mux *http.ServeMux, m *modelConnection, desktop bool
 			return
 		}
 		out := map[string]any{"state": state, "activeProvider": "", "canUse": m.pending != nil, "ready": m.ready}
+		if m.pending != nil {
+			out["pendingProvider"], out["pendingModel"] = m.pending.name, m.pending.model
+		}
 		if m.active != nil {
 			out["activeProvider"] = m.active.name
 			out["activeModel"] = m.active.model

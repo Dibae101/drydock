@@ -114,3 +114,13 @@ test('project reset interrupts a pending SSH turn and rejects its late response'
  assert.equal(t.prefills.length,0);
  assert.equal(t.guides.length,0);
 });
+
+test('complete destination opens its SSH card immediately, before guidance returns',async()=>{
+ let complete;
+ const t=harness(()=>new Promise(resolve=>{complete=resolve;}));
+ const work=t.ask({host:'192.0.2.75',user:'ubuntu'});
+ assert.deepEqual(t.guides,[['server','192.0.2.75','ubuntu']]);
+ complete({reply:'Use the card to verify the host fingerprint.'});
+ await work;
+ assert.equal(t.guides.length,1);
+});

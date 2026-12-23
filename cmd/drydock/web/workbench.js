@@ -64,11 +64,23 @@
   button?.focus();
  });
  sidebarToggle.addEventListener('click',()=>show(selected===null?remembered:null));
- document.getElementById('status-target').addEventListener('click',()=>show(project.probe?.reachable&&!project.pending?'status':'cloud'));
+ let sshDraftTarget='';
  const statusTarget=document.getElementById('status-target');
+ statusTarget.addEventListener('click',()=>{
+  if(sshDraftTarget){selectWorkspaceTab('chat');document.querySelector('#setup-thread .ssh-chat-wizard:last-child')?.scrollIntoView({block:'nearest'});return;}
+  show(project.probe?.reachable&&!project.pending?'status':'cloud');
+ });
  const statusText=document.getElementById('status-target-text');
  const connectionText=document.getElementById('status-connection-text');
  function setConnection(){
+  if(sshDraftTarget){
+   statusTarget.dataset.connection=project.pending?'checking':'no-target';
+   statusTarget.title='Continue SSH setup in Chat';
+   statusTarget.setAttribute('aria-label','Continue SSH setup in Chat, server not verified');
+   statusText.textContent=project.pending?'Checking SSH target…':'SSH setup · not verified';
+   connectionText.hidden=true;
+   return;
+  }
   const verified=!!(project.target&&project.probe?.reachable&&!project.pending);
   const connection=verified?'verified':project.pending?'checking':'no-target';
   statusTarget.dataset.connection=connection;
@@ -79,6 +91,7 @@
   connectionText.hidden=!verified;
  }
  document.addEventListener('drydock:target',setConnection);
+ document.addEventListener('drydock:ssh-draft',event=>{sshDraftTarget=event.detail;setConnection();});
 
  setConnection();
  const picker=document.getElementById('view-picker');
@@ -87,10 +100,10 @@
  const panelCopy={
   files:['Files','Browse project source and deployment files.'],
   project:['Project','See the source, target, and decisions so far.'],
-  connectors:['Connectors','Manage secure connection cards.'],
+  connectors:['Tool connectors','Add credentials for DevOps tools.'],
   map:['Milestones','See deployment progress, results, and the task plan.'],
   tools:['Integrations','Explore deployment tools and setup guides.'],
-  cloud:['Cloud platforms','Manage SSH and cloud connections.'],
+  cloud:['Cloud & servers','Choose a deployment target or check cloud sign-in.'],
   status:['Server status','Check the connection and selected server.'],
   settings:['Settings','Change preferences or refresh the local build.'],
  };

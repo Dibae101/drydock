@@ -3,32 +3,41 @@
  const note=document.getElementById('first-steps-note');
  const chat=document.getElementById('chat-pane');
  if(location.origin==='http://127.0.0.1:8766'&&note){
-  const seenKey='drydock.first-steps-shown.v1';
-  let shown=false,pending=false,timer=0;
+  let remaining=0, started=null, timer=null, launched=false;
+  const clear=()=>{
+   if(timer!==null)clearTimeout(timer);
+   timer=null;
+  };
   function dismiss(){
-   if(note.hidden)return;
-   note.hidden=true;clearTimeout(timer);
+   remaining=0;started=null;clear();note.hidden=true;
   }
-  function reveal(){
-   if(!pending||shown||document.hidden||chat?.hidden)return;
-   pending=false;
-   shown=true;
-   try{localStorage.setItem(seenKey,'1');}catch{}
+  function sync(){
+   if(remaining<=0)return;
+   if(document.hidden||chat?.hidden){
+    if(started!==null)remaining=Math.max(0,remaining-(performance.now()-started));
+    started=null;clear();note.hidden=true;
+    return;
+   }
    note.hidden=false;
-   timer=setTimeout(dismiss,4000);
+   if(timer===null){
+    started=performance.now();
+    timer=setTimeout(dismiss,remaining);
+   }
   }
-  function show(afterRefresh=false){
-   if(shown)return;
-   try{if(!afterRefresh&&localStorage.getItem(seenKey)==='1')return;}catch{}
-   pending=true;
-   reveal();
+  function show(){
+   clear();started=null;remaining=4000;sync();
   }
-  document.addEventListener('drydock:local-build-refreshed',()=>show(true));
-  document.addEventListener('visibilitychange',reveal);
-  if(chat&&typeof MutationObserver==='function')new MutationObserver(reveal).observe(chat,{attributes:true,attributeFilter:['hidden']});
-  document.addEventListener('pointerdown',dismiss,{passive:true,capture:true});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')dismiss();});
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>show(),{once:true});
-  else show();
+  function launch(){if(!launched){launched=true;show();}}
+  document.addEventListener('drydock:local-build-refreshed',launch);
+  document.addEventListener('drydock:replay-first-steps',show);
+  document.addEventListener('visibilitychange',sync);
+  if(chat&&typeof MutationObserver==='function')new MutationObserver(sync).observe(chat,{attributes:true,attributeFilter:['hidden']});
+  document.getElementById('first-steps-close')?.addEventListener('click',dismiss);
+  for(const [source,target] of [['first-steps-model','status-model'],['first-steps-target','status-target']]){
+   document.getElementById(source)?.addEventListener('click',()=>document.getElementById(target)?.click());
+  }
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented)dismiss();});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',launch,{once:true});
+  else launch();
  }
 }

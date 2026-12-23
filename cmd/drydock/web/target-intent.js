@@ -102,6 +102,27 @@ function groundedSSHHint(hint,text){
  return Object.keys(result).length||target?{details:result,target}:null;
 }
 
+// An explicit connection request opens a form; it never runs a probe.
+function sshCardRequest(text, hasDraft=false){
+ const message=text.trim().replace(/[.!?]+$/,'');
+ if(hasDraft&&/^(?:i (?:don['’]?t|can['’]?t) see (?:it|anything below)|(?:how (?:do i|to) add (?:it|that)[, ]*)?(?:(?:show|send|give) me (?:the |a )?card))$/i.test(message))return true;
+ if(/\b(?:not|don['’]t|without|instead of|compare|versus)\b/i.test(message))return false;
+ if(/^(?:check|test|verify) (?:the )?connection (?:over )?ssh(?: to (?:the )?(?:server|ec2))?$/i.test(message))return true;
+ return /^(?:(?:please|can you|could you|help me|how (?:do i|to)) )?(?:(?:show|send|give)(?: me)? (?:the |an? )?(?:ssh|ec2) (?:setup |connection )?(?:card|guide)|(?:set up|configure|add|verify|check|test|recheck|connect(?: to)?|log in to)(?: the| my| an?)? (?:ssh(?: (?:to (?:the |my )?)?(?:server|ec2)| connection(?: (?:to|for) (?:the |my )?(?:server|ec2))?)?|(?:existing )?(?:linux server|ec2 (?:instance|server))))$/i.test(message);
+}
+
+function awsLoginRequest(text){
+ return /^(?:(?:please|can you|could you|help me|how (?:do i|to)) )?(?:aws (?:sso )?(?:login|sign[ -]in)|(?:log in|sign in|connect)(?: to)? (?:my |an |the )?aws(?: account| sso)?|(?:check|verify|test) (?:my |the )?aws (?:account|sso|profile|login))[.!?]*$/i.test(text.trim());
+}
+
+function sshDirectEndpoint(text){
+ const suffix=text.trim().match(/^(?:(?:yes|yep|yeah|sure)[, ]+)?(?:(?:i|we) (?:already )?have |my (?:server|ec2 instance) is |the server is )?(?:ssh )?([a-z_][\w.-]{0,63}@[a-z\d.:[\]-]+)$/i);
+ if(!suffix)return null;
+ // A normal email address is not an SSH request unless the user says so.
+ if(!/\b(?:ssh|ec2|server)\b/i.test(text)&&!/@(?:\d{1,3}\.){3}\d{1,3}$/.test(suffix[1])&&!/@\[?[0-9a-f]*:/i.test(suffix[1]))return null;
+ return sshChatDetails(suffix[1]);
+}
+
 function canVerifyFromSSHGuide(clientOS,workspaceOS){
  const unix=os=>os==='darwin'||os==='linux';
  return unix(clientOS)&&(!workspaceOS||unix(workspaceOS));

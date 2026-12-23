@@ -1,35 +1,46 @@
 #!/usr/bin/env python3
-"""Render Drydock's flat, navy terminal mark for the desktop (requires Pillow)."""
+"""Render the canonical Drydock SVG for desktop packaging (requires Pillow)."""
 from pathlib import Path
+from xml.etree import ElementTree
 from PIL import Image, ImageDraw
 
-out = Path(__file__).resolve().parents[1] / "desktop" / "branding"
+root = Path(__file__).resolve().parents[1]
+source = ElementTree.parse(root / "cmd/drydock/web/drydock.svg").getroot()
+ns = "{http://www.w3.org/2000/svg}"
+tile = source.find(f"{ns}rect")
+paths = source.findall(f"{ns}g/{ns}path")
+assert source.get("viewBox") == "0 0 32 32"
+assert [p.get("d") for p in paths] == [
+    "M5 10c6 0 8 6 11 6s5-6 11-6", "M5 16h22", "M5 22c6 0 8-6 11-6s5 6 11 6",
+], "Update the raster curve geometry when the vector changes"
+
+out = root / "desktop" / "branding"
 out.mkdir(parents=True, exist_ok=True)
-scale = 32  # render oversampled from the same 64-unit grid as the web mark
-canvas = Image.new("RGBA", (64 * scale, 64 * scale))
+scale, padding = 56, 2
+size = (32 + 2 * padding) * scale
+canvas = Image.new("RGBA", (size, size))
 paint = ImageDraw.Draw(canvas)
 
-def box(coords):
-    return tuple(round(x * scale) for x in coords)
-
-def shape(points, color):
-    paint.polygon([box(point) for point in points], fill=color)
+def xy(point):
+    return tuple(round((v + padding) * scale) for v in point)
 
 def cubic(start, b, c, end):
-    return [tuple((1-t)**3*start[k] + 3*(1-t)**2*t*b[k] +
-                  3*(1-t)*t*t*c[k] + t**3*end[k] for k in (0, 1))
-            for t in (n / 40 for n in range(1, 41))]
+    return [
+        tuple((1-t)**3*start[k] + 3*(1-t)**2*t*b[k] + 3*(1-t)*t*t*c[k] + t**3*end[k] for k in (0, 1))
+        for t in (n / 80 for n in range(81))
+    ]
 
-navy = "#0d1728"
-paint.rounded_rectangle(box((4, 4, 60, 60)), radius=12 * scale, fill=navy)
-outer = [(15, 13), (31, 13)] + cubic((31, 13), (42, 13), (50, 19.9), (50, 29.5))
-outer += cubic((50, 29.5), (50, 39.1), (42, 46), (31, 46)) + [(15, 46)]
-shape(outer, "#f5f8ff")
-inner = [(23, 21), (31, 21)] + cubic((31, 21), (38, 21), (42, 24.6), (42, 29.5))
-inner += cubic((42, 29.5), (42, 34.4), (38, 38), (31, 38)) + [(23, 38)]
-shape(inner, navy)
-shape([(28, 23), (32, 23), (38.5, 29.5), (32, 36), (28, 36), (34.5, 29.5)], "#8bbcff")
-paint.rounded_rectangle(box((15, 50.5, 50, 54)), radius=1.75*scale, fill="#8bbcff")
+def stroke(points, color):
+    paint.line([xy(point) for point in points], fill=color, width=3 * scale, joint="curve")
+    for point in (points[0], points[-1]):
+        x, y = xy(point)
+        r = 1.5 * scale
+        paint.ellipse((x-r, y-r, x+r, y+r), fill=color)
+
+paint.rounded_rectangle((*xy((0, 0)), *xy((32, 32))), radius=float(tile.get("rx")) * scale, fill=tile.get("fill"))
+stroke(cubic((5,10),(11,10),(13,16),(16,16)) + cubic((16,16),(19,16),(21,10),(27,10))[1:], paths[0].get("stroke"))
+stroke([(5,16),(27,16)], paths[1].get("stroke"))
+stroke(cubic((5,22),(11,22),(13,16),(16,16)) + cubic((16,16),(19,16),(21,22),(27,22))[1:], paths[2].get("stroke"))
 
 icon = canvas.resize((1024, 1024), Image.Resampling.LANCZOS)
 icon.save(out / "icon.png")

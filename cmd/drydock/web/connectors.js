@@ -4,7 +4,8 @@
  const dialog=document.getElementById('connectors-dialog');
  const side=document.getElementById('connector-session-list'), newConnection=document.getElementById('new-connector');
  const sidebarNote=document.getElementById('connector-sidebar-note');
- document.getElementById('connector-cloud-profiles').addEventListener('click',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'})));
+ const examples=document.getElementById('connector-examples');
+ const infrastructure=new Set(['aws','ssh','azure','gcp','ec2','aws sso','aws account','azure account','google cloud']);
 
  if(desktop){
   newConnection.hidden=false;
@@ -106,15 +107,16 @@
     if(!loaded){
      const list=await send({action:'catalog'});
      if(!Array.isArray(list))throw Error();
-     catalog=new Map(list.map(c=>[c.id,c]));
-     for(const card of list){const option=document.createElement('option');option.value=card.id;option.textContent=card.label;picker.append(option);}
+     const tools=list.filter(card=>!infrastructure.has(card.id));
+     catalog=new Map(tools.map(c=>[c.id,c]));
+     for(const card of tools){const option=document.createElement('option');option.value=card.id;option.textContent=card.label;picker.append(option);}
      loaded=true;
     }
     if(!valid(epoch,attachedContext))return;
     const needle=tool.toLowerCase();
-    const id=(catalog.has(needle)?needle:null)||({ec2:'ssh','aws sso':'aws','docker registry':'registry','github enterprise':'custom'}[needle])||
+    const id=(catalog.has(needle)?needle:null)||({'docker registry':'registry','github enterprise':'custom'}[needle])||
      Array.from(catalog.values()).find(c=>c.label.toLowerCase()===needle)?.id;
-    picker.value=id||(needle?'custom':'jenkins');
+    picker.value=id||(needle?'custom':'');
     setBusy(false);
     if(existing?.id==='custom'){
      selected=catalog.get('custom');picker.value='custom';kind=existing.kind;customName=existing.label;
@@ -132,13 +134,14 @@
   let listEpoch=0;
   async function refreshList(){
    const source=context(), order=++listEpoch;
-   side.replaceChildren();
+   side.replaceChildren();examples.hidden=true;
    try{
     const ref=await scope(source,'');
     const rows=await send({action:'list',scope:ref});
     if(order!==listEpoch||source!==context()||!Array.isArray(rows))return;
-    if(!rows.length){const empty=document.createElement('p');empty.textContent='No connections in this workspace yet.';empty.className='muted connector-empty';side.append(empty);}
-    for(const row of rows){
+    const toolRows=rows.filter(row=>!infrastructure.has(row.id));
+    examples.hidden=toolRows.length>0;
+    for(const row of toolRows){
      const item=document.createElement('p'),button=document.createElement('button');
      button.type='button';button.className='rail-action';
      button.textContent=row.label+' · '+(row.verification==='verified'?'Sign-in checked':row.verification==='failed'?'Check failed':'Staged, not checked');
@@ -148,6 +151,7 @@
    }catch(_){if(order===listEpoch&&source===context())side.textContent='Connection list unavailable.';}
   }
   newConnection.addEventListener('click',()=>void open());
+  for(const id of ['github','jenkins','registry'])document.getElementById('connector-example-'+id).addEventListener('click',()=>void open(id));
   document.querySelector('[data-panel-toggle="connectors"]').addEventListener('click',()=>void refreshList());
   document.addEventListener('drydock:panel',event=>{if(event.detail==='connectors')void refreshList();});
   picker.addEventListener('change',update);
@@ -220,8 +224,9 @@
     const match=message.match(/^(?:(?:open|show) connectors(?: for ([A-Za-z0-9][A-Za-z0-9 ._+/-]{0,62}))?|connect (?:to )?([A-Za-z0-9][A-Za-z0-9 ._+/-]{0,62}))$/i);
     if(!match)return false;
     const tool=(match[1]||match[2]||'').trim();
+    if(infrastructure.has(tool.toLowerCase()))return false;
     if(match[2]&&/\b(?:server|linux|instance|machine|host|windows|mac|computer)\b/i.test(tool))return false;
-    const card=showMessage(thread,'assistant','Open the secure connector card. Don’t enter credentials in Chat.');
+    const card=showMessage(thread,'assistant','Open the tool’s secure connector card. Don’t enter credentials in Chat.');
     const button=add('button',tool?'Open connector for '+tool:'Open Connectors',card,'rail-action');
     button.type='button';
     const source=context();

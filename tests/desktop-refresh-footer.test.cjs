@@ -3,7 +3,7 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 test('footer shows the running build and a shell blocks refresh with a direct terminal shortcut',async()=>{
- const map=new Map();
+ const map=new Map(), notices=[];
  const node=id=>{
   if(!map.has(id))map.set(id,{hidden:true,textContent:'',events:{},addEventListener(ev,fn){this.events[ev]=fn;},click(){this.clicked=true;},focus(){this.focused=true;}});
   return map.get(id);
@@ -15,7 +15,7 @@ test('footer shows the running build and a shell blocks refresh with a direct te
  const promptInput={value:''};
  const window={drydockLocalBuild:{refresh:async()=>{calls++;return {status:'unchanged'};}},drydockTerminal:{hasManualShell:()=>shell}};
  vm.runInNewContext(fs.readFileSync('cmd/drydock/web/desktop-update.js','utf8'),{
-  window,document:{getElementById:node},setTimeout,clearTimeout,sessionStorage:{getItem:()=>null},
+  window,document:{getElementById:node,dispatchEvent:e=>notices.push(e.type)},Event:class{constructor(type){this.type=type;}},setTimeout,clearTimeout,sessionStorage:{getItem:()=>null},
   promptInput,checkingTarget:false,lane:{deployment:{busy:false},side:{busy:false}},hasUnsavedDrafts:()=>false,
   fetch:async url=>{
    if(url==='/api/desktop/build')return {ok:true,json:async()=>({version:'0.1.3',local:true,build:'abcd1234'})};
@@ -81,6 +81,7 @@ test('footer shows the running build and a shell blocks refresh with a direct te
  assert.equal(calls,1);
  assert.equal(node('refresh-open-terminal').hidden,true);
  assert.match(node('local-build-status').textContent,/Already running/);
+ assert.deepEqual(notices,['drydock:replay-first-steps']);
  await quick.events.click();
  assert.equal(timers.size,1);
  assert.equal([...timers.values()][0].ms,5000);

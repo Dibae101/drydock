@@ -1,0 +1,76 @@
+/* Canonical brand: the three strokes and slate base of drydock.svg. */
+:root {
+ --brand-slate:#17212b;
+ --brand-blue:#2563c9;
+ --brand-gold:#e0a100;
+ --brand-red:#d1433b;
+ --action-blue:var(--brand-blue);
+ --action-blue-hover:#1e51a8;
+ --nav:var(--brand-slate);
+ --nav-ink:#f6f8fa;
+ --nav-hover:#243443;
+ --spark:var(--brand-gold);
+ --signal-warn:#ffd274;
+ --signal-bad:#ff9288;
+ --signal-good:#8de4b4;
+}
+:root[data-theme=light] {
+ --canvas:#fcfdfe;--rail:#f3f6f8;--surface:#edf2f6;--panel:#fff;
+ --ink:var(--brand-slate);--secondary:#47596b;--border:#d0dbe4;--hover:#e5edf5;
+ --accent:var(--brand-blue);--accent-ink:#fff;--accent-soft:#e8f0fe;--focus:var(--brand-blue);
+ --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#243443;--spark:var(--brand-gold);
+ --action-link:#2055ab;--action-soft:#e8f0fe;
+ --good:#13724c;--bad:#a8322d;--warn:#765300;--warn-soft:#fff3cb;--bad-soft:#fcece8;
+ --code:#f1f5f8;--activity:var(--rail);--selection:#dceaff;
+ --chat-user:#e8f0fe;--dock:#f0f4f8;--support:#eaf1f8;
+ --ui-shadow:0 15px 46px #17212b16;
+}
+:root[data-theme=dark] {
+ --canvas:#101820;--rail:#141f29;--surface:#23313e;--panel:#192630;
+ --ink:#f1f5f8;--secondary:#bbc9d6;--border:#384b5d;--hover:#2b3c4b;
+ --accent:#91baff;--accent-ink:#152130;--accent-soft:#243955;--focus:#9bc2ff;
+ --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#293948;--spark:var(--brand-gold);
+ --action-link:#accaff;--action-soft:#243955;
+ --good:#91e5b7;--bad:#ff9b91;--warn:#ffd274;--warn-soft:#3a301c;--bad-soft:#482c2b;
+ --code:#121d27;--activity:var(--rail);--selection:#2d435e;
+ --chat-user:#223653;--dock:#17232e;--support:#202e3c;
+ --ui-shadow:0 15px 46px #0008;
+}
+:root[data-theme] #project-workspace .workbench-bar,
+:root[data-theme] #project-workspace .workbench-status {background:var(--nav);color:var(--nav-ink);}
+#project-workspace :is(#quick-open,#quick-open kbd,#sidebar-toggle) {
+ border-color:color-mix(in srgb,var(--nav-ink) 30%,var(--nav));
+}
+#project-workspace :is(#quick-open,#quick-open kbd,#sidebar-toggle,#quick-open svg) {
+ color:var(--nav-ink);
+}
+#project-workspace :is(.starter-plan,.starter-tools,.connector-mark) {
+ color:var(--action-link);background:var(--action-soft);
+}
+#project-workspace .starter-target {color:var(--warn);background:var(--warn-soft);}
+#project-workspace :is(.workbench-primary,.cloud-primary,.connector-primary,.chat-primary-action,.composer-send):not(:disabled) {
+ background-color:var(--action-blue);border-color:var(--action-blue);color:#fff;
+}
+#project-workspace :is(.workbench-primary,.cloud-primary,.connector-primary,.chat-primary-action,.composer-send):hover:not(:disabled) {
+ background-color:var(--action-blue-hover);border-color:var(--action-blue-hover);
+}
+#project-workspace .danger-button {background:#ab332d;color:#fff;}
+#project-workspace .danger-button:hover:not(:disabled) {background:#8e2924;}
+#project-workspace #workspace-tabs button[aria-current=true] {box-shadow:inset 0 -2px var(--accent);}
+#project-workspace .footer-status-mark {color:var(--signal-bad);}
+#project-workspace :is(#status-model[data-ready=checking],#status-target[data-connection=checking]) .footer-status-mark {color:var(--signal-warn);}
+#project-workspace :is(#status-model[data-ready=true],#status-target[data-connection=verified]) .footer-status-mark {color:var(--signal-good);}
+:root[data-theme] {
+ --ssh-terminal-body:var(--code);--ssh-terminal-bar:var(--surface);--ssh-terminal-border:var(--border);
+ --ssh-terminal-text:var(--ink);--ssh-terminal-accent:var(--action-link);
+}
+
+#project-workspace #overview :is(#starter-pipeline,#active-source-continue,#target-check .composer-send):not(:disabled) {
+ background:var(--action-blue);border-color:var(--action-blue);color:#fff;
+}
+#project-workspace #overview :is(#starter-pipeline,#active-source-continue,#target-check .composer-send):hover:not(:disabled) {
+ background:var(--action-blue-hover);border-color:var(--action-blue-hover);color:#fff;
+}
+#project-workspace #overview :is(#starter-pipeline,#active-source-continue,#target-check .composer-send):active:not(:disabled) {
+ background:#1a458d;border-color:#1a458d;color:#fff;
+}

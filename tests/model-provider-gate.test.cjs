@@ -26,7 +26,7 @@ test('first Chat send is held unless the shared model connection is ready',async
    if(action==='test'){candidate=true;state='connected';}
    if(action==='use'&&candidate){ready=true;activeProvider='openai';activeModel='example-model';candidate=false;}
    if(action==='reset'){ready=false;activeProvider='';activeModel='';}
-   return {ok:true,json:async()=>({ready,activeProvider,activeModel,canUse:candidate,state})};
+   return {ok:true,json:async()=>({ready,activeProvider,activeModel,canUse:candidate,state,...(candidate?{pendingProvider:'openai',pendingModel:'example-model'}:{})})};
   }
  });
  assert.equal(node('check-model-connection').textContent,'Choose a provider');
@@ -53,6 +53,8 @@ test('first Chat send is held unless the shared model connection is ready',async
  await node('model-provider-form').listener.submit({preventDefault(){}});
  assert.equal(node('model-provider-test').classList['workbench-primary'],false);
  assert.equal(node('model-provider-apply').hidden,false);
+ assert.equal(node('model-provider-test').hidden,true);
+ assert.equal(node('model-tested-name').textContent,'example-model');
  assert.equal(node('status-model-text').textContent,'Connect LLM');
  await node('model-provider-apply').listener.click();
  assert.equal(node('model-provider-test').classList['workbench-primary'],true);
@@ -60,7 +62,9 @@ test('first Chat send is held unless the shared model connection is ready',async
  assert.equal(node('status-model-text').textContent,'LLM connected · example-model');
  assert.match(node('status-model')['aria-label'],/OpenAI/);
  assert.equal(node('status-model').dataset.ready,'true');
- assert.equal(node('check-model-connection').textContent,'Check LLM connection');
+ assert.equal(node('check-model-connection').textContent,'Check connection');
+ assert.equal(node('model-provider-active').textContent,'example-model');
+ assert.equal(node('model-active-provider').textContent,'OpenAI');
  assert.equal(window.drydockModelConnection.openSetupIfUnselected(),false);
  assert.equal(await window.drydockModelGate.allow(),true);
  await node('model-provider-reset').listener.click();
@@ -92,4 +96,30 @@ test('active model and provider setup are separate Settings cards',()=>{
  const card=html.match(/<details id="model-provider-settings"[\s\S]*?<\/details>/)?.[0];
  assert.match(card,/Choose a provider[\s\S]*?id="model-provider-test"[^>]*workbench-primary/);
  assert.doesNotMatch(card,/id="check-model-connection"/);
+});
+
+test('a fresh Settings renderer restores the active and pending model summaries separately',async()=>{
+ const nodes=new Map();
+ const get=id=>{
+  if(!nodes.has(id))nodes.set(id,{dataset:{},classList:{toggle(){}},parentElement:{},setAttribute(){},addEventListener(){}});
+  return nodes.get(id);
+ };
+ const window={};
+ let status={activeProvider:'openrouter',activeModel:'active/model',ready:true,canUse:true,pendingProvider:'compatible',pendingModel:'candidate/model'};
+ vm.runInNewContext(fs.readFileSync('cmd/drydock/web/model-providers.js','utf8'),{
+  document:{getElementById:get},location:{origin:'http://127.0.0.1:8766'},window,
+  fetch:async()=>({ok:true,json:async()=>status})
+ });
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(get('model-provider-active').textContent,'active/model');
+ assert.equal(get('model-active-badge').textContent,'Connected');
+ assert.equal(get('model-tested-name').textContent,'candidate/model');
+ assert.equal(get('model-provider-test').hidden,true);
+ assert.equal(get('model-provider-apply').hidden,false);
+ assert.equal(get('model-provider-fields').hidden,true);
+ status={...status,ready:false,canUse:false};
+ await window.drydockModelConnection.refreshStatus();
+ assert.equal(get('model-provider-active').textContent,'active/model');
+ assert.equal(get('model-active-badge').textContent,'Check needed');
+ assert.equal(get('model-tested-profile').hidden,true);
 });

@@ -265,3 +265,20 @@ test('short offered delivery and monitoring choices route without extra wording'
   assert.equal(JSON.stringify(route(text)),JSON.stringify({choices:{[field]:value},edit:false}));
  assert.equal(route('What is Docker Compose?'),null);
 });
+
+test('explicit SSH and AWS requests open cards but do not select or probe arbitrary targets',()=>{
+ const card=drydockIntent('sshCardRequest');
+ const endpoint=drydockIntent('sshDirectEndpoint');
+ const aws=drydockIntent('awsLoginRequest');
+ assert.equal(card('check connection ssh to server'),true);
+ assert.equal(card('how to add that send me a card',true),true);
+ assert.equal(card('i dont see anything below',true),true);
+ assert.equal(card('compare using a local target versus SSH'),false);
+ assert.equal(card("don't verify SSH"),false);
+ assert.deepEqual(JSON.parse(JSON.stringify(endpoint('yes I have ubuntu@192.0.2.75'))),{host:'192.0.2.75',user:'ubuntu'});
+ assert.equal(endpoint('name@example.org'),null);
+ assert.equal(endpoint('ssh ubuntu@192.0.2.75; whoami'),null);
+ assert.equal(aws('AWS SSO login'),true);
+ assert.equal(aws('Check my AWS profile'),true);
+ assert.equal(aws('Check the EC2 SSH connection'),false);
+});

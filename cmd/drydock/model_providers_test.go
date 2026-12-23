@@ -69,6 +69,9 @@ func TestProviderRequiresExplicitCheckAndUse(t *testing.T) {
 	if tested := call(input, origin, 200); tested["state"] != "connected" || tested["ready"] != false || tested["canUse"] != true {
 		t.Fatal("testing silently switched the active model")
 	}
+	if restored := call(modelProviderInput{Action: "status"}, origin, 200); restored["pendingProvider"] != "openrouter" || restored["pendingModel"] != "vendor/model" || restored["ready"] != false || restored["canUse"] != true {
+		t.Fatal("a completed test could not be resumed")
+	}
 	if _, err := done(req, turns); !errors.Is(err, errModelConnectionRequired) || calls != 1 {
 		t.Fatal("test alone unlocked chat")
 	}

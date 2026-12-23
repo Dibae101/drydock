@@ -61,8 +61,6 @@ function selectWorkspaceTab(key){
   const control=document.getElementById(id+'-tab');
   if(key===id)control.setAttribute('aria-current','true');else control.removeAttribute('aria-current');
  }
- const shortcut=document.getElementById('terminal-toggle');
- if(key==='terminal')shortcut.setAttribute('aria-current','true');else shortcut.removeAttribute('aria-current');
  if(key==='chat'&&previous!=='chat')transcript.scrollTop=chatWasAtEnd?transcript.scrollHeight:chatScroll;
  for(const [path,entry] of openTabs) {
   if(path===key) entry.button.setAttribute('aria-current','true');
@@ -100,8 +98,7 @@ function openWorkspaceTerminal(){
  document.getElementById('terminal-tab').focus({preventScroll:true});
  if(typeof activateDrydockShell==='function')activateDrydockShell();
 }
-for(const id of ['terminal-tab','terminal-toggle'])
- document.getElementById(id).addEventListener('click',openWorkspaceTerminal);
+document.getElementById('terminal-tab').addEventListener('click',openWorkspaceTerminal);
 for(const choice of document.querySelectorAll('[data-prompt]')) choice.addEventListener('click',()=>{
  if(checkingTarget)return;
  promptInput.value=choice.dataset.prompt;

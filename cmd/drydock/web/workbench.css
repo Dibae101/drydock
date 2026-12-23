@@ -21,11 +21,9 @@
 .workbench-actions button[data-panel-toggle=tools]{color:#7655b0}
 .workbench-actions button[data-panel-toggle=status]{color:#247854}
 .workbench-actions button[data-panel-toggle=settings]{margin-top:auto;color:var(--secondary)}
-.workbench-actions #terminal-toggle{color:#925a18}
 :root[data-theme=dark] .workbench-actions button[data-panel-toggle=project]{color:#7cc6d5}
 :root[data-theme=dark] .workbench-actions button[data-panel-toggle=tools]{color:#c0a2f2}
 :root[data-theme=dark] .workbench-actions button[data-panel-toggle=status]{color:#78cda5}
-:root[data-theme=dark] .workbench-actions #terminal-toggle{color:#f0b77e}
 .workbench-actions button:hover,.workbench-actions button[aria-expanded=true]{background:var(--hover);opacity:1}
 .workbench-actions button[aria-expanded=true]{box-shadow:inset 2px 0 currentColor}
 .workbench-actions button:focus-visible,#sidebar-toggle:focus-visible,#quick-open:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
@@ -365,7 +363,6 @@
 .ssh-steps .chat-code pre{padding:6px;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ssh-wizard a{color:var(--accent)}
 
-.workbench-actions #terminal-toggle[aria-current=true]{background:var(--accent-soft);box-shadow:inset 2px 0 currentColor}
 #terminal-output{min-height:0;padding:14px 18px}
 #overview .terminal-receipt{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;max-width:100%;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);font-size:13px}
 .terminal-receipt-item{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -202,9 +204,9 @@ func configureSSHProfile(argv []string) error {
 }
 
 type sshSaveRequest struct {
-	Target, Host, User, Key string
-	Port                    int
-	Agent, Replace          bool
+	Target, Host, User, Key, Fingerprint string
+	Port                                 int
+	Agent, Replace                       bool
 }
 
 func registerSSHProfileSave(mux *http.ServeMux, save func(context.Context, sshSaveRequest) (string, error)) {
@@ -325,14 +327,64 @@ func verifyWorkspaceSSHProfile(ctx context.Context, p sshProfile) error {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", append(p.args(), "uname -s")...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.Output()
 	if err != nil {
-		return errors.New("Drydock could not verify SSH with the trusted host key and selected credential. Check the fingerprint, key access, and username. The profile was not saved.")
+		return errors.New(sshReadinessHint(err, ctx.Err()) + " The profile was not saved.")
 	}
 	if strings.TrimSpace(string(out)) != "Linux" {
 		return errors.New("The server did not report Linux. The profile was not saved.")
 	}
 	return ctx.Err()
+}
+
+var sshFingerprintPattern = regexp.MustCompile(`^SHA256:[A-Za-z0-9+/]{43}$`)
+
+// Scanned keys are untrusted. Only a key that matches the operator's
+// independently obtained fingerprint may enter this connection's trust file.
+func pinnedSSHHostLine(scan, label, expected string) (string, bool) {
+	if !sshFingerprintPattern.MatchString(expected) {
+		return "", false
+	}
+	for _, line := range strings.Split(scan, "\n") {
+		parts := strings.Fields(line)
+		if len(parts) != 3 {
+			continue
+		}
+		switch parts[1] {
+		case "ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521":
+		default:
+			continue
+		}
+		publicKey, err := base64.StdEncoding.DecodeString(parts[2])
+		if err != nil || len(publicKey) == 0 {
+			continue
+		}
+		digest := sha256.Sum256(publicKey)
+		if "SHA256:"+base64.RawStdEncoding.EncodeToString(digest[:]) == expected {
+			return label + " " + parts[1] + " " + parts[2] + "\n", true
+		}
+	}
+	return "", false
+}
+
+func scanPinnedSSHKey(ctx context.Context, p sshProfile, expected string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/ssh-keyscan", "-T", "5", "-p", strconv.Itoa(p.Port), p.Host)
+	scan, err := cmd.Output()
+	if err != nil || len(scan) == 0 || len(scan) > 64<<10 {
+		return "", errors.New("Could not read the server host key. Check the address, SSH port, and that your network is allowed to reach it.")
+	}
+	label := p.Host
+	if p.Port != 22 {
+		label = net.JoinHostPort(p.Host, strconv.Itoa(p.Port))
+	}
+	line, ok := pinnedSSHHostLine(string(scan), label, expected)
+	if !ok {
+		return "", errors.New("Host fingerprint did not match. No sign-in was attempted and nothing was saved. Check the fingerprint in a trusted console before retrying.")
+	}
+	return line, nil
 }
 
 func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(context.Context, sshProfile) error) (string, error) {
@@ -349,9 +401,14 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 	if err := p.validate(); err != nil {
 		return "", err
 	}
-	info, err := os.Lstat(trust)
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Mode().Perm()&0022 != 0 {
-		return "", errors.New("Verify the fingerprint in Terminal first to create Drydock’s local known-hosts file.")
+	if in.Fingerprint != "" && !sshFingerprintPattern.MatchString(in.Fingerprint) {
+		return "", errors.New("Enter the server’s SHA256 host fingerprint from a trusted source, not the fingerprint of your PEM key.")
+	}
+	if in.Fingerprint == "" {
+		info, err := os.Lstat(trust)
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Mode().Perm()&0022 != 0 {
+			return "", errors.New("Enter the expected server fingerprint or verify it in Terminal first.")
+		}
 	}
 	if p.Agent && os.Getenv("SSH_AUTH_SOCK") == "" {
 		return "", errors.New("Drydock cannot see your SSH agent. Start Drydock from the Terminal session with the loaded key, or use a local key path.")
@@ -362,7 +419,7 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 	defer sshSaveMu.Unlock()
 	verify := func(p sshProfile) error { return check(ctx, p) }
 	current, exists, loadErr := loadSSHProfile(in.Target)
-	if exists && loadErr == nil && current == p {
+	if in.Fingerprint == "" && exists && loadErr == nil && current == p {
 		if err := verify(p); err != nil {
 			return "", err
 		}
@@ -370,6 +427,39 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 	}
 	if (exists || loadErr != nil) && !in.Replace {
 		return "", errors.New("The saved profile was not changed. Use Check saved connection to reuse it, or confirm replacement to save these settings.")
+	}
+	var removeOnFailure string
+	if in.Fingerprint != "" {
+		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+			return "", errors.New("In-app host verification is available on macOS and Linux.")
+		}
+		line, err := scanPinnedSSHKey(ctx, p, in.Fingerprint)
+		if err != nil {
+			return "", err
+		}
+		dir, err := filepath.Abs(filepath.Join(filepath.Dir(path), "ssh-trust"))
+		if err != nil || os.MkdirAll(dir, 0700) != nil {
+			return "", errors.New("Could not open the private SSH trust folder.")
+		}
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+			return "", errors.New("The local SSH trust folder must be private.")
+		}
+		file, err := os.CreateTemp(dir, "host-")
+		if err != nil {
+			return "", errors.New("Could not store the trusted server key locally.")
+		}
+		removeOnFailure = file.Name()
+		defer func() {
+			if removeOnFailure != "" {
+				os.Remove(removeOnFailure)
+			}
+		}()
+		_, writeErr := file.WriteString(line)
+		if closeErr := file.Close(); writeErr != nil || closeErr != nil {
+			return "", errors.New("Could not store the trusted server key locally.")
+		}
+		p.Trust = file.Name()
 	}
 	if err := persistSSHProfile(path, p, in.Replace, verify); err != nil {
 		var filesystemError *os.PathError
@@ -379,5 +469,6 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 		}
 		return "", err
 	}
+	removeOnFailure = ""
 	return p.scope(in.Target), nil
 }

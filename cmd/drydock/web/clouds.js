@@ -138,5 +138,63 @@
   document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:selected}}));
  });
 
+ let chatAccount;
+ window.drydockCloudChat={show(parent){
+  chatAccount?.remove();
+  const card=add('section','',parent,'ssh-inline-guide ssh-chat-wizard');
+  chatAccount=card;
+  card.setAttribute('aria-label','AWS account check in Chat');
+  add('h3','AWS account',card);
+  add('p','This checks your AWS identity and regional read access, not SSH or deployment readiness.',card,'muted');
+  const guide=add('a','AWS: Set up or sign in with SSO ↗',card);
+  guide.href='https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html';guide.target='_blank';guide.rel='noopener noreferrer';
+  const form=add('form','',card,'ssh-chat-fields');
+  const available=new Map();
+  const profileLabel=add('label','AWS SSO profile',form), select=add('select','',profileLabel);
+  const regionLabel=add('label','AWS Region',form), input=add('input','',regionLabel);input.placeholder='us-east-1';input.autocomplete='off';
+  const controls=add('div','',form,'workbench-action-row');
+  const reload=add('button','Find profiles',controls,'rail-action');reload.type='button';
+  const verify=add('button','Check AWS connection',controls,'rail-action workbench-primary');verify.type='submit';
+  const status=add('p','',card,'ssh-inline-check-status');status.setAttribute('role','status');
+  let busy=false;
+  const live=()=>card===chatAccount&&card.isConnected;
+  function paint(){reload.disabled=select.disabled=input.disabled=busy;verify.disabled=busy||!available.has(select.value)||!validRegion(input.value.trim());}
+  select.addEventListener('change',()=>{input.value=available.get(select.value)||'';paint();});
+  input.addEventListener('input',paint);
+  async function refresh(){
+   if(busy||!live())return;
+   busy=true;paint();status.textContent='Looking for local AWS SSO profiles…';
+   try{
+    const response=await fetch('/api/cloud/aws/profiles',{headers:{'X-Drydock-Conversation':'1'},cache:'no-store'});
+    if(!response.ok)throw Error();
+    const data=await response.json();if(!live())return;
+    available.clear();select.replaceChildren();add('option','Select a profile',select).value='';
+    for(const row of Array.isArray(data.Profiles)?data.Profiles.slice(0,100):[]){
+     const name=nameValue(row?.Name), region=nameValue(row?.Region);
+     if(!name||name.length>80||available.has(name))continue;
+     available.set(name,validRegion(region)?region:'');add('option',name,select).value=name;
+    }
+    input.value='';
+    status.textContent=available.size?'Choose a profile and region.':'No local SSO profile found. Follow the AWS guide, then select Find profiles.';
+   }catch{if(live())status.textContent='Could not load AWS profiles. Check your AWS CLI setup and retry.';}
+   finally{busy=false;if(live())paint();}
+  }
+  reload.addEventListener('click',refresh);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();const chosen=select.value, region=input.value.trim();
+   if(busy||!live()||!available.has(chosen)||!validRegion(region))return;
+   busy=true;paint();status.textContent='Checking AWS identity and read access…';
+   try{
+    const data=await localPost('/api/cloud/aws/check',{profile:chosen,region});
+    if(!live())return;
+    const read=data.VPCRead===true||data.VPCRead==='allowed'?'VPC read access verified.':data.VPCRead==='denied'?'VPC read access denied.':'VPC read access not verified.';
+    status.textContent=data.Status==='verified'?'AWS identity verified. '+read:
+     data.Status==='sign-in-required'?'Sign in with the AWS CLI using the guide above, then retry.':'AWS identity could not be verified.';
+   }catch{if(live())status.textContent='The AWS connection check failed. No resources were changed.';}
+   finally{busy=false;if(live())paint();}
+  });
+  paint();
+  void refresh();
+ }};
  refreshControls();
 }

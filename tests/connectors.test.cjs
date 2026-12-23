@@ -37,6 +37,7 @@ test('Connectors rail opens a secret-free list, and unknown chat tools open docs
  assert.match(shell('connector-session-list').children[0].children[0].textContent,/GitHub · Sign-in checked/);
  assert.equal(requested[0].fields,undefined);
  assert.equal(context.window.drydockConnectors.offer('connect to my Linux server'),false);
+ assert.equal(context.window.drydockConnectors.offer('open connectors for AWS'),false);
  assert.equal(context.window.drydockConnectors.offer('connect AcmeCloud'),true);
  shell('chat-button').handlers.click();
  await wait(()=>shell('connector-name').value==='AcmeCloud');
@@ -47,10 +48,12 @@ test('Connectors rail opens a secret-free list, and unknown chat tools open docs
 test('Cloud and Connectors use the shared primary action and explicit SSO disclosure',()=>{
  const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
  assert.match(html,/id="new-connector"[^>]*workbench-primary[^>]*aria-controls="connectors-dialog"/);
- assert.match(html,/id="connector-cloud-profiles"[^>]*class="rail-action workbench-text-action"/);
+ assert.doesNotMatch(html,/id="connector-cloud-profiles"/);
  const panel=html.split('id="panel-connectors"')[1].split('id="panel-cloud"')[0];
- assert.match(panel,/<header class="connector-panel-header">\s*<h2>Connectors<\/h2>\s*<button id="new-connector"/);
- assert.ok(panel.indexOf('id="connector-session-list"')<panel.indexOf('id="connector-cloud-profiles"'));
+ assert.match(panel,/<header class="connector-panel-header">\s*<h2>Tool connectors<\/h2>\s*<button id="new-connector"/);
+ assert.match(panel,/id="connector-session-list"[\s\S]*?id="connector-examples"/);
+ assert.match(panel,/connector-example-github[\s\S]*connector-example-jenkins[\s\S]*connector-example-registry/);
+ assert.match(html,/Cloud &amp; servers/);
  assert.match(html,/id="aws-account-check"[^>]*workbench-primary/);
  assert.match(html,/<summary>Set up an SSO profile <svg[^>]*aria-hidden="true"/);
 });

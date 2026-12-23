@@ -21,6 +21,7 @@ function showSSHKeyLoadingGuide(parent){
  const host=document.getElementById('ssh-host');
  const user=document.getElementById('ssh-user');
  const port=document.getElementById('ssh-port');
+ const portSummary=document.getElementById('ssh-port-summary');
  const auth=document.getElementById('ssh-auth');
  const authNote=document.getElementById('ssh-auth-note');
  const result=document.getElementById('ssh-setup-steps');
@@ -72,6 +73,10 @@ function showSSHKeyLoadingGuide(parent){
  function action(parent,label,run){
   const button=add('button',label,parent,'rail-action');button.type='button';
   button.addEventListener('click',run);return button;
+ }
+ function surfaceVerified(status){
+  const guide=status?.closest('.ssh-inline-guide');
+  if(guide)for(const button of guide.querySelectorAll('button'))button.disabled=true;
  }
  function draftMatches(profile){
   return savedSSHMatchesDraft(profile,{host:host.value.trim(),user:user.value.trim(),port:Number(port.value)})&&profile.Auth===auth.value;
@@ -157,13 +162,14 @@ function showSSHKeyLoadingGuide(parent){
   };
   testing=true;if(trigger)trigger.disabled=true;
   try{
-   tell('Checking the trusted SSH connection…');
+   tell(save?.fingerprint?'Checking the host fingerprint, then signing in…':'Checking the trusted SSH connection…');
    let profile=saved;
    if(save){
     const response=await localPost('/api/ssh/profile',save);
     profile={Saved:true,Host:save.host,User:save.user,Port:save.port,Auth:save.agent?'agent':'key',Scope:response.Scope};
     ++profileSequence;
     savedViews.delete(target);savedProfiles.set(target,profile);
+    if(status)status.textContent='Host fingerprint and SSH sign-in verified. Checking server readiness…';
     await loadDraftProfiles();
     await refreshSavedProfile(target);
     profile=savedProfiles.get(target)||profile;
@@ -174,9 +180,11 @@ function showSSHKeyLoadingGuide(parent){
     const hint=report?.gaps?.[0]||'Readiness did not return a result. Check the saved connection again.';
     const text=save?'Profile saved and SSH verified, but readiness could not confirm the deployment target. ':'Saved profile not verified. ';
     tell(text+hint);
+    if(save&&status){const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');if(badge)badge.textContent='SSH verified · readiness pending';}
     return;
    }
    savedViews.set(target,profile);
+   window.drydockSSHChat?.markDraft('');
    const verification='SSH login and trusted host key verified. '+report.os+' / '+report.architecture+'. '+
     (report.ready?'Capacity check passed.':'Capacity needs review in Server Status.')+' Nothing was installed.';
    tell(verification);
@@ -184,18 +192,25 @@ function showSSHKeyLoadingGuide(parent){
     status.classList.add('ssh-connection-result');
     status.textContent='✓ Connected. '+verification;
    }
-   showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. This read-only check did not start a deployment.');
-   if(inline&&status){
+   const receipt=showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
+   receipt.dataset.origin='notice';
+   if(status){
     const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
     if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';}
    }
-   await continueAfterTarget();
+   if(inline){
+    const next=action(receipt,'Continue with this server',()=>{
+     if(project.target===target&&project.probe?.reachable&&!project.pending)void continueAfterTarget();
+    });
+    next.classList.add('workbench-primary');
+    surfaceVerified(status);
+   }else await continueAfterTarget();
    if(status&&!inline){
     const back=action(status.parentElement,'Back to Chat',()=>{guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
     back.classList.add('ssh-back-to-chat');
    }
   }catch(error){tell(error.message||'Drydock couldn’t verify this connection.');}
-  finally{testing=false;if(trigger)trigger.disabled=false;renderSavedProfile(target);}
+  finally{testing=false;if(trigger&&!trigger.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state[data-verified=true]'))trigger.disabled=false;renderSavedProfile(target);}
  }
  const guides={
   server:[],
@@ -203,15 +218,16 @@ function showSSHKeyLoadingGuide(parent){
   azure:['Azure Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-connect-vm-ssh','Microsoft Entra sign-in through Bastion','https://learn.microsoft.com/en-us/azure/bastion/bastion-entra-id-authentication']
  };
  function link(label,url,parent){
-  const a=add('a',label,parent);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+  const a=add('a',label,parent);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;
  }
  function inputsChanged(){
+  portSummary.textContent=port.value||'Not set';
   reopen.hidden=true;result.replaceChildren();
   const mode=auth.value, noCredential=mode==='provider';
   generate.hidden=noCredential;
   for(const input of [host,user,port])input.disabled=noCredential;
   authNote.textContent=mode==='agent'?'Use a key loaded in your local SSH agent.':
-   mode==='key'?'Use the path to a private key on this computer.':'Ask your admin for SSH access.';
+   mode==='key'?'Use a private key stored on this computer.':mode==='provider'?'Ask your admin for SSH access.':'Choose how this computer will sign in.';
   updateNext();
   providerHelp.hidden=!noCredential;providerHelp.replaceChildren();
   if(noCredential){
@@ -244,11 +260,14 @@ function showSSHKeyLoadingGuide(parent){
  document.addEventListener('drydock:workspace-ready',()=>renderSavedProfile(platform.value));
  // The card reflects only checks done in this session, not a prior connection.
  form.addEventListener('input',inputsChanged);
+ port.addEventListener('invalid',()=>{port.closest('details').open=true;});
  platform.addEventListener('change',()=>{newProfile.open=loadedProfiles.has(platform.value)&&!savedProfiles.has(platform.value);select(platform.value);});
  box.addEventListener('toggle',()=>{if(box.open)refreshSavedProfile(platform.value);});
  form.addEventListener('submit',event=>{
   event.preventDefault();
-  if(testing||auth.value==='provider'||!form.reportValidity()) return;
+  if(testing||auth.value==='provider')return;
+  if(!port.validity.valid)port.closest('details').open=true;
+  if(!form.reportValidity())return;
   const destination=host.value.trim(), login=user.value.trim(), number=Number(port.value), target=platform.value;
   const profile=savedProfiles.get(target);
   if(draftMatches(profile)){void runConnection(target,profile,null,null,generate);return;}
@@ -256,7 +275,12 @@ function showSSHKeyLoadingGuide(parent){
   if(!sshDraftHost(destination.replace(/\.$/,''))||!/^[a-z_][a-z\d_.-]{0,63}$/i.test(login)||!Number.isInteger(number)||number<1||number>65535){
    add('p','Enter only the server DNS name or IP, its SSH username, and the port. Don’t paste a full SSH command or any credentials.',result);return;
   }
-  renderSteps(result,{destination,login,number,target,agent:auth.value==='agent'});
+  window.drydockSSHChat.show(result,target,{host:destination,user:login,port:number},
+   ()=>guide.open&&platform.value===target,{sidebar:true,initialMethod:auth.value});
+  const manual=add('details','',result,'ssh-manual-guide');
+  add('summary','Manual SSH instructions',manual);
+  manual.addEventListener('toggle',()=>{if(manual.open&&manual.children.length===1)
+   renderSteps(manual,{destination,login,number,target,agent:auth.value==='agent'});});
  });
  function renderSteps(result,{destination,login,number,target,agent,inline=false,client='',current=()=>true}){
   const osOptions=[['darwin','macOS'],['linux','Linux'],['windows','Windows']];
@@ -359,75 +383,117 @@ function showSSHKeyLoadingGuide(parent){
 
  }
  window.drydockSSHChat={
+  markDraft(target){
+   document.dispatchEvent(new CustomEvent('drydock:ssh-draft',{detail:target}));
+  },
   prefill(target,draft){
    if(!Object.hasOwn(guides,target))return;
    platform.value=target;
    host.value=draft.host||'';user.value=draft.user||'';port.value=draft.port||22;
-   auth.value='agent';newProfile.open=true;inputsChanged();renderSavedProfile(target);refreshSavedProfile(target);
+   auth.value='';newProfile.open=true;inputsChanged();renderSavedProfile(target);refreshSavedProfile(target);
   },
-  show(parent,target,draft,current){
-   chatGuide?.remove();chatGuide=add('section','',parent,'ssh-inline-guide');
-   const surface=chatGuide;
+  showIntake(parent,target,draft,current,submit){
+   chatGuide?.remove();
+   chatGuide=add('section','',parent,'ssh-inline-guide ssh-chat-wizard');
+   add('h3','Connect to your server',chatGuide);
+   add('p','Step 1 of 3 · Server details',chatGuide,'ssh-wizard-step');
+   const form=add('form','',chatGuide,'ssh-chat-fields');
+   const field=(caption,value,placeholder)=>{const label=add('label',caption,form);const input=add('input','',label);input.value=value;input.placeholder=placeholder;input.required=true;input.autocomplete='off';return input;};
+   const address=field('Server address',draft.host||'','server.example.com');
+   const login=field('SSH username',draft.user||'','ubuntu');
+   const number=field('SSH port',draft.port||22,'22');number.type='number';number.min=1;number.max=65535;
+   const advance=add('button','Continue',form,'rail-action workbench-primary');advance.type='submit';
+   const error=add('p','',form,'muted');error.setAttribute('role','status');
+   form.addEventListener('submit',e=>{
+    e.preventDefault();if(!current()||!form.reportValidity())return;
+    const host=address.value.trim().replace(/^\[|\]$|\.$/g,''), user=login.value.trim(), port=Number(number.value);
+    if(!host||!sshDraftHost(host)||!/^[a-z_][\w.-]{0,63}$/i.test(user)||!Number.isInteger(port)||port<1||port>65535){error.textContent='Enter a server address, SSH username and valid port.';return;}
+    submit({host,user,port});
+   });
+  },
+  show(parent,target,draft,current,{sidebar=false,initialMethod=''}={}){
+   if(!sidebar)chatGuide?.remove();
+   const surface=add('section','',parent,'ssh-inline-guide ssh-chat-wizard');
+   if(!sidebar)chatGuide=surface;
    surface.setAttribute('aria-label','SSH setup in Chat');
    const header=add('header','',surface,'ssh-inline-header');
    const title=add('div','',header);
    add('h3','Connect to your server',title);
    add('code',draft.user+'@'+draft.host+' · port '+(draft.port||22),title,'ssh-inline-destination');
    add('span','Not verified',header,'ssh-inline-state');
-   const savedArea=add('div','',surface,'ssh-inline-saved');
    const status=add('p','',surface,'ssh-inline-check-status');status.setAttribute('role','status');
-   function renderSavedShortcut(){
-    if(!surface.isConnected)return;
+   status.tabIndex=-1;
+   const savedArea=add('div','',surface,'ssh-inline-saved');
+   const fields=add('div','',surface,'ssh-chat-fields');
+   let method=initialMethod,keyPath='',fingerprint='',stage=2;
+   function showSaved(){
+    if(!current()||!surface.isConnected)return;
     savedArea.replaceChildren();
     const saved=savedProfiles.get(target);
-    if(savedSSHMatchesDraft(saved,draft)){
-     const check=action(savedArea,'Check saved connection',()=>{
-      if(!current()||!savedSSHMatchesDraft(savedProfiles.get(target),draft)||savedProfiles.get(target)?.Scope!==saved.Scope){
-       status.textContent='This connection draft or saved profile changed. Open the current SSH setup and try again.';return;
-      }
-      void runConnection(target,saved,status,null,check,true);
+    if(!savedSSHMatchesDraft(saved,draft))return;
+    const check=action(savedArea,'Check saved SSH connection',()=>{
+     if(!current()||savedProfiles.get(target)?.Scope!==saved.Scope){status.textContent='The saved profile changed. Reopen this card.';return;}
+     void runConnection(target,saved,status,null,check,!sidebar);
+    });
+    check.classList.add('workbench-secondary');
+   }
+   function render(){
+    fields.replaceChildren();
+    if(stage===2){
+     add('p','Step 2 of 3 · Sign in',fields,'ssh-wizard-step');
+     const label=add('label','Sign-in method',fields), choice=add('select','',label);
+     for(const [id,name] of [['','Select a method'],['key','Local private key (.pem)'],['agent','Local SSH agent']])add('option',name,choice).value=id;
+     choice.value=method;
+     const keyBox=add('div','',fields,'ssh-key-drop');keyBox.dataset.sshKeyDrop='';
+     const keyLabel=add('label','Local key path',keyBox), key=add('input','',keyLabel);
+     key.dataset.sshKeyPath='';key.placeholder='/path/to/my-key.pem';key.autocomplete='off';key.spellcheck=false;key.value=keyPath;
+     if(window.drydockKeyFiles?.available){
+      const picker=add('input','',keyBox);picker.type='file';picker.hidden=true;picker.dataset.sshKeyPicker='';
+      const drop=add('p','Browse or drop a file. Your key stays on this computer.',keyBox,'muted');drop.dataset.sshKeyNote='';drop.setAttribute('role','status');
+      const browse=action(keyBox,'Choose key file…',()=>{
+       try{if(typeof picker.showPicker==='function')picker.showPicker();else picker.click();}
+       catch{drop.textContent='Could not open the picker. Drop a file here or enter its local path.';}
+      });
+      keyBox.insertBefore(browse,drop);
+     }
+     const hint=add('p','',fields,'muted');
+     const next=action(fields,'Continue to host verification',()=>{
+      keyPath=key.value.trim();
+      if(!method||(method==='key'&&!keyPath)){status.textContent='Choose a sign-in method and enter the local key path if required.';return;}
+      status.textContent='';stage=3;render();
      });
-    }else if(saved?.Saved){
-     add('p','The saved profile is for a different address or login. It will not be checked or replaced automatically.',savedArea);
+     next.classList.add('workbench-primary');
+     const paint=()=>{method=choice.value;keyBox.hidden=method!=='key';hint.textContent=method==='key'?'Enter the file path only. The private key stays on this computer.':method==='agent'?'The matching key must already be loaded in the SSH agent available to Drydock.':'';next.disabled=!method;};
+     choice.addEventListener('change',paint);paint();
+    }else{
+     add('p','Step 3 of 3 · Verify the server',fields,'ssh-wizard-step');
+     const label=add('label','Expected SSH host fingerprint',fields), input=add('input','',label);
+     input.placeholder='SHA256:…';input.value=fingerprint;input.autocomplete='off';input.spellcheck=false;input.maxLength=50;
+     const help=add('div','',fields,'ssh-fingerprint-help');
+     add('p','This fingerprint identifies the server, not your PEM file. Drydock matches it before signing in.',help);
+     add('p','For EC2: Select your instance, then Actions → Monitor and troubleshoot → Get system log. Under SSH HOST KEY FINGERPRINTS, copy a SHA256 value.',help);
+     add('p','For other servers, get the fingerprint from your administrator.',help);
+     link('EC2 fingerprint guide ↗','https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connection-prereqs-general.html',help);
+     const existing=savedProfiles.get(target);
+     const replaceLabel=add('label','',fields,'ssh-replace-option');replaceLabel.hidden=!existing?.Saved;
+     const replace=add('input','',replaceLabel);replace.type='checkbox';replaceLabel.append('Replace the saved profile');
+     const controls=add('div','',fields,'workbench-action-row');
+     action(controls,'Back',()=>{if(testing)return;fingerprint=input.value;status.textContent='';stage=2;render();});
+     const verify=action(controls,'Verify and save connection',()=>{
+      if(!current()||testing)return;
+      fingerprint=input.value.trim();
+      if(!/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint)){status.textContent='Enter the full SHA256 fingerprint from a trusted source.';input.focus();return;}
+      if(savedProfiles.get(target)?.Saved&&!replace.checked){status.textContent='A saved profile already exists. Confirm replacement or check that profile instead.';return;}
+      void runConnection(target,existing,status,{target,host:draft.host,user:draft.user,port:draft.port||22,key:method==='key'?keyPath:'',agent:method==='agent',fingerprint,replace:replace.checked},verify,!sidebar);
+     });
+     verify.classList.add('workbench-primary');
     }
    }
-   const details=add('details','',surface,'ssh-inline-steps');
-   add('summary','Use SSH',details);
-   const controls=add('div','',details,'ssh-inline-selectors');
-   const platformLabel=add('label','Terminal platform',controls);
-   const client=add('select','',platformLabel);
-   add('option','Choose a platform',client).value='';
-   for(const [id,name] of [['darwin','macOS'],['linux','Linux'],['windows','Windows']])add('option',name,client).value=id;
-   const authLabel=add('label','Sign-in method',controls);authLabel.hidden=true;
-   const method=add('select','',authLabel);
-   for(const [id,name] of [['agent','SSH agent'],['key','Local key file']])add('option',name,method).value=id;
-   const steps=add('div','',details,'ssh-inline-content');
-   function show(){
-    if(testing)return;
-    const selected=client.value;
-    authLabel.hidden=!selected;
-    steps.replaceChildren();
-    if(!selected)return;
-    auth.value=method.value;inputsChanged();
-    renderSteps(steps,{destination:draft.host,login:draft.user,number:draft.port||22,target,agent:method.value==='agent',client:selected,inline:true,current});
-   }
-   function reveal(control,focus=false){
-    if(!control||!details.open||!current())return;
-    revealActiveChatRegion(controls,{focus:focus?control:null,bounds:()=>{
-     const selectors=controls.getBoundingClientRect();
-     const next=steps.querySelector('.ssh-inline-verify')?.getBoundingClientRect();
-     return {top:selectors.top,bottom:Math.max(selectors.bottom,next?.bottom??0)};
-    }});
-   }
-   details.addEventListener('toggle',()=>{if(details.open)reveal(client,!client.value);});
-   client.addEventListener('change',()=>{
-    details.open=true;show();reveal(authLabel.hidden?client:method);
-   });
-   method.addEventListener('change',()=>{details.open=true;show();reveal(method);});
-   renderSavedShortcut();
-   refreshSavedProfile(target).then(()=>{renderSavedShortcut();if(client.value)show();});
+   render();
+   showSaved();
+   refreshSavedProfile(target).then(showSaved);
   },
-  clear(){chatGuide?.remove();chatGuide=null;}
+  clear(){chatGuide?.remove();chatGuide=null;document.dispatchEvent(new CustomEvent('drydock:ssh-draft',{detail:''}));}
  };
  inputsChanged();
 }

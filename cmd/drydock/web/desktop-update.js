@@ -142,6 +142,7 @@
      unavailable:'Local build refresh is available only in the development app.',
      failed:'The new build did not start. Rebuild Drydock, then try Refresh again.'
     })[result]||'The local refresh did not complete.',{temporary:result==='unchanged'||result==='missing'});
+    if(result==='unchanged')document.dispatchEvent(new Event('drydock:replay-first-steps'));
    }catch{message('The local refresh did not complete. Try again.');}
    finally{refreshing=false;refresh.disabled=quick.disabled=false;}
   }

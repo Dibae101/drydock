@@ -1,0 +1,143 @@
+/* Shared control surfaces. Preserve native keyboard and disclosure semantics. */
+#project-workspace {
+ --dd-control-height:36px;
+ --dd-control-radius:8px;
+ --dd-section-space:12px;
+ --dd-disclosure-bg:color-mix(in srgb,var(--surface) 76%,var(--panel));
+ --dd-disclosure-hover:color-mix(in srgb,var(--accent-soft) 66%,var(--surface));
+ --dd-disclosure-ink:var(--ink);
+ --dd-disclosure-mark:var(--accent);
+}
+#project-workspace :where(.workbench-panel, .conversation, .btw-panel, dialog) :is(button,summary,select,input,textarea,a[href]):focus-visible {
+ outline:2px solid var(--focus);
+ outline-offset:2px;
+}
+#project-workspace :where(.workbench-panel,.conversation,.btw-panel,dialog) :is(button,summary):not(:disabled) {
+ cursor:pointer;
+}
+#project-workspace :where(.workbench-panel,.conversation,.btw-panel,dialog) button:disabled {
+ cursor:not-allowed;
+}
+#project-workspace :where(.workbench-panel,.conversation,.btw-panel,dialog) :is(.rail-action,.cloud-primary) {
+ border-radius:var(--dd-control-radius);
+}
+#project-workspace :is(#workspace-sidebar,#overview) :is(.workbench-primary,.cloud-primary).rail-action:not(:disabled) {
+ background-color:var(--action-blue);border-color:var(--action-blue);color:#fff;
+}
+#project-workspace :is(#workspace-sidebar,#overview) :is(.workbench-primary,.cloud-primary).rail-action:hover:not(:disabled) {
+ background-color:var(--action-blue-hover);border-color:var(--action-blue-hover);
+}
+
+/* Native disclosures read as rows, not labels. Their entire row is the hit target.
+   File trees and icon menus retain their purpose-built layout. */
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row) {
+ position:relative;list-style:none;box-sizing:border-box;
+ min-block-size:var(--dd-control-height);padding-block:7px;
+ border-radius:var(--dd-control-radius);color:var(--dd-disclosure-ink);
+ background-color:var(--dd-disclosure-bg);
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row):hover {
+ background-color:var(--dd-disclosure-hover);
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row)::-webkit-details-marker {
+ display:none;
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row):not(.milestone-checklist-toggle):not(.milestone-summary):not(:has(>svg)) {
+ padding-inline:10px 33px;
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row):not(.milestone-checklist-toggle):not(.milestone-summary):not(:has(>svg))::after {
+ content:"";position:absolute;inset-inline-end:13px;inset-block-start:50%;width:7px;height:7px;margin:0;
+ border:solid var(--dd-disclosure-mark);border-width:0 1.7px 1.7px 0;border-radius:0;
+ background:none;mask:none;transform:translateY(-70%) rotate(45deg);pointer-events:none;
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details[open]:not(.side-chat-menu):not(#archive-actions)>summary:not(.explorer-tree-row):not(.milestone-checklist-toggle):not(.milestone-summary):not(:has(>svg))::after {
+ transform:translateY(-25%) rotate(225deg);
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu)>summary:has(>svg)::after {
+ content:none;
+}
+#project-workspace :is(.workbench-panel,.conversation,.btw-panel,dialog) details:not(.side-chat-menu)>summary:has(>svg) > svg:last-child {
+ flex:none;
+}
+#project-workspace :is(.cloud-route,.ssh-new-profile,.ssh-form-advanced,.ssh-troubleshooting,.ssh-profile-details,.ssh-manual-guide)>summary:not(.explorer-tree-row) {
+ font-size:var(--workbench-label);font-weight:650;line-height:1.35;
+}
+#project-workspace :is(.ssh-form-advanced,.ssh-troubleshooting)>summary {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+#project-workspace :is(.ssh-form-advanced,.ssh-troubleshooting)>summary small {
+ font-weight:500;color:var(--secondary);
+}
+#project-workspace #panel-cloud .cloud-route-body {
+ border-top:0;gap:9px;padding-block-start:10px;
+}
+
+/* Reserve outlines for controls and focus, spacing for section hierarchy. */
+#project-workspace #workspace-sidebar :is(#panel-connectors,#panel-cloud,#panel-project,#panel-tools,#panel-status,#panel-map,#panel-settings) > :is(header,h2) {
+ margin-block-end:var(--dd-section-space);
+}
+#project-workspace #workspace-sidebar :is(.cloud-route,.integration-library-card,.settings-card,.tool-catalog) {
+ border-color:transparent;
+}
+#project-workspace #workspace-sidebar #panel-settings > .settings-card:not([hidden]) {
+ border-color:transparent;
+}
+#project-workspace #terminal-panel .terminal-actions {gap:7px;}
+@media (forced-colors:active) {
+ #project-workspace {--dd-disclosure-mark:ButtonText;--dd-disclosure-ink:ButtonText;}
+}
+
+#workspace-sidebar .connector-panel-copy {margin:-4px 0 12px;color:var(--secondary);}
+#workspace-sidebar .connector-examples p {margin:0 0 8px;font-size:12px;color:var(--secondary);}
+#workspace-sidebar .connector-example-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,78px),1fr));gap:7px;}
+#workspace-sidebar .connector-example-grid > button {
+ display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;
+ padding:8px;border-color:transparent;background:var(--panel);
+ text-align:start;white-space:normal;
+}
+#workspace-sidebar .connector-example-grid > button:hover {background:var(--dd-disclosure-hover);}
+#workspace-sidebar .connector-example-grid svg {
+ width:18px;height:18px;margin-bottom:3px;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
+}
+#workspace-sidebar .connector-example-grid small {font-size:11px;line-height:1.25;color:var(--secondary);}
+
+#overview .first-steps-note {
+ inline-size:min(292px,calc(100% - 24px));box-sizing:border-box;
+ padding:8px;border-radius:11px;
+}
+#overview .first-steps-header {
+ display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:center;gap:6px;
+ padding-inline-start:8px;
+}
+#overview #first-steps-title {font-size:13px;font-weight:700;line-height:1.35;}
+#overview .first-steps-actions {display:grid;gap:1px;margin:0;padding:0;list-style:none;}
+#overview .first-steps-note button {
+ font-family:inherit;border:0;background:none;color:var(--ink);cursor:pointer;
+ text-align:start;border-radius:var(--dd-control-radius);
+}
+#overview .first-steps-actions button {
+ display:grid;grid-template-columns:19px minmax(0,1fr) 14px;align-items:center;gap:7px;
+ inline-size:100%;min-block-size:30px;padding:4px 7px;font-size:12px;line-height:1.35;font-weight:620;
+}
+#overview .first-steps-note button:hover {background:var(--action-soft);}
+#overview .first-steps-number {
+ display:grid;place-items:center;inline-size:19px;block-size:19px;border-radius:6px;
+ background:var(--action-soft);color:var(--action-link);font-size:10px;font-weight:700;
+}
+#overview .first-steps-note svg {
+ width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+#overview .first-steps-actions svg {color:var(--secondary);}
+#overview #first-steps-close {display:grid;place-items:center;min-height:24px;padding:0;color:var(--secondary);}
+/* In a short window, keep the notice slim and use the empty right end of
+   the tab strip on the welcome screen rather than covering the heading. */
+@media (max-height:740px) {
+ #overview #chat-pane:has(#chat-starters:not([hidden])) > .first-steps-note {
+  inline-size:min(156px,calc(100% - 24px));inset-block-start:-31px;padding:5px;
+ }
+ #overview #chat-pane:has(#chat-starters:not([hidden])) .first-steps-actions button {
+  grid-template-columns:19px minmax(0,1fr);
+  gap:4px;min-block-size:25px;padding:2px 3px;
+ }
+ #overview #chat-pane:has(#chat-starters:not([hidden])) .first-steps-actions svg {display:none;}
+}

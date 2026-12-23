@@ -73,7 +73,7 @@ test('Terminal tab opens before shell startup and restoring an existing shell do
   activateDrydockShell:()=>events.push('shell'),
   document:{getElementById:id=>({focus:()=>events.push('focused'),addEventListener:(_event,run)=>{controls[id]=run;}})}
  });
- controls['terminal-toggle']();
+ controls['terminal-tab']();
  assert.deepEqual(events,['terminal','focused','shell']);
  const shellStart=bench.search(/ openDefaultShell=\(\)=>\{\r?\n  if\(activeTab/);
  const shellEnd=bench.indexOf(" document.addEventListener('drydock:ssh-profile-forgotten'",shellStart);
@@ -100,6 +100,7 @@ test('Terminal is in the header immediately before the sidebar toggle, and Progr
  const html=file('index.html');
  const toolbar=html.slice(html.indexOf('class="workbench-top-actions"'),html.indexOf('class="workbench-actions"'));
  assert.ok(toolbar.indexOf('id="terminal-tab"')>=0);
+ assert.doesNotMatch(html,/id="terminal-toggle"/);
  assert.ok(toolbar.indexOf('id="terminal-tab"')<toolbar.indexOf('id="sidebar-toggle"'));
  assert.match(html,/id="milestone-chat-next"[^>]*>Continue in Chat\s+<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><\/button>\s*<\/div><\/div><div id="map-plan-view"/);
 });
@@ -114,7 +115,7 @@ test('panel actions stay grouped, guide text stays visible, and sidebars keep na
  assert.match(html,/class="about-footer-actions workbench-action-row"[^>]*>[\s\S]*?id="about-open-tools" class="rail-action workbench-primary"/);
  assert.match(html,/id="server-status-empty"[\s\S]*?<details id="server-status"[^>]*hidden>/);
  assert.match(html,/id="waterfall-summary" class="workbench-disclosure"/);
- assert.match(html,/Choose a provider<\/strong><small>[^<]+<\/small><\/span><svg class="workbench-chevron"/);
+ assert.match(html,/Choose a provider<\/strong><\/span><svg class="workbench-chevron"/);
  assert.match(app,/emptyServerStatus\.hidden=true;\s*waterfall\.hidden=false;/);
  assert.doesNotMatch(scroll,/'workspace-sidebar'|'btw-guide'|'setup-guide'/);
 });

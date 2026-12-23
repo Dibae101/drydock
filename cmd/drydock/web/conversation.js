@@ -133,6 +133,7 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  pendingCloud=d.target;
  pendingTargetActions?.remove();
  window.drydockSSHChat?.clear();
+ window.drydockSSHChat?.markDraft?.(d.target);
  const superseded=sshPromptCard;
  const card=existing||showMessage(thread,'assistant','Drydock is reading your SSH details…');
  if(superseded&&superseded!==card){
@@ -146,10 +147,16 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
  pendingSSHGuidance?.abort();
  const controller=new AbortController();
  pendingSSHGuidance=controller;
- body.textContent='Drydock is reading your SSH details…';
+ body.textContent='Use the SSH card to set up or check your server.';
  card.dataset.sshPending='true';
  const current=()=>!controller.signal.aborted&&card.isConnected&&sshChatDraft===d&&sshDraftScope()===d.scope&&pendingCloud===d.target&&sshPromptCard===card;
  const dismissStale=()=>{if(sshPromptCard!==card)card.remove();};
+ const openGuide=()=>{if(d.host&&d.user)window.drydockSSHChat?.show(card,d.target,d,current);
+  else window.drydockSSHChat?.showIntake?.(card,d.target,d,current,fields=>{
+   if(current())void sshConversation('Continue with these SSH details.',fields,{provider:d.target,echo:false});
+  });};
+ const initial=[d.host,d.user,d.port].join('|');
+ openGuide();
  const chatEpoch=activeConversation();
  let reply=modelReply;
  const fits=answer=>answer&&!maybeCredential.test(answer)&&sshDraftReplyFits(answer,d);
@@ -188,9 +195,9 @@ async function presentSSHChat({message='',existing=null,modelReply=''}={}){
   }
  }
  highlightDeploymentReply(body,d);
- if(ready)window.drydockSSHChat?.show(card,d.target,d,current);
- else if(d.host&&fits(reply)){add('small','SSH draft · '+d.host+' · username needed',controls,'muted');}
- else if(draftProfiles?.[d.target]&&!d.user&&!d.host&&!d.port){
+ if([d.host,d.user,d.port].join('|')!==initial)openGuide();
+ if(!ready&&d.host&&fits(reply)){add('small','SSH draft · '+d.host+' · username needed',controls,'muted');}
+ else if(!ready&&draftProfiles?.[d.target]&&!d.user&&!d.host&&!d.port){
   const saved=add('button','Check saved '+serverNames[d.target]+' connection',controls,'rail-action');saved.type='button';
   saved.addEventListener('click',()=>{if(current()&&!d.host&&!d.user&&!d.port&&!checkingTarget&&!lane.deployment.busy)chooseTarget(d.target);});
  }
@@ -430,6 +437,12 @@ async function talk(mode,message,where,{view='',terminalEvidence=null,echo=true}
   wait.remove();
   if(!currentProject()||(mode==='deployment'&&actionScope()!==requestedActionScope))return;
   const interpreted=sshContext?groundedSSHHint(result.ssh,message):null;
+  if(mode==='deployment'&&!view&&result.action==='ssh'&&
+     (sshCardRequest(message,!!draft)||project.target==='local'||!project.probe?.reachable)){
+   const details=interpreted?.details||sshDirectEndpoint(message)||{};
+   const provider=interpreted?.target||draft?.target||chosenCloud||'server';
+   if(sshConversation(message,details,{echo:false,provider,modelReply:result.reply}))return;
+  }
   if(interpreted&&(interpreted.target||Object.keys(interpreted.details).length)&&
     sshConversation(message,interpreted.details,{echo:false,provider:interpreted.target,modelReply:result.reply}))return;
   const card=showMessage(where,'assistant',mode==='deployment'&&!result.reply.includes('\`\`\`')?'':result.reply,{follow:false});labelModelReply(card);
@@ -637,15 +650,16 @@ function offerCloudAccounts(provider='',card=null){
  const names={aws:'AWS account',azure:'Azure / AKS',gcp:'Google Cloud / GKE'};
  const descriptions={aws:'Check identity and regional read access',azure:'Setup guide only',gcp:'Setup guide only'};
  function open(id){
-  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
-  document.querySelector('[data-cloud-provider="'+id+'"]').click();
+  if(id==='aws'&&window.drydockCloudChat?.show){window.drydockCloudChat.show(card);return;}
+  document.dispatchEvent(new CustomEvent('drydock:setup',{detail:{provider:id}}));
  }
  const own=Object.hasOwn(names,provider);
  card??=showMessage(thread,'assistant',own?
   names[provider]+' is a cloud setup path, separate from an SSH connection to a server. '+(provider==='aws'?'You can check your signed-in account. This does not verify a deployment target.':'Drydock has setup guidance, not a live account connection for this provider.') :
   'Which cloud account or managed service are you setting up? This is separate from connecting to an existing server.');
  const group=add('div','',card,'suggested-targets setup-choice-group');
- for(const id of (own?[provider]:Object.keys(names)))setupChoice(group,names[id],descriptions[id],()=>open(id));
+ if(own&&provider==='aws'&&window.drydockCloudChat?.show)open('aws');
+ else for(const id of (own?[provider]:Object.keys(names)))setupChoice(group,names[id],descriptions[id],()=>open(id));
  setupChoice(group,'Connect an existing Linux server','Use SSH instead',()=>offerServerTypes());
  card.scrollIntoView({block:'nearest'});
 }
@@ -1055,6 +1069,13 @@ targetForm.addEventListener('submit',async e=>{
  // During an active interview the model interprets the user's answer.
  // Explicit connection checks, drafts and approvals still use the guarded
  // routes above. No application-specific phrase parser chooses the next tool.
+ if(awsLoginRequest(msg)){showMessage(thread,'user',msg);offerCloudAccounts('aws');return;}
+ const activeSSH=sshChatDraft?.scope===sshDraftScope()?sshChatDraft:null;
+ const directSSH=sshDirectEndpoint(msg);
+ if(directSSH||sshCardRequest(msg,!!activeSSH)){
+  const provider=/\b(?:ec2|aws)\b/i.test(msg)?'aws':/\bazure\b/i.test(msg)?'azure':activeSSH?.target||'server';
+  if(sshConversation(msg,directSSH||{},{provider}))return;
+ }
  if(window.drydockConnectors?.offer(msg))return;
  const interview=window.drydockWorkflow?.chatContext();
  if(interview?.phase==='prepare'&&interview.focus&&project.repoFresh&&project.probe?.reachable&&!project.pending){

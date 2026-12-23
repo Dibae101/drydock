@@ -10,6 +10,8 @@
   const key=document.getElementById('model-provider-token');
   const test=document.getElementById('model-provider-test');
   const use=document.getElementById('model-provider-apply');
+  const get=id=>document.getElementById(id);
+  const edit=get('model-provider-edit'), fieldsBox=get('model-provider-fields'), tested=get('model-tested-profile');
   const reset=document.getElementById('model-provider-reset');
   const status=document.getElementById('model-provider-status');
   const active=document.getElementById('model-provider-active');
@@ -44,7 +46,7 @@
   function refreshFooter({checking=false}={}){
    if(checking)showModelChecking();
    const sequence=++footerSequence;
-   return send('status').then(reply=>{if(sequence===footerSequence)paintFooter(reply);return reply;})
+   return send('status').then(reply=>{if(sequence===footerSequence){paintFooter(reply);displayActive(reply);if(!busy)displayPending(reply);}return reply;})
     .catch(()=>{if(sequence===footerSequence)paintFooter(null);return null;});
   }
   let hasActive=false;
@@ -52,21 +54,37 @@
    if(hasActive)return false;openModelSettings();return true;
   }};
   function displayActive(reply){
-   const check=document.getElementById('check-model-connection');
    const label=Object.hasOwn(names,reply.activeProvider)?names[reply.activeProvider]:'';
    hasActive=Boolean(label);
-   check.textContent=hasActive?'Check LLM connection':'Choose a provider';
-   check.classList.toggle('workbench-primary',!hasActive);
-   active.textContent=hasActive?'Chat model: '+label+(reply.activeModel?' · '+reply.activeModel:''):'No LLM connected.';
+   const check=get('check-model-connection'), badge=get('model-active-badge');
+   check.textContent=hasActive?'Check connection':'Choose a provider';
+   get('model-active-actions').hidden=!hasActive;
+   get('model-provider-title').textContent=hasActive?'Switch provider':'Choose a provider';
+   active.textContent=hasActive?(reply.activeModel||label):'No LLM connected';
+   get('model-active-provider').textContent=hasActive?label:'Set up a provider to start Chat.';
+   badge.hidden=!hasActive;
+   badge.dataset.state=reply.ready?'ready':'recheck';
+   badge.textContent=reply.ready?'Connected':'Check needed';
    reset.hidden=!hasActive;
   }
   function showNextAction(canUse=false){
    use.hidden=!canUse;
+   edit.hidden=!canUse;
+   test.hidden=canUse;
    test.classList.toggle('workbench-primary',!canUse);
+   fieldsBox.hidden=canUse;
+   tested.hidden=!canUse;
+  }
+  function displayPending(reply){
+   const label=Object.hasOwn(names,reply.pendingProvider)?names[reply.pendingProvider]:'';
+   sameTest=Boolean(reply.canUse&&label&&reply.pendingModel);
+   get('model-tested-name').textContent=sameTest?reply.pendingModel:'';
+   get('model-tested-provider').textContent=sameTest?label:'';
+   showNextAction(sameTest);
   }
   function state(reply){
    displayActive(reply);
-   showNextAction(sameTest&&reply.canUse);
+   displayPending(reply);
    showFooter(reply);
   }
   function fields(){
@@ -78,7 +96,7 @@
   }
   function lock(value){
    busy=value;
-   for(const part of [provider,base,model,key,test,use,reset])part.disabled=value;
+   for(const part of [provider,base,model,key,test,use,edit,reset])part.disabled=value;
   }
   provider.addEventListener('change',()=>{key.value='';fields();});
   form.addEventListener('input',()=>{sameTest=false;showNextAction();status.textContent='';});
@@ -89,20 +107,25 @@
    lock(true);status.textContent='Sending a sample prompt to the selected provider…';
    try{
     const reply=await (window.drydockModelProgress?.track('Testing LLM…',()=>send('test',payload))??send('test',payload));
-    sameTest=reply.state==='connected';
     state(reply);
-    status.textContent=sameTest?'Provider test passed. Select Use for Chat to switch.':
+    status.textContent=sameTest?'Use for Chat shares your chat and relevant project context with this provider.':
      reply.state==='timeout'?'The model did not reply within 60 seconds. Retry once it is ready.':
      reply.state==='unexpected'?'The model replied but didn’t return the expected sample.':
       'The model could not answer. Check the API key, model ID, and URL.';
    }catch(err){status.textContent=err.message;}
    finally{lock(false);}
   });
+  edit.addEventListener('click',async()=>{
+   if(busy||!sameTest)return;
+   lock(true);
+   try{state(await send('discard'));status.textContent='';}
+   catch(err){status.textContent=err.message;}finally{lock(false);}
+  });
   use.addEventListener('click',async()=>{
    if(busy||!sameTest)return;
    lock(true);
    try{
-    const reply=await send('use');sameTest=false;state(reply);document.getElementById('model-connection-status').textContent='';status.textContent='Chat now uses this model for the current Desktop session.';
+    const reply=await send('use');sameTest=false;state(reply);document.getElementById('model-connection-status').textContent='';status.textContent='';card.open=false;get('check-model-connection').focus({preventScroll:true});
    }catch(err){sameTest=false;showNextAction();status.textContent=err.message;}
    finally{lock(false);}
   });
@@ -121,7 +144,7 @@
    checking=true;
    try{
     const reply=await send('status');
-    showFooter(reply);
+    showFooter(reply);displayActive(reply);if(!busy)displayPending(reply);
     if(reply.ready)return true;
     gateStatus.textContent='Your draft stays in Chat.';
    }catch(_){showFooter(null);gateStatus.textContent='Connection check unavailable. Your draft is still in Chat.';}
@@ -129,15 +152,16 @@
    gate.showModal();return false;
   }};
   document.getElementById('model-needed-cancel').addEventListener('click',()=>gate.close());
-  function openModelSettings(){
+  function openModelSettings(configure=true){
    document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'settings'}));
-   card.open=true;
-   const section=card;
+   if(configure)card.open=true;
+   const section=configure?card:get('settings-model-title');
    const rail=document.getElementById('workspace-sidebar');
    rail.scrollTop+=section.getBoundingClientRect().top-(rail.querySelector('.explorer-label')||rail).getBoundingClientRect().bottom-8;
-   provider.focus({preventScroll:true});
+   if(configure)(sameTest?use:provider).focus({preventScroll:true});
+   else get('check-model-connection').focus({preventScroll:true});
   }
-  footer.addEventListener('click',openModelSettings);
+  footer.addEventListener('click',()=>{openModelSettings(!hasActive);void refreshFooter();});
   document.getElementById('model-needed-settings').addEventListener('click',()=>{gate.close();openModelSettings();});
   displayActive({});fields();void refreshFooter({checking:true}).then(reply=>{
    if(reply)displayActive(reply);
