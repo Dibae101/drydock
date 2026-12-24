@@ -14,7 +14,7 @@
   if(activeTab==='terminal')selectWorkspaceTab('chat');
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
-  if(panel!==null){remembered=panel;sidebarTitle.textContent=title[panel];}
+  if(panel!==null){remembered=panel;sidebarTitle.textContent=panel==='map'&&window.drydockFlow?'WORKFLOW':title[panel];}
   sidebarToggle.setAttribute('aria-expanded',String(panel!==null));
   rail.hidden=panel===null;
   if(divider)divider.hidden=panel===null;

@@ -1,0 +1,102 @@
+---
+- name: Extract SDK from the Microsoft image
+  ansible.builtin.command:
+    argv: [docker, create, --network, none, --name, "{{ run_id }}-sdk", "{{ images[0] }}", /bin/true]
+    creates: "{{ root }}/sdk/dotnet"
+- name: Stage the SDK for a read-only CI mount
+  ansible.builtin.command:
+    argv: [docker, cp, "{{ run_id }}-sdk:/usr/share/dotnet", "{{ root }}/sdk"]
+    creates: "{{ root }}/sdk/dotnet"
+- name: Prepare Jenkins workspace
+  ansible.builtin.file:
+    state: directory
+    path: "{{ root }}/{{ item }}"
+    owner: '1000'
+    group: '1000'
+    mode: '0755'
+  loop: [jenkins/init.groovy.d, jenkins, source, publish]
+- name: Stage the test solution
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../src/"
+    dest: "{{ root }}/source/"
+    directory_mode: '0755'
+    mode: '0644'
+- name: Provision a single Jenkins job
+  ansible.builtin.copy:
+    src: warehouse.groovy
+    dest: "{{ root }}/jenkins/init.groovy.d/warehouse.groovy"
+    mode: '0644'
+- name: Retire the previous single-use CI container on a retry
+  ansible.builtin.command: "docker rm -f -v {{ run_id }}-ci"
+  when: ci_attempt | int > 1
+- name: Start private Jenkins with a read-only source and SDK, without a Docker socket
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - --detach
+      - --network=host
+      - "--name={{ run_id }}-ci"
+      - --memory=2g
+      - --user=1000:1000
+      - --cap-drop=ALL
+      - --security-opt=no-new-privileges
+      - --entrypoint=java
+      - "--volume={{ root }}/sdk:/usr/share/dotnet:ro"
+      - "--volume={{ root }}/jenkins:/var/jenkins_home"
+      - "--volume={{ root }}/source:/src:ro"
+      - "--volume={{ root }}/publish:/out"
+      - --env=JENKINS_HOME=/var/jenkins_home
+      - --env=HOME=/var/jenkins_home
+      - --env=DOTNET_ROOT=/usr/share/dotnet
+      - --env=DOTNET_CLI_HOME=/var/jenkins_home
+      - --env=DOTNET_NOLOGO=1
+      - --env=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+      - --env=DOTNET_CLI_TELEMETRY_OPTOUT=1
+      - "{{ images[2] }}"
+      - -Xmx480m
+      - -Djenkins.install.runSetupWizard=false
+      - -jar
+      - /usr/share/jenkins/jenkins.war
+      - --httpListenAddress=127.0.0.1
+      - --httpPort=18080
+    creates: "{{ root }}/jenkins/jobs/warehouse/builds/{{ ci_attempt }}/build.xml"
+- name: Await Jenkins result
+  ansible.builtin.wait_for:
+    path: "{{ root }}/jenkins/jobs/warehouse/builds/{{ ci_attempt }}/build.xml"
+    search_regex: "<result>(SUCCESS|FAILURE|ABORTED|UNSTABLE)</result>"
+    timeout: 180
+- name: Read the non-sensitive build summary
+  ansible.builtin.command:
+    argv: [grep, -aE, 'Build succeeded|checks passed|error (CS|NU|MSB)|Finished:|^10\.0\.', "{{ root }}/jenkins/jobs/warehouse/builds/{{ ci_attempt }}/log"]
+  register: build
+  changed_when: false
+- ansible.builtin.debug:
+    msg: "{{ build.stdout_lines }}"
+- name: Gate image creation on the Jenkins result and the specs
+  ansible.builtin.command:
+    argv: [grep, -q, '<result>SUCCESS</result>', "{{ root }}/jenkins/jobs/warehouse/builds/{{ ci_attempt }}/build.xml"]
+  changed_when: false
+  failed_when: gate.rc != 0 or '8 reservation checks passed' not in build.stdout
+  register: gate
+- name: Stop the single-use controller
+  ansible.builtin.command: "docker stop {{ run_id }}-ci"
+- name: Package the published output
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../Dockerfile"
+    dest: "{{ root }}/publish/Dockerfile"
+    mode: '0644'
+- name: Build the runtime image from the tested assembly
+  ansible.builtin.command:
+    argv: [docker, build, --network, none, -t, "{{ api_image }}", "{{ root }}/publish"]
+  environment:
+    DOCKER_BUILDKIT: "0"
+- name: Record build identity
+  ansible.builtin.command: "docker images -q --no-trunc {{ api_image }}"
+  changed_when: false
+  register: artifact
+- ansible.builtin.debug:
+    msg: "{{ artifact.stdout }}"
+- name: Transfer the tested image into Kubernetes
+  ansible.builtin.command:
+    argv: [kind, load, docker-image, --name, "{{ run_id }}", "{{ api_image }}"]

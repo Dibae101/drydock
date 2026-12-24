@@ -1,0 +1,81 @@
+---
+- name: Only run the failure drill on an approved private lab
+  ansible.builtin.assert:
+    that: (approve_run | default('')) == run_id
+- ansible.builtin.include_tasks: health.yml
+  vars:
+    stage: live
+- ansible.builtin.include_tasks: stock.yml
+- ansible.builtin.include_tasks: preview.yml
+  vars:
+    stage: fault
+- name: Reject the broken revision and reconcile to the last verified release
+  block:
+    - ansible.builtin.include_tasks: apply.yml
+      vars:
+        stage: fault
+    - name: Locate just the new candidate
+      ansible.builtin.command:
+        argv: [kubectl, -n, "{{ run_id }}", get, pods, -l, "app=warehouse,stage=fault", -o, "jsonpath={.items[0].status.podIP}"]
+      register: candidate
+      retries: 15
+      delay: 2
+      changed_when: false
+      until: candidate.rc == 0 and candidate.stdout is match('^10[.]244[.][0-9]+[.][0-9]+$')
+    - name: Probe the new pod without routing clients to it
+      ansible.builtin.command:
+        argv: "{{ probe + ['-o','/dev/null','-w','%{http_code}', 'http://' + candidate.stdout + ':8127/ready'] }}"
+      register: status
+      retries: 12
+      delay: 2
+      until: status.rc == 0
+      changed_when: false
+    - name: Confirm the last good revision still serves requests during rollout
+      ansible.builtin.command:
+        argv: "{{ probe + ['-f', urls.warehouse + '/ready'] }}"
+      register: serving
+      changed_when: false
+      failed_when: serving.rc != 0 or (serving.stdout | from_json).release != 'live'
+    - ansible.builtin.debug:
+        msg: ["Candidate HTTP {{ status.stdout }}", "{{ serving.stdout | from_json }}"]
+    - name: Require HTTP 200 from the candidate
+      ansible.builtin.assert:
+        that: status.stdout == '200'
+        fail_msg: "Candidate HTTP {{ status.stdout }}. Starting rollback."
+    - name: Fail the drill if the bad revision passed unexpectedly
+      ansible.builtin.fail:
+        msg: Unexpected success. Restore the known good release.
+  rescue:
+    - ansible.builtin.include_tasks: preview.yml
+      vars:
+        stage: live
+    - ansible.builtin.include_tasks: apply.yml
+      vars:
+        stage: live
+    - ansible.builtin.include_tasks: health.yml
+      vars:
+        stage: live
+    - name: Confirm no failed pod remains
+      ansible.builtin.command:
+        argv: [kubectl, -n, "{{ run_id }}", get, pods, -l, "app=warehouse,stage=fault", -o, name]
+      register: remaining
+      changed_when: false
+      retries: 12
+      delay: 2
+      until: remaining.rc == 0 and remaining.stdout == ''
+    - name: Confirm the expected failure was the reason for rollback
+      ansible.builtin.assert:
+        that:
+          - status.stdout | default('') == '503'
+          - serving is defined and serving is succeeded
+          - ansible_failed_task.name == 'Require HTTP 200 from the candidate'
+- ansible.builtin.include_tasks: stock.yml
+- ansible.builtin.include_tasks: monitoring.yml
+- name: Require a clean Terraform plan for the restored release
+  ansible.builtin.command:
+    argv: [terraform, plan, -detailed-exitcode, -input=false, -no-color, "-var=run_id={{ run_id }}", "-var=stage=live"]
+    chdir: "{{ root }}/tf"
+  changed_when: false
+  register: clean
+- ansible.builtin.debug:
+    msg: "{{ clean.stdout_lines | select('match','^No changes') | list }}"

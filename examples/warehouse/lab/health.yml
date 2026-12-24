@@ -1,0 +1,23 @@
+---
+- name: "Wait for the {{ stage }} API and database"
+  ansible.builtin.command:
+    argv: [kubectl, -n, "{{ run_id }}", rollout, status, deployment/warehouse, --timeout=150s]
+  changed_when: false
+- ansible.builtin.include_tasks: endpoints.yml
+- name: Verify readiness through the internal service
+  ansible.builtin.command:
+    argv: "{{ probe + ['-f', urls.warehouse + '/ready'] }}"
+  changed_when: false
+  register: ready
+  retries: 8
+  delay: 2
+  until: ready.rc == 0 and (ready.stdout | from_json).release == stage and (ready.stdout | from_json).database == 'ready'
+- ansible.builtin.debug:
+    msg: "{{ ready.stdout | from_json }}"
+- name: Match the running API to the Jenkins image
+  when: expected_image is defined
+  ansible.builtin.command:
+    argv: [kubectl, -n, "{{ run_id }}", get, pods, -l, "app=warehouse,stage={{ stage }}", -o, "jsonpath={.items[0].status.containerStatuses[0].imageID}"]
+  changed_when: false
+  register: running_image
+  failed_when: running_image.rc != 0 or running_image.stdout != expected_image

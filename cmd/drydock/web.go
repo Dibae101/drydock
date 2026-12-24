@@ -79,6 +79,7 @@ func webHandler(historyDir string) http.Handler {
 	lookupImage := func(in agentBatchRequest) (string, error) { return buildBook.image(in, builder.resolve) }
 	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, lookupImage, executeBoundTargetCommand, releaseGate.record)
 	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), lookupImage, resolvePrivateService, applyPrivateService)
+	registerWorkflows(mux, filepath.Join(filepath.Dir(historyDir), "projects"), complete, sourceEvidence)
 	registerAgentPlanner(mux, complete, fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
 	checkClient := fixedClient(modelTestDeadline)
 	var checkGateway textChat

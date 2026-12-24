@@ -1,0 +1,14 @@
+---
+- name: Reconcile only the application to the last rehearsed configuration
+  ansible.builtin.include_tasks: preview.yml
+  vars:
+    stage: rehearsal
+- ansible.builtin.include_tasks: apply.yml
+  vars:
+    stage: rehearsal
+- ansible.builtin.include_tasks: health.yml
+  vars:
+    stage: rehearsal
+- name: Report restoration separately from a successful release
+  ansible.builtin.set_fact:
+    phase_proof: restored

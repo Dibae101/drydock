@@ -1,0 +1,17 @@
+---
+- name: "Create the saved {{ stage }} plan"
+  ansible.builtin.command:
+    argv: [terraform, plan, -input=false, -no-color, "-var=run_id={{ run_id }}", "-var=stage={{ stage }}", "-out={{ stage }}.plan"]
+    chdir: "{{ root }}/tf"
+  register: preview
+- ansible.builtin.debug:
+    msg: "{{ preview.stdout_lines | select('match','^Plan:|^No changes|^  # ') | list }}"
+- name: Reject destructive plans and any changes outside the API after rehearsal
+  ansible.builtin.assert:
+    that:
+      - "'0 to destroy' in preview.stdout or 'No changes.' in preview.stdout"
+      - >-
+        stage != 'rehearsal' or phase != 'plan' or 'Plan: 16 to add, 0 to change, 0 to destroy.' in preview.stdout
+      - >-
+        stage != 'rehearsal' or phase == 'plan' or 'No changes.' in preview.stdout or ('Plan: 0 to add, 1 to change' in preview.stdout and 'kubernetes_deployment_v1.app["warehouse"] will be updated in-place' in preview.stdout)
+      - stage == 'rehearsal' or ('0 to add, 1 to change' in preview.stdout and 'kubernetes_deployment_v1.app["warehouse"] will be updated in-place' in preview.stdout)

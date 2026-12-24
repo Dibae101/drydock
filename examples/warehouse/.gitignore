@@ -1,0 +1,10 @@
+/warehouse.zip
+**/obj/
+**/bin/
+**/.terraform/
+*.tfstate*
+*.tfvars
+*.plan
+*.pem
+inventory*.yml
+kube.config

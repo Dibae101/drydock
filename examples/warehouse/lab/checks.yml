@@ -1,0 +1,26 @@
+---
+- ansible.builtin.include_tasks: health.yml
+  vars:
+    stage: live
+- name: Check create, duplicate, conflicting replay, oversell and invalid input
+  vars:
+    body:
+      requestId: "{{ item.id }}"
+      sku: PUMP-7
+      quantity: "{{ item.qty }}"
+  ansible.builtin.command:
+    argv: "{{ probe + ['-o','/dev/null','-w','%{http_code}','-H','Content-Type: application/json','-d',body | to_json, urls.warehouse + '/reservations'] }}"
+  register: reservation
+  failed_when: reservation.rc != 0 or reservation.stdout != item.expected
+  loop:
+    - {id: "d172c17e-502c-426e-a505-c975a68b6552", qty: 4, expected: "201"}
+    - {id: "d172c17e-502c-426e-a505-c975a68b6552", qty: 4, expected: "200"}
+    - {id: "d172c17e-502c-426e-a505-c975a68b6552", qty: 5, expected: "409"}
+    - {id: "d172c17e-502c-426e-a505-c975a68b6553", qty: 999, expected: "409"}
+    - {id: "d172c17e-502c-426e-a505-c975a68b6554", qty: 0, expected: "400"}
+  loop_control:
+    label: "{{ item.qty }} units → HTTP {{ item.expected }}"
+- ansible.builtin.debug:
+    msg: "{{ reservation.results | map(attribute='stdout') | list }}"
+- ansible.builtin.include_tasks: stock.yml
+- ansible.builtin.include_tasks: monitoring.yml

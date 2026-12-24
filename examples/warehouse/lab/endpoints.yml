@@ -1,0 +1,10 @@
+---
+- name: Get private service endpoints from Terraform
+  ansible.builtin.command:
+    argv: [terraform, output, -json, urls]
+    chdir: "{{ root }}/tf"
+  register: endpoints
+  changed_when: false
+- ansible.builtin.set_fact:
+    urls: "{{ endpoints.stdout | from_json }}"
+    probe: [docker, exec, "{{ run_id }}-control-plane", curl, -sS, --max-time, "5"]

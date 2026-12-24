@@ -126,7 +126,11 @@ func reviewSourceRank(name string) int {
 		return 1
 	case "README.md", "README.rst":
 		return 2
-	case "Dockerfile", "Containerfile", "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml", "Jenkinsfile", "Procfile":
+	case "Jenkinsfile":
+		return 12
+	case "compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml":
+		return 13
+	case "Dockerfile", "Containerfile", "Procfile":
 		return 3
 	case "index.html", "manage.py", "main.py", "app.py", "server.py", "wsgi.py", "asgi.py", "main.go", "server.js", "main.zig", "server.rb", "main.rs", "main.ts", "config.ru":
 		return 4
@@ -212,7 +216,7 @@ func publicRepoExcerptsAt(r *http.Request, client *http.Client, repo, pin string
 	}
 	// Reserve a slot for real entry-point code even when many manifests exist.
 	var files []string
-	for _, rank := range []int{1, 11, 4, 7, 8, 3, 6, 5, 2, 9, 10} {
+	for _, rank := range []int{1, 11, 4, 7, 8, 3, 12, 13, 6, 5, 2, 9, 10} {
 		candidates := ranked[rank]
 		sort.Strings(candidates)
 		limit := 1

@@ -1,0 +1,33 @@
+---
+- name: Declare loopback-only Kubernetes control plane
+  ansible.builtin.copy:
+    dest: "{{ root }}/kind.yaml"
+    mode: '0600'
+    content: |
+      kind: Cluster
+      apiVersion: kind.x-k8s.io/v1alpha4
+      networking:
+        apiServerAddress: "127.0.0.1"
+        apiServerPort: 16443
+      nodes:
+        - role: control-plane
+          image: kindest/node:v1.34.0
+- name: Create disposable Kubernetes cluster
+  ansible.builtin.command:
+    argv: [kind, create, cluster, --config, "{{ root }}/kind.yaml", --name, "{{ run_id }}", --kubeconfig, "{{ kube }}", --wait, 120s]
+    creates: "{{ kube }}"
+  register: created
+- name: Ensure the selected node is ready
+  ansible.builtin.command:
+    argv: [kubectl, wait, --for=condition=Ready, "node/{{ run_id }}-control-plane", --timeout=90s]
+  changed_when: false
+- name: Inspect Kubernetes version
+  ansible.builtin.command: kubectl get nodes -o wide
+  changed_when: false
+  register: nodes
+- ansible.builtin.debug:
+    msg: "{{ nodes.stdout_lines }}"
+- name: Preload container images without granting pod access to the internet
+  ansible.builtin.command:
+    argv: [kind, load, docker-image, --name, "{{ run_id }}", "{{ item }}"]
+  loop: "{{ images[3:] }}"

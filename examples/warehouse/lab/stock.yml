@@ -1,0 +1,28 @@
+---
+- name: Verify stock balance after exactly one reservation
+  ansible.builtin.command:
+    argv: "{{ probe + ['-f', urls.warehouse + '/inventory/PUMP-7'] }}"
+  register: stock
+  changed_when: false
+  failed_when: stock.rc != 0 or (stock.stdout | from_json).units != 96 or (stock.stdout | from_json).release != 'live'
+- name: Check committed rows and worker completion directly in PostgreSQL
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - "{{ run_id }}"
+      - exec
+      - deployment/postgres
+      - --
+      - psql
+      - -U
+      - warehouse
+      - -Atc
+      - "SELECT units, (SELECT COUNT(*) FROM reservations), (SELECT COUNT(*) FROM reservations WHERE dispatched) FROM stock WHERE sku='PUMP-7'"
+  changed_when: false
+  retries: 8
+  delay: 2
+  register: sql
+  until: sql.rc == 0 and sql.stdout == '96|1|1'
+- ansible.builtin.debug:
+    msg: ["{{ stock.stdout | from_json }}", "PostgreSQL stock|reservations|dispatched = {{ sql.stdout }}"]

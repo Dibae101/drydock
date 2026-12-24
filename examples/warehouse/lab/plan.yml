@@ -1,0 +1,31 @@
+---
+- name: Verify the original image before planning
+  ansible.builtin.command:
+    argv: [docker, images, -q, --no-trunc, "{{ api_image }}"]
+  changed_when: false
+  register: existing_image
+  failed_when: existing_image.rc != 0 or existing_image.stdout != expected_image
+  when: expected_image is defined
+- name: Require an unused namespace on this run's cluster
+  ansible.builtin.command:
+    argv: [kubectl, --context, "kind-{{ run_id }}", get, namespace, "{{ run_id }}", --ignore-not-found, -o, name]
+  changed_when: false
+  register: prior_namespace
+  failed_when: prior_namespace.rc != 0 or prior_namespace.stdout != ''
+- name: Stage Terraform for just this private cluster
+  ansible.builtin.copy:
+    src: terraform/main.tf
+    dest: "{{ root }}/tf/main.tf"
+    mode: '0600'
+- name: Initialize pinned providers
+  ansible.builtin.command:
+    argv: [terraform, init, -input=false, -no-color]
+    chdir: "{{ root }}/tf"
+- name: Validate the configuration
+  ansible.builtin.command:
+    argv: [terraform, validate, -no-color]
+    chdir: "{{ root }}/tf"
+  changed_when: false
+- ansible.builtin.include_tasks: preview.yml
+  vars:
+    stage: rehearsal

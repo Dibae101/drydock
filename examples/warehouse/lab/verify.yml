@@ -1,0 +1,6 @@
+---
+- name: Restore the rehearsed configuration on failed application or monitoring checks
+  block:
+    - ansible.builtin.include_tasks: checks.yml
+  rescue:
+    - ansible.builtin.include_tasks: restore.yml

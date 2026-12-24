@@ -1,0 +1,93 @@
+---
+- name: Private single-node warehouse validation
+  hosts: drydock_test
+  gather_facts: false
+  become: true
+  vars:
+    root: "/var/tmp/{{ run_id }}"
+    runtime: "/run/{{ run_id }}"
+    tools: "{{ root }}/docker"
+    docker_unit: "{{ run_id }}-engine"
+    kube: "{{ root }}/kube.config"
+    api_image: "warehouse:{{ run_id }}"
+    ci_attempt: 1
+    images:
+      - mcr.microsoft.com/dotnet/sdk:10.0
+      - mcr.microsoft.com/dotnet/aspnet:10.0
+      - jenkins/jenkins:lts-jdk21
+      - postgres:17-alpine
+      - prom/prometheus:v3.5.0
+      - grafana/grafana:12.2.0
+  environment:
+    PATH: "{{ tools }}:{{ root }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    DOCKER_HOST: "unix://{{ runtime }}/docker.sock"
+    DOCKER_CONFIG: "{{ root }}/docker-config"
+    KUBECONFIG: "{{ kube }}"
+    TF_IN_AUTOMATION: "1"
+    CHECKPOINT_DISABLE: "1"
+    KIND_EXPERIMENTAL_PROVIDER: docker
+  tasks:
+    - name: Restrict the isolated run identifier
+      ansible.builtin.assert:
+        that:
+          - run_id is match('^ddw-[a-z0-9]{8}$')
+          - (ci_attempt | string) is match('^[1-9][0-9]?$')
+          - phase in ['infra','images','ci','cluster','plan','rehearse','release','verify','recover','destroy']
+    - name: Inspect run ownership
+      ansible.builtin.stat:
+        path: "{{ root }}"
+        follow: false
+      register: location
+    - name: Refuse preexisting or unknown workspaces
+      ansible.builtin.assert:
+        that:
+          - not location.stat.exists or (location.stat.isdir and not location.stat.islnk and location.stat.uid == 0 and location.stat.mode == '0700')
+          - location.stat.exists or phase in ['infra', 'destroy']
+    - name: Check run marker
+      ansible.builtin.stat:
+        path: "{{ root }}/.warehouse-{{ run_id }}"
+      register: marker
+    - name: Refuse to reuse another directory
+      ansible.builtin.assert:
+        that:
+          - not location.stat.exists or (marker.stat.isreg | default(false) and marker.stat.uid == 0 and marker.stat.checksum == (run_id | hash('sha1')))
+          - phase != 'infra' or not location.stat.exists
+    - name: Check the exact reviewed Terraform plan before applying
+      when: phase in ['rehearse','release'] and expected_plan is defined
+      block:
+        - name: Hash the saved plan
+          ansible.builtin.stat:
+            path: "{{ root }}/tf/{{ 'live' if phase == 'release' else 'rehearsal' }}.plan"
+            checksum_algorithm: sha256
+            follow: false
+          register: saved
+        - name: Refuse a replaced or missing plan
+          ansible.builtin.assert:
+            that: saved.stat.isreg | default(false) and saved.stat.checksum == expected_plan
+    - name: Run only the selected phase
+      ansible.builtin.include_tasks: "{{ phase }}.yml"
+      when: phase != 'destroy' or location.stat.exists
+    - name: Verify the lab directories are gone
+      when: phase == 'destroy'
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: ["{{ runtime }}", "{{ root }}"]
+      register: leftover
+      failed_when: leftover.stat.exists
+    - name: Bind the next approval to the saved Terraform plan
+      when: phase in ['plan', 'rehearse']
+      ansible.builtin.stat:
+        path: "{{ root }}/tf/{{ 'live' if phase == 'rehearse' else 'rehearsal' }}.plan"
+        checksum_algorithm: sha256
+      register: prepared
+    - name: Record saved plan identity
+      ansible.builtin.set_fact:
+        phase_proof: "{{ prepared.stat.checksum }}"
+      when: phase in ['plan', 'rehearse']
+    - name: Record the tested artifact
+      ansible.builtin.set_fact:
+        phase_proof: "{{ artifact.stdout | regex_replace('^sha256:', '') }}"
+      when: phase == 'ci'
+    - name: Report verified phase
+      ansible.builtin.debug:
+        msg: "DRYDOCK_RECEIPT {{ run_id }} {{ phase }} {{ phase_proof | default('ok') }}"

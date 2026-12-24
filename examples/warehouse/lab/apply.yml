@@ -1,0 +1,8 @@
+---
+- name: "Apply the saved {{ stage }} plan"
+  ansible.builtin.command:
+    argv: [terraform, apply, -input=false, -no-color, "{{ stage }}.plan"]
+    chdir: "{{ root }}/tf"
+  register: applied
+- ansible.builtin.debug:
+    msg: "{{ applied.stdout_lines | select('match','^Apply complete') | list }}"

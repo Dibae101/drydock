@@ -1,0 +1,30 @@
+---
+- name: Verify Grafana is serving the provisioned dashboard
+  ansible.builtin.command:
+    argv: "{{ probe + ['-f', urls.grafana + '/api/dashboards/uid/warehouse'] }}"
+  register: panels
+  changed_when: false
+  retries: 8
+  delay: 3
+  until: panels.rc == 0 and (panels.stdout | from_json).dashboard.panels | length == 2
+- ansible.builtin.debug:
+    msg: "{{ (panels.stdout | from_json).dashboard.panels | map(attribute='title') | list }}"
+- name: Query the Prometheus target, application metric and Grafana data source
+  ansible.builtin.command:
+    argv: "{{ probe + ['-f', '-G', '--data-urlencode', 'query=' + item.query, item.api + '/api/v1/query'] }}"
+  changed_when: false
+  register: measure
+  retries: 12
+  delay: 3
+  until: measure.rc == 0 and (measure.stdout | from_json).data.result | length == 1 and (measure.stdout | from_json).data.result[0].value[1] == '1'
+  loop:
+    - {api: "{{ urls.prometheus }}", query: 'up{job="warehouse"}'}
+    - {api: "{{ urls.prometheus }}", query: warehouse_dispatched}
+    - {api: "{{ urls.grafana }}/api/datasources/proxy/uid/warehouse-prom", query: warehouse_reservations}
+  loop_control:
+    label: "{{ item.query }}"
+- ansible.builtin.debug:
+    msg: "{{ item.item.query }} = {{ (item.stdout | from_json).data.result[0].value[1] }}"
+  loop: "{{ measure.results }}"
+  loop_control:
+    label: "{{ item.item.query }}"

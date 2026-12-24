@@ -1,0 +1,108 @@
+---
+- name: Check server architecture
+  ansible.builtin.command: uname -m
+  changed_when: false
+  register: architecture
+  failed_when: architecture.rc != 0 or architecture.stdout != 'x86_64'
+- name: Confirm the private Jenkins and Kubernetes ports are free
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ item }}"
+    state: stopped
+    timeout: 2
+  loop: [16443, 18080]
+- name: Inspect runtime before creating the lab
+  ansible.builtin.stat:
+    path: "{{ runtime }}"
+    follow: false
+  register: prior_runtime
+  failed_when: prior_runtime.stat.exists
+- name: Allocate private runtime and worktree
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  loop:
+    - "{{ root }}"
+    - "{{ runtime }}"
+    - "{{ root }}/tf"
+- name: Mark the owned worktree
+  ansible.builtin.copy:
+    dest: "{{ root }}/.warehouse-{{ run_id }}"
+    content: "{{ run_id }}"
+    mode: '0600'
+- name: Fetch isolated CLI packages over HTTPS
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ root }}/{{ item.name }}"
+    checksum: "{{ item.checksum | default(omit) }}"
+    mode: "{{ item.mode | default('0600') }}"
+    timeout: 90
+  loop:
+    - name: docker.tgz
+      url: https://download.docker.com/linux/static/stable/x86_64/docker-28.5.2.tgz
+    - name: kind
+      url: https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64
+      checksum: sha256:https://github.com/kubernetes-sigs/kind/releases/download/v0.30.0/kind-linux-amd64.sha256sum
+      mode: '0700'
+    - name: kubectl
+      url: https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl
+      checksum: sha256:https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl.sha256
+      mode: '0700'
+    - name: terraform_1.11.4_linux_amd64.zip
+      url: https://releases.hashicorp.com/terraform/1.11.4/terraform_1.11.4_linux_amd64.zip
+      checksum: sha256:https://releases.hashicorp.com/terraform/1.11.4/terraform_1.11.4_SHA256SUMS
+  loop_control:
+    label: "{{ item.name }}"
+- name: Unpack static container engine
+  ansible.builtin.unarchive:
+    src: "{{ root }}/docker.tgz"
+    dest: "{{ root }}"
+    remote_src: true
+    creates: "{{ tools }}/dockerd"
+- name: Extract Terraform without installing host packages
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-m", "zipfile", "-e", "{{ root }}/terraform_1.11.4_linux_amd64.zip", "{{ root }}"]
+    creates: "{{ root }}/terraform"
+- name: Restrict Terraform binary
+  ansible.builtin.file:
+    path: "{{ root }}/terraform"
+    mode: '0700'
+- name: Start a transient daemon without default bridge, forwarding or firewall management
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/systemd-run
+      - "--unit={{ docker_unit }}"
+      - --collect
+      - --property=RuntimeMaxSec=7200
+      - "--setenv=PATH={{ tools }}:/usr/sbin:/usr/bin:/sbin:/bin"
+      - "{{ tools }}/dockerd"
+      - "--data-root={{ root }}/data"
+      - "--exec-root={{ runtime }}/exec"
+      - "--host=unix://{{ runtime }}/docker.sock"
+      - "--pidfile={{ runtime }}/engine.pid"
+      - --iptables=false
+      - --ip6tables=false
+      - --ip-forward=false
+      - --ip-masq=false
+      - --bridge=none
+      - --group=root
+    creates: "{{ runtime }}/docker.sock"
+- name: Verify private container engine
+  ansible.builtin.command: docker version
+  register: engine
+  retries: 10
+  delay: 2
+  until: engine.rc == 0
+  changed_when: false
+- name: Record engine version
+  ansible.builtin.debug:
+    msg: "{{ engine.stdout_lines[:4] }}"
+- name: Verify Terraform
+  ansible.builtin.command: terraform version
+  changed_when: false
+  register: tf
+- ansible.builtin.debug:
+    msg: "{{ tf.stdout_lines[0] }}"

@@ -1,0 +1,14 @@
+---
+- name: Require release approval for this run
+  ansible.builtin.assert:
+    that: (approve_run | default('')) == run_id
+- name: Restore the rehearsed configuration if promotion fails
+  block:
+    - ansible.builtin.include_tasks: apply.yml
+      vars:
+        stage: live
+    - ansible.builtin.include_tasks: health.yml
+      vars:
+        stage: live
+  rescue:
+    - ansible.builtin.include_tasks: restore.yml

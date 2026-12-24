@@ -144,6 +144,9 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 			}
 		}
 	}
+	if !test {
+		attachFlowArchive(r, p, msg)
+	}
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return "", errProviderUnavailable

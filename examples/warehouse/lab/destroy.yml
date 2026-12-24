@@ -1,0 +1,79 @@
+---
+- name: Confirm ownership before deleting the disposable environment
+  ansible.builtin.assert:
+    that:
+      - (destroy_run | default('')) == run_id
+      - marker.stat.isreg and marker.stat.uid == 0
+      - marker.stat.checksum == (run_id | hash('sha1'))
+      - root == '/var/tmp/' + run_id and runtime == '/run/' + run_id
+- name: Inspect the runtime location
+  ansible.builtin.stat:
+    path: "{{ runtime }}"
+    follow: false
+  register: runtime_location
+- ansible.builtin.assert:
+    that: not runtime_location.stat.exists or (runtime_location.stat.isdir and runtime_location.stat.uid == 0 and runtime_location.stat.mode == '0700')
+- name: Check for private Terraform state and engine
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  loop: ["{{ root }}/tf/terraform.tfstate", "{{ runtime }}/docker.sock", "{{ kube }}"]
+  register: state
+- name: Destroy resources in this Terraform state and cluster only
+  ansible.builtin.command:
+    argv: [terraform, destroy, -input=false, -auto-approve, -no-color, "-var=run_id={{ run_id }}", "-var=stage=live"]
+    chdir: "{{ root }}/tf"
+  when: state.results[0].stat.exists and state.results[1].stat.exists and state.results[2].stat.exists
+  register: removed
+- ansible.builtin.debug:
+    msg: "{{ removed.stdout_lines | select('match','^Destroy complete') | list }}"
+  when: removed is not skipped
+- name: Remove the disposable cluster and CI containers
+  when: state.results[1].stat.exists
+  block:
+    - name: Delete the named kind cluster
+      ansible.builtin.command:
+        argv: [kind, delete, cluster, --name, "{{ run_id }}", --kubeconfig, "{{ kube }}"]
+      when: state.results[2].stat.exists
+    - name: Remove only the SDK and Jenkins test containers
+      ansible.builtin.command:
+        argv: [docker, rm, --force, --volumes, "{{ run_id }}-{{ item }}"]
+      register: container_result
+      failed_when: container_result.rc != 0 and 'No such container' not in container_result.stderr
+      loop: [ci, sdk]
+    - name: Check that no containers remain
+      ansible.builtin.command: docker ps -aq
+      register: containers
+      changed_when: false
+      failed_when: containers.rc != 0 or containers.stdout != ''
+    - name: Remove the isolated kind bridge
+      ansible.builtin.command: docker network rm kind
+      register: bridge
+      failed_when: bridge.rc != 0 and 'not found' not in bridge.stderr
+- name: Stop only the transient engine
+  ansible.builtin.command:
+    argv: [systemctl, stop, "{{ docker_unit }}.service"]
+  register: stopped
+  failed_when: stopped.rc != 0 and 'not loaded' not in stopped.stderr and 'not found' not in stopped.stderr
+- name: Identify Docker's leftover network namespace bind mount
+  ansible.builtin.command:
+    argv: [findmnt, -rn, -o, FSTYPE, --mountpoint, "{{ runtime }}/exec/netns/default"]
+  register: netns
+  changed_when: false
+  failed_when: netns.rc not in [0, 1] or (netns.rc == 0 and netns.stdout != 'nsfs')
+- name: Release only the stopped engine's network namespace handle
+  ansible.builtin.command:
+    argv: [umount, --, "{{ runtime }}/exec/netns/default"]
+  when: netns.rc == 0
+- name: Check for remaining mounts
+  ansible.builtin.command: findmnt -rn -o TARGET
+  register: mounts
+  changed_when: false
+- ansible.builtin.assert:
+    that:
+      - root not in mounts.stdout and runtime not in mounts.stdout
+- name: Remove the marked test runtime, worktree, volumes and credentials
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: ["{{ runtime }}", "{{ root }}"]

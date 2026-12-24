@@ -6,17 +6,20 @@ A local-first DevOps workbench for inspecting projects, checking targets, and pl
 
 ## Quick start
 
-Requires Go 1.23 or newer. From the checkout:
+Requires Go 1.25 or newer for rooted project file operations. From the checkout, run
 
 ```sh
 go run ./cmd/drydock serve
 ```
 
-Open [Drydock on your computer](http://127.0.0.1:8765). Import a ZIP or preview a GitHub repo, then choose this computer or configure an existing AWS or Azure Linux VM.
+Open [Drydock on your computer](http://127.0.0.1:8765). Paste a public GitHub URL in Chat or import a ZIP. Choose **This computer** or verify an existing Linux server over SSH. The **Workflow** panel combines plan, progress, approvals and outcomes.
 
-- **Project files** shows imported ZIP contents. **Deployment files** holds local drafts; it is not a remote file browser.
-- Target checks are read-only. Supported package changes require rehearsal and explicit approval. This preview does not run general application deployments.
+- Try the local path with a ZIP containing a plain `index.html`. Drydock packages it and rehearses on loopback. Approve the private preview to serve it for up to 20 minutes.
+- Open **Files** for project source, reference uploads and generated deployment declarations. **Workflow settings** collects overrides in one form. **Project** lists saved workspaces and keeps the classic workspace accessible separately.
+- Read the [workflow operator guide](docs/workflow-operations.md) before using a real target. Standard Linux host changes require Ansible and approval. The standard remote delivery path uses registered runners.
 - Run `make demo` for the offline Parcel rehearsal, or `make test` for the test suite.
+- Select **Try warehouse lab** to exercise the bundled .NET sample with Jenkins, Terraform, Kubernetes, PostgreSQL, Prometheus and Grafana on a disposable Ubuntu SSH target. See the [lab guide](examples/warehouse/README.md) before starting.
+- For other stacks, ask Chat to propose a tool workflow. **Settings → Tool workflow** shows proposed operations and their registration status. See [custom MCP actions](docs/workflow-operations.md#custom-tool-workflows) for the bridge contract.
 
 [Deployment guide](deploy/README.md) · [Private GitHub setup](deploy/README.md#preview-a-private-github-checkout-locally)
 

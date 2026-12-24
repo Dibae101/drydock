@@ -1,0 +1,17 @@
+---
+- name: Cache container images in the test engine
+  ansible.builtin.command:
+    argv: [docker, pull, "{{ item }}"]
+  loop: "{{ ['kindest/node:v1.34.0'] + images }}"
+  register: pulled
+  retries: 2
+  delay: 3
+  until: pulled.rc == 0
+- name: Capture the immutable image digests
+  ansible.builtin.command:
+    argv: [docker,image,inspect,"{{ item }}","--format","{{ '{{index .RepoDigests 0}}' }}"]
+  changed_when: false
+  loop: "{{ ['kindest/node:v1.34.0'] + images }}"
+  register: digests
+- ansible.builtin.debug:
+    msg: "{{ digests.results | map(attribute='stdout') | list }}"
