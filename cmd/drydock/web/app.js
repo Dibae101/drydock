@@ -27,7 +27,7 @@ async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
   if(!r.ok) throw Error('check');
   const s=await r.json();
   showWaterfall(selected,s);
-  milestoneStatus=s.reachable?'done':'unverified';
+  milestoneStatus=s.reachable&&s.ready?'done':'unverified';
   if(!card)return s;
   state.className=s.ready?'passed':'pending';
   state.textContent=s.reachable?(s.ready?'Capacity checks passed':'Connected; review capacity'):'Not verified';

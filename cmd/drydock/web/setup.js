@@ -231,6 +231,7 @@
    pending.remove();
    const reply=result.Reply||'The setup guide is unavailable.';
    const card=showMessage(where(id),'assistant',reply);
+   if(result.metrics)labelModelReply(card,result.metrics);
    if(isFeature){
     const steps=Array.isArray(result.Steps)?result.Steps:[];
     if(steps.length){

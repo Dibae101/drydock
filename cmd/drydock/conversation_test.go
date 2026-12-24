@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"io"
 	"net/http"
@@ -694,6 +696,61 @@ func TestDatabaseInstallationAndBasicMonitoringAreDistinctChoices(t *testing.T) 
 		_, hint := splitPlanChoice("I understand.\nPlan choice: {\"field\":\""+tc.field+"\",\"value\":\""+tc.value+"\",\"evidence\":\""+tc.answer+"\"}", tc.field, tc.answer)
 		if hint == nil || hint.Value != tc.value {
 			t.Fatalf("missing choice %s/%s", tc.field, tc.value)
+		}
+	}
+}
+
+func TestGuidanceReplyWaitReachesProviderAndSeparatesTimeout(t *testing.T) {
+	for _, tc := range []struct{ seconds, expected int }{{0, 200}, {180, 200}, {300, 504}, {301, 400}, {29, 400}} {
+		t.Run(fmt.Sprint(tc.seconds), func(t *testing.T) {
+			mux := http.NewServeMux()
+			calls := 0
+			registerConversation(mux, func(r *http.Request, turns []chatTurn) (string, error) {
+				calls++
+				deadline, ok := r.Context().Deadline()
+				expected := time.Duration(tc.seconds) * time.Second
+				if expected == 0 {
+					expected = modelReplyDeadline
+				}
+				left := time.Until(deadline)
+				if !ok || left < expected-time.Second || left > expected {
+					t.Fatalf("provider deadline %v; want close to %v", left, expected)
+				}
+				req := r.Clone(r.Context())
+				setMuseWait(req, false)
+				var gatewayMS int64
+				if _, err := fmt.Sscan(req.Header.Get("x-muse-timeout-ms"), &gatewayMS); err != nil || gatewayMS < (expected-6*time.Second).Milliseconds() || gatewayMS >= expected.Milliseconds() {
+					t.Fatalf("wrong gateway budget: %v", gatewayMS)
+				}
+				if tc.expected == 504 {
+					return "", context.DeadlineExceeded
+				}
+				return "Choose a project source next.", nil
+			}, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, localConversationRequest("/api/conversation", fmt.Sprintf(`{"mode":"deployment","guide":"connected","target":"server","replyWaitSeconds":%d,"messages":[{"role":"user","content":"What next?"}]}`, tc.seconds)))
+			if rec.Code != tc.expected || ((calls == 0) != (tc.expected == 400)) {
+				t.Fatalf("status %d, calls %d: %s", rec.Code, calls, rec.Body.String())
+			}
+			if tc.expected == 200 && !strings.Contains(rec.Body.String(), "Choose a project source next.") {
+				t.Fatal("provider reply was dropped")
+			}
+		})
+	}
+}
+
+func TestRunnerProposalCannotSpecifyCommandsOrEscapeACodeBlock(t *testing.T) {
+	reply, hint := splitRunnerProposal("Review the exact commit first.\nRunner proposal: build")
+	if reply != "Review the exact commit first." || hint != "build" {
+		t.Fatal(reply, hint)
+	}
+	for _, input := range []string{
+		"One preview only.\nRunner proposal: build now",
+		"Here is a snippet:\n```text\nRunner proposal: build",
+		"One preview only.\nRunner proposal: private-release\nRunner proposal: build",
+	} {
+		if _, hint = splitRunnerProposal(input); hint != "" {
+			t.Fatal("invalid runner proposal was used", input)
 		}
 	}
 }

@@ -87,12 +87,13 @@ test('Terminal tab opens before shell startup and restoring an existing shell do
  assert.equal(shown,1);assert.equal(opened,0);
 });
 
-test('window frame and deployment examples are separate from panel scrolling and saved files',()=>{
+test('window frame stays separate from scrolling and Drafts stays file-first',()=>{
  const style=file('workspace-polish.css'), html=file('index.html');
  assert.match(style,/body\.drydock-workbench-page #project-workspace\s*\{\s*position:fixed;inset:0;[^}]*overflow:clip/);
  assert.match(html,/<body class="drydock-workbench-page">/);
- assert.match(html,/Common deployment tools/);
- assert.match(html,/Examples only\. Your saved drafts appear in the list below\./);
+ assert.doesNotMatch(html,/Common deployment tools/);
+ assert.match(html,/<template id="deployment-file-icons">[\s\S]*?data-tool="docker"[\s\S]*?data-tool="jenkins"/);
+ assert.doesNotMatch(html,/Examples only\. Your saved drafts appear in the list below\./);
  assert.doesNotMatch(html,/deploy-compose-sample/);
 });
 
@@ -102,7 +103,8 @@ test('Terminal is in the header immediately before the sidebar toggle, and Progr
  assert.ok(toolbar.indexOf('id="terminal-tab"')>=0);
  assert.doesNotMatch(html,/id="terminal-toggle"/);
  assert.ok(toolbar.indexOf('id="terminal-tab"')<toolbar.indexOf('id="sidebar-toggle"'));
- assert.match(html,/id="milestone-chat-next"[^>]*>Continue in Chat\s+<svg[^>]*aria-hidden="true"[\s\S]*?<\/svg><\/button>\s*<\/div><\/div><div id="map-plan-view"/);
+ assert.match(html,/id="milestone-stage-list"><\/div><\/div><div id="map-plan-view"/);
+ assert.match(html,/id="map-plan-view"[\s\S]*?id="milestone-chat-next"[^>]*>Continue in Chat\s+<svg[^>]*aria-hidden="true"/);
 });
 
 test('panel actions stay grouped, guide text stays visible, and sidebars keep native scrolling',()=>{
@@ -123,4 +125,12 @@ test('panel actions stay grouped, guide text stays visible, and sidebars keep na
 test('the final model script cannot swallow the workspace body',()=>{
  const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
  assert.match(html,/<script src="\/model-providers\.js(?:\?[^"\s<>]+)?" defer><\/script><\/head>\s*<body\b[^>]*>/);
+});
+
+test('Models sits beside Cloud while About lives in the footer with Help',()=>{
+ const html=file('index.html');
+ const rail=html.match(/<nav class="workbench-actions"[^>]*>(.*?)<\/nav>/s)?.[1]||'';
+ assert.doesNotMatch(rail,/about-toggle/);
+ assert.deepEqual([...rail.matchAll(/data-panel-toggle="([^"]+)"/g)].map(x=>x[1]).slice(-4),['cloud','models','status','settings']);
+ assert.match(html,/<div class="workbench-status">[\s\S]*?id="about-toggle"[\s\S]*?<\/button>\s*<button type="button" id="help-launcher"/);
 });

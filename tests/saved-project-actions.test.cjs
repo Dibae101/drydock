@@ -24,7 +24,7 @@ test('Settings excludes navigation-only shortcuts, while Chat and About can stil
  const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
  const settings=html.split('id="panel-settings"')[1].split('</aside>')[0];
  assert.doesNotMatch(settings,/Tool settings|Open tool library|Open Connectors|integration-open-settings/);
- assert.match(settings,/Model connection/);
+ assert.doesNotMatch(settings,/Model connection/);
  const js=fs.readFileSync('cmd/drydock/web/integrations.js','utf8');
  const listener=js.slice(js.indexOf(" document.addEventListener('drydock:open-tool-library'"),js.indexOf(' new MutationObserver'));
  const actions=[];

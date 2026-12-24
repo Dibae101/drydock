@@ -118,7 +118,7 @@
    quick.title='Refresh local build and reset test workspace';
   }
   const restoreKey='drydock:local-build-refreshed';
-  const validPanels=new Set(['files','project','map','tools','connectors','cloud','status','settings']);
+  const validPanels=new Set(['files','project','map','tools','connectors','cloud','status','models','settings']);
   const knownDetails=['model-provider-settings','project-memory','ssh-setup','cloud-account-options','cloud-local','server-status'];
   function saveRefreshView(fromFooter){
    const selected=document.querySelector?.('[data-panel-toggle][aria-expanded="true"]')?.dataset.panelToggle;

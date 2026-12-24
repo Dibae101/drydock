@@ -7,7 +7,7 @@
  const panels=new Map(buttons.map(button=>[button.dataset.panelToggle,document.getElementById(button.getAttribute('aria-controls'))]));
  const sidebarToggle=document.getElementById('sidebar-toggle');
  const sidebarTitle=document.getElementById('sidebar-title');
- const title={files:'EXPLORER',project:'PROJECT',map:'MILESTONES',tools:'INTEGRATIONS',connectors:'CONNECTORS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',settings:'SETTINGS'};
+ const title={files:'EXPLORER',project:'PROJECT',map:'MILESTONES',tools:'INTEGRATIONS',connectors:'CONNECTORS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',models:'MODELS',settings:'SETTINGS'};
  let selected=null, remembered='project';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
@@ -105,6 +105,7 @@
   tools:['Integrations','Explore deployment tools and setup guides.'],
   cloud:['Cloud & servers','Choose a deployment target or check cloud sign-in.'],
   status:['Server status','Check the connection and selected server.'],
+  models:['Models','Connect, test, or manage a saved LLM provider.'],
   settings:['Settings','Change preferences or refresh the local build.'],
  };
  const makeItem=(label,description,action,icon)=>({label,description,action,icon});
@@ -303,7 +304,7 @@ function terminalReceipt(card,report){
  for(const result of report.results){
   const line=add('span','',row,'terminal-receipt-item');
   add('code',result.command,line);
-  add('span',result.status==='completed'?'Passed':'Did not complete',line,result.status==='completed'?'passed':'muted');
+  add('span',result.status==='completed'?'Ran':'Did not complete',line,result.status==='completed'?'passed':'muted');
  }
  const view=add('button','View output',row,'rail-action');view.type='button';
  view.addEventListener('click',()=>{
@@ -350,7 +351,7 @@ function terminalLiveReceipt(card){
   }else{
    const state=lines.get(event.id);
    if(!state)return;
-   state.textContent=event.status==='completed'?'Passed':event.status==='cancelled'?'Stopped':'Did not complete';
+   state.textContent=event.status==='completed'?'Ran':event.status==='cancelled'?'Stopped':'Did not complete';
    state.className=event.status==='completed'?'passed':'muted';
   }
   followChatEnd(thread,follow);

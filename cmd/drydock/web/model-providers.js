@@ -11,6 +11,16 @@
   const test=document.getElementById('model-provider-test');
   const use=document.getElementById('model-provider-apply');
   const get=id=>document.getElementById(id);
+  if(typeof modelChatUsage!=='undefined')modelChatUsage.updateView();
+  const responseWait=get('model-reply-wait');
+  if(responseWait){
+   responseWait.value=String(chatReplyWait());
+   responseWait.addEventListener('change',()=>{
+    if(!chatReplyWaitChoices.includes(responseWait.value))return;
+    try{localStorage.setItem(chatReplyWaitKey,responseWait.value);}
+    catch(_){responseWait.value=String(chatReplyWait());}
+   });
+  }
   const edit=get('model-provider-edit'), fieldsBox=get('model-provider-fields'), tested=get('model-tested-profile');
   const reset=document.getElementById('model-provider-reset');
   const status=document.getElementById('model-provider-status');
@@ -25,7 +35,9 @@
   const remember=storage?get('model-profile-remember'):null;
   const savedCard=storage?get('saved-model-connection'):null;
   const savedStatus=storage?get('saved-model-status'):null;
-  let toRemember=null,protectedAvailable=false;
+  const savedTest=storage?get('test-saved-model'):null,forget=storage?get('forget-saved-model'):null;
+  const savedUse=storage?get('use-saved-model'):null,savedEdit=storage?get('edit-saved-model'):null;
+  let toRemember=null,protectedAvailable=false,pendingSaved=false;
   async function refreshSavedModel(){
    if(!storage)return;
    try{
@@ -48,7 +60,7 @@
    const caption=connected?'LLM connected'+(name?' · '+name:''):'Connect LLM';
    footer.dataset.ready=String(connected);
    footerText.textContent=caption;
-   footer.title=caption+' · Open Model Connection';
+   footer.title=caption+' · Open Models';
    footer.setAttribute('aria-label',caption+(connected&&provider&&name!==provider?' ('+provider+')':''));
   }
   function showFooter(reply){++footerSequence;paintFooter(reply);}
@@ -83,9 +95,11 @@
    reset.hidden=!hasActive;
   }
   function showNextAction(canUse=false){
-   use.hidden=!canUse;
-   edit.hidden=!canUse;
-   test.hidden=canUse;
+   const savedReady=canUse&&pendingSaved;
+   use.hidden=!canUse||savedReady;
+   edit.hidden=!canUse||savedReady;
+   test.hidden=canUse&&!savedReady;
+   if(savedUse){savedUse.hidden=savedEdit.hidden=!savedReady;savedTest.hidden=forget.hidden=savedReady;}
    test.classList.toggle('workbench-primary',!canUse);
    fieldsBox.hidden=canUse;
    tested.hidden=!canUse;
@@ -111,7 +125,7 @@
   }
   function lock(value){
    busy=value;
-   for(const part of [provider,base,model,key,test,use,edit,reset])part.disabled=value;
+   for(const part of [provider,base,model,key,test,use,edit,reset,savedUse,savedEdit].filter(Boolean))part.disabled=value;
   }
   provider.addEventListener('change',()=>{toRemember=null;key.value='';fields();});
   form.addEventListener('input',()=>{toRemember=null;sameTest=false;showNextAction();status.textContent='';});
@@ -119,7 +133,7 @@
    e.preventDefault();if(busy||!Object.hasOwn(names,provider.value))return;
    const payload={provider:provider.value,baseURL:provider.value==='compatible'?base.value.trim():'',model:model.value.trim(),token:key.value};
    const requested=protectedAvailable&&remember?.checked;
-   toRemember=null;key.value='';sameTest=false;showNextAction();
+   pendingSaved=false;toRemember=null;key.value='';sameTest=false;showNextAction();
    lock(true);status.textContent='Sending a sample prompt to the selected provider…';
    try{
     const reply=await (window.drydockModelProgress?.track('Testing LLM…',()=>send('test',payload))??send('test',payload));
@@ -132,19 +146,21 @@
    }catch(err){status.textContent=err.message;}
    finally{lock(false);}
   });
-  edit.addEventListener('click',async()=>{
+  async function editSetup(fromSaved=false){
    if(busy||!sameTest)return;
    lock(true);
    toRemember=null;
-   try{state(await send('discard'));status.textContent='';}
-   catch(err){status.textContent=err.message;}finally{lock(false);}
-  });
-  use.addEventListener('click',async()=>{
+   try{const reply=await send('discard');pendingSaved=false;state(reply);status.textContent='';
+    if(fromSaved){savedStatus.textContent='';openModelSettings(true);}}
+   catch(err){(fromSaved?savedStatus:status).textContent=err.message;}finally{lock(false);}
+  }
+  edit.addEventListener('click',()=>editSetup());
+  async function activate(fromSaved=false){
    if(busy||!sameTest)return;
    lock(true);
    try{
     const candidate=toRemember;toRemember=null;
-    const reply=await send('use');sameTest=false;state(reply);document.getElementById('model-connection-status').textContent='';status.textContent='';card.open=false;get('check-model-connection').focus({preventScroll:true});
+    const reply=await send('use');sameTest=false;pendingSaved=false;state(reply);if(fromSaved)savedStatus.textContent='';document.getElementById('model-connection-status').textContent='';status.textContent='';card.open=false;get('check-model-connection').focus({preventScroll:true});
     if(reply.ready)document.dispatchEvent(new CustomEvent('drydock:model-activated',{detail:{model:reply.activeModel||'',provider:names[reply.activeProvider]||''}}));
     if(reply.ready&&candidate?.provider===reply.activeProvider&&candidate?.model===reply.activeModel&&storage){
      let stored=false;
@@ -153,9 +169,10 @@
      if(remember)remember.checked=false;
      await refreshSavedModel();
     }
-   }catch(err){sameTest=false;showNextAction();status.textContent=err.message;}
+   }catch(err){sameTest=false;pendingSaved=false;showNextAction();(fromSaved?savedStatus:status).textContent=err.message;}
    finally{lock(false);}
-  });
+  }
+  use.addEventListener('click',()=>activate());
   reset.addEventListener('click',async()=>{
    if(busy)return;
    lock(true);
@@ -164,7 +181,8 @@
    finally{lock(false);}
   });
   if(storage){
-   const savedTest=get('test-saved-model'),forget=get('forget-saved-model');
+   savedUse.addEventListener('click',()=>activate(true));
+   savedEdit.addEventListener('click',()=>editSetup(true));
    const savedLock=value=>{lock(value);savedTest.disabled=forget.disabled=value;if(remember)remember.disabled=value;};
    savedTest.addEventListener('click',async()=>{
     if(busy)return;
@@ -172,13 +190,14 @@
     try{
      const reply=await (window.drydockModelProgress?.track('Testing saved LLM…',()=>storage.call('test'))??storage.call('test'));
      if(reply?.status!=='ok'||!reply.result)throw Error();
+     pendingSaved=reply.result.canUse===true;
      state(reply.result);
      if(sameTest){
-      savedStatus.textContent='Test passed. Choose Use for Chat to activate it.';
-      openModelSettings(true);
-     }else savedStatus.textContent='The saved model didn’t pass its check. Try again or set up a different provider.';
+      card.open=false;
+      savedStatus.textContent='Test passed. Use for Chat shares chat and relevant project context with this provider.';
+     }else{pendingSaved=false;savedStatus.textContent='The saved model didn’t pass its check. Try again or set up a different provider.';}
     }catch{savedStatus.textContent='Could not test the saved profile. Check the provider or reopen Drydock.';}
-    finally{savedLock(false);}
+    finally{savedLock(false);if(pendingSaved&&sameTest)savedUse.focus({preventScroll:true});}
    });
    forget.addEventListener('click',async()=>{
     if(busy)return;
@@ -209,12 +228,12 @@
   }};
   document.getElementById('model-needed-cancel').addEventListener('click',()=>gate.close());
   function openModelSettings(configure=true){
-   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'settings'}));
+   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'models'}));
    if(configure)card.open=true;
    const section=configure?card:get('settings-model-title');
    const rail=document.getElementById('workspace-sidebar');
    rail.scrollTop+=section.getBoundingClientRect().top-(rail.querySelector('.explorer-label')||rail).getBoundingClientRect().bottom-8;
-   if(configure)(sameTest?use:provider).focus({preventScroll:true});
+   if(configure)(sameTest&&!pendingSaved?use:provider).focus({preventScroll:true});
    else get('check-model-connection').focus({preventScroll:true});
   }
   footer.addEventListener('click',()=>{openModelSettings(!hasActive);void refreshFooter();});

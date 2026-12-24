@@ -12,6 +12,12 @@ import (
 )
 
 var imageID = regexp.MustCompile("^sha256:[0-9a-f]{64}$")
+var appArmorProfile = regexp.MustCompile("^[a-z0-9][a-z0-9.-]{0,47}$")
+
+func validAppArmorProfile(profile string) bool {
+	return profile == "" || (profile != "unconfined" && appArmorProfile.MatchString(profile))
+}
+
 var runID = regexp.MustCompile("^[0-9a-f]{24}$")
 
 type Request struct {
@@ -21,6 +27,7 @@ type Request struct {
 type RuntimeEvidence struct {
 	Rootless, Dedicated bool
 	ImageID             string
+	AppArmorProfile     string
 	DeclaredVolumes     int
 }
 
@@ -36,7 +43,7 @@ func PrepareBatch(req Request, observed RuntimeEvidence) (Invocation, error) {
 	if !observed.Rootless || !observed.Dedicated {
 		return Invocation{}, errors.New("a verified dedicated rootless Docker daemon is required")
 	}
-	if !imageID.MatchString(req.Image) || observed.ImageID != req.Image || observed.DeclaredVolumes != 0 {
+	if !imageID.MatchString(req.Image) || observed.ImageID != req.Image || observed.DeclaredVolumes != 0 || !validAppArmorProfile(observed.AppArmorProfile) {
 		return Invocation{}, errors.New("a verified immutable local image without declared volumes is required")
 	}
 	if req.Workspace == "" || len(req.Workspace) > 160 || !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(req.Revision) ||
@@ -48,7 +55,11 @@ func PrepareBatch(req Request, observed RuntimeEvidence) (Invocation, error) {
 		"--network=none", "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=32m",
 		"--user", "65532:65532", "--cap-drop=ALL", "--security-opt", "no-new-privileges",
 		"--pids-limit", "48", "--memory", "384m", "--cpus", "1", "--no-healthcheck",
-		"--log-driver", "none", req.Image}
+		"--log-driver", "none"}
+	if observed.AppArmorProfile != "" {
+		args = append(args, "--security-opt", "apparmor="+observed.AppArmorProfile)
+	}
+	args = append(args, req.Image)
 	encoded, err := json.Marshal(struct {
 		Request   Request
 		Arguments []string

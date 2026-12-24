@@ -33,9 +33,10 @@ type integrationPlan struct {
 	validated, dryRun                                              changegate.Check
 }
 type integrationInstallDeps struct {
-	resolve  func(string) ([]string, string, string, error)
-	remote   func(context.Context, []string, string, ...string) (string, error)
-	rehearse func(context.Context, integrationPackage) error
+	resolve       func(string) ([]string, string, string, error)
+	resolveScoped func(string, string, string) ([]string, string, string, error)
+	remote        func(context.Context, []string, string, ...string) (string, error)
+	rehearse      func(context.Context, integrationPackage) error
 }
 
 func candidateScript(i integration) string {
@@ -142,7 +143,7 @@ func registerIntegrationInstaller(mux *http.ServeMux, d integrationInstallDeps) 
 			http.Error(w, "Local workspace request required.", 403)
 			return
 		}
-		var in struct{ Target, ID string }
+		var in struct{ Target, ID, Profile, Auth string }
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
@@ -168,7 +169,17 @@ func registerIntegrationInstaller(mux *http.ServeMux, d integrationInstallDeps) 
 			http.Error(w, "Install planning is busy.", 429)
 			return
 		}
-		args, host, binding, err := d.resolve(in.Target)
+		resolve := d.resolve
+		if in.Profile != "" || in.Auth != "" {
+			if d.resolveScoped == nil || !isSSHTarget(in.Target) || !profileScopePattern.MatchString(in.Profile) || (in.Auth != "agent" && in.Auth != "key") {
+				http.Error(w, "The selected SSH profile is not valid.", 409)
+				return
+			}
+			resolve = func(target string) ([]string, string, string, error) {
+				return d.resolveScoped(target, in.Profile, in.Auth)
+			}
+		}
+		args, host, binding, err := resolve(in.Target)
 		if err != nil {
 			reply("No trusted SSH target is configured.")
 			return

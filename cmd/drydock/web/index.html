@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=reset-restart-hint" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-theme="light"><head><script src="/desktop-update.js?v=models-panel" defer></script><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drydock</title>
 <script src="/theme.js?v=source-startup"></script><link rel="icon" type="image/svg+xml" href="/drydock.svg?v=tricolor"><meta name="description" content="Drydock's local Parcel rehearsal and verification workspace.">
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=working-copy" defer></script><script src="/app.js?v=single-terminal" defer></script><script src="/target-intent.js?v=ssh-chat-intent" defer></script><script src="/chat-context.js?v=server-reuse-confirmation" defer></script><script src="/conversation.js?v=ordered-planning" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js?v=transient-notices" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=cloud-connections"><link rel="stylesheet" href="/refinement.css?v=saved-check-status"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=compact-connection-review"><script src="/workbench.js?v=cloud-and-servers" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=aws-chat-card" defer></script><script src="/ssh-setup.js?v=saved-check-status" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=ordered-planning" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=native-sidebar-scroll" defer></script><script src="/agent-plan.js?v=current-step" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js?v=tool-connectors" defer></script><link rel="stylesheet" href="/workspace-polish.css?v=saved-model-profile"><link rel="stylesheet" href="/design-system.css?v=steady-chat"><link rel="stylesheet" href="/brand.css?v=quiet-chat"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/first-steps.js?v=ordered-replay" defer></script><script src="/model-progress.js" defer></script><script src="/model-providers.js?v=saved-model-profile" defer></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/appearance.css"><script src="/editor.js?v=file-first-drafts" defer></script><script src="/app.js?v=single-terminal" defer></script><script src="/target-intent.js?v=ssh-chat-intent" defer></script><script src="/chat-context.js?v=conversational-planning" defer></script><script src="/conversation.js?v=deployment-handoff" defer></script><script src="/project.js?v=pipeline-ui-smoke" defer></script><script src="/splitters.js" defer></script><script src="/dictation.js?v=transient-notices" defer></script><link rel="stylesheet" href="/project.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/chat-density.css"><link rel="stylesheet" href="/editor.css"><link rel="stylesheet" href="/workbench.css?v=footer-about"><link rel="stylesheet" href="/refinement.css?v=models-panel"><link rel="stylesheet" href="/integrations.css"><link rel="stylesheet" href="/dropdowns.css"><link rel="stylesheet" href="/chat-polish.css?v=delivery-choices"><script src="/workbench.js?v=models-panel" defer></script><script src="/integrations.js" defer></script><script src="/about.js" defer></script><script src="/clouds.js?v=aws-chat-card" defer></script><script src="/ssh-setup.js?v=saved-profile-icons" defer></script><script src="/setup.js?v=working-copy-help" defer></script><script src="/pipeline.js?v=deployment-handoff" defer></script><script src="/archive-import.js?v=working-copy" defer></script><link rel="stylesheet" href="/task-map.css?v=task-map-drafts"><script src="/task-map.js?v=model-task-views" defer></script><script src="/scroll-controls.js?v=native-sidebar-scroll" defer></script><script src="/agent-plan.js?v=shared-tool-catalog" defer></script><script src="/database-credentials.js" defer></script><script src="/connectors.js?v=tool-connectors" defer></script><link rel="stylesheet" href="/workspace-polish.css?v=file-first-drafts"><link rel="stylesheet" href="/design-system.css?v=models-panel"><link rel="stylesheet" href="/brand.css?v=quiet-chat"><script src="/workbench-activity.js" defer></script><script src="/milestones.js" defer></script><script src="/deployment-handoff.js" defer></script><script src="/workflow-mode.js" defer></script><script src="/first-steps.js?v=ordered-replay" defer></script><script src="/model-progress.js" defer></script><script src="/model-providers.js?v=reply-usage" defer></script></head>
 <body class="drydock-workbench-page"><template id="deployment-start-guide">
 <p>Start by describing your app, sharing a GitHub link, importing a ZIP, or choosing where it should run. Once the target is verified and the project source is previewed, we’ll plan the deployment together.</p>
 <div class="workflow-starters" role="group" aria-label="Ways to start">
@@ -14,7 +14,7 @@
 </template>
 <div class="chat-layout sidebar-closed" id="project-workspace">
 <div class="workbench-bar"><span class="workbench-brand"><span class="product-mark"><img src="/drydock.svg?v=tricolor" alt="" width="24" height="24"></span><span class="product-name">Drydock</span></span><button type="button" id="quick-open" title="Find workspace views"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class=""><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg><span>Go to a view…</span><kbd>⌘ / Ctrl K</kbd></button><div class="workbench-top-actions"><button id="terminal-tab" type="button" aria-controls="terminal-panel" aria-label="Open Terminal" title="Terminal"><svg class="chat-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></button><button type="button" id="sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="workspace-sidebar" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg></button></div></div>
-<nav class="workbench-actions" aria-label="Workspace panels"><button type="button" data-panel-toggle="files" aria-controls="panel-files" aria-expanded="false" aria-label="Files" title="Explorer: Project files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg><span class="activity-label" aria-hidden="true">Files</span></button><button type="button" data-panel-toggle="project" aria-controls="panel-project" aria-expanded="false" aria-label="Project" title="Project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/></svg><span class="activity-label" aria-hidden="true">Project</span></button><button type="button" id="deployment-map-rail" data-running="" data-panel-toggle="map" aria-controls="panel-map" aria-expanded="false" aria-label="Milestones" title="Deployment milestones"><svg class="map-base-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v3m0 4v3m5-12h8m-8 7h6m-6 7h8"/><circle cx="7" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="7" cy="19" r="2"/></svg><svg class="map-live-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2 4 2 4H5"/></svg><span class="activity-label" aria-hidden="true">Milestones</span></button><button type="button" data-panel-toggle="tools" aria-controls="panel-tools" aria-expanded="false" aria-label="Integrations" title="Integrations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h4v4h5v5h-4v7H9v-7H5V8h5z"/></svg><span class="activity-label" aria-hidden="true">Tools</span></button><button type="button" data-panel-toggle="connectors" aria-controls="panel-connectors" aria-expanded="false" aria-label="Connectors" title="Connectors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4"/></svg><span class="activity-label" aria-hidden="true">Connectors</span></button><button type="button" data-panel-toggle="cloud" aria-controls="panel-cloud" aria-expanded="false" aria-label="Cloud and servers" title="Cloud and servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h11a4 4 0 0 0 .6-8A6.3 6.3 0 0 0 6.5 9 4.6 4.6 0 0 0 7 18Z"/></svg><span class="activity-label" aria-hidden="true">Cloud</span></button><button type="button" data-panel-toggle="status" aria-controls="panel-status" aria-expanded="false" aria-label="Server status" title="Server status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg><span class="activity-label" aria-hidden="true">Status</span></button><button type="button" id="about-toggle" aria-haspopup="dialog" aria-controls="about-workflow" aria-label="About" title="About Drydock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><span class="activity-label" aria-hidden="true">About</span></button><button type="button" data-panel-toggle="settings" aria-controls="panel-settings" aria-expanded="false" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="activity-label" aria-hidden="true">Settings</span></button></nav>
+<nav class="workbench-actions" aria-label="Workspace panels"><button type="button" data-panel-toggle="files" aria-controls="panel-files" aria-expanded="false" aria-label="Files" title="Explorer: Project files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 10h18"/></svg><span class="activity-label" aria-hidden="true">Files</span></button><button type="button" data-panel-toggle="project" aria-controls="panel-project" aria-expanded="false" aria-label="Project" title="Project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8m-8 4h8m-8 4h5"/></svg><span class="activity-label" aria-hidden="true">Project</span></button><button type="button" id="deployment-map-rail" data-running="" data-panel-toggle="map" aria-controls="panel-map" aria-expanded="false" aria-label="Milestones" title="Deployment milestones"><svg class="map-base-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v3m0 4v3m5-12h8m-8 7h6m-6 7h8"/><circle cx="7" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="7" cy="19" r="2"/></svg><svg class="map-live-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4m0 1h12l-2 4 2 4H5"/></svg><span class="activity-label" aria-hidden="true">Milestones</span></button><button type="button" data-panel-toggle="tools" aria-controls="panel-tools" aria-expanded="false" aria-label="Integrations" title="Integrations"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18m-11-1v3m4-3v3"/></svg><span class="activity-label" aria-hidden="true">Tools</span></button><button type="button" data-panel-toggle="connectors" aria-controls="panel-connectors" aria-expanded="false" aria-label="Connectors" title="Connectors"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4"/></svg><span class="activity-label" aria-hidden="true">Connectors</span></button><button type="button" data-panel-toggle="cloud" aria-controls="panel-cloud" aria-expanded="false" aria-label="Cloud and servers" title="Cloud and servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h11a4 4 0 0 0 .6-8A6.3 6.3 0 0 0 6.5 9 4.6 4.6 0 0 0 7 18Z"/></svg><span class="activity-label" aria-hidden="true">Cloud</span></button><button type="button" data-panel-toggle="models" aria-controls="panel-models" aria-expanded="false" aria-label="Models" title="LLM connections"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/><path d="M10 13l2-3 2 3"/></svg><span class="activity-label" aria-hidden="true">Models</span></button><button type="button" data-panel-toggle="status" aria-controls="panel-status" aria-expanded="false" aria-label="Server status" title="Server status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg><span class="activity-label" aria-hidden="true">Status</span></button><button type="button" data-panel-toggle="settings" aria-controls="panel-settings" aria-expanded="false" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg><span class="activity-label" aria-hidden="true">Settings</span></button></nav>
 <main class="chat-main" id="overview"><nav id="workspace-tabs" aria-label="Open workspace tabs"><button id="chat-tab" type="button" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="chat-tab-icon"><path d="M18.5 16H10l-4.5 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1Z"/><path d="M7 10h9"/></svg> Chat</button><span id="extra-tabs"></span><button id="setup-resume" class="setup-resume" type="button" aria-controls="setup-panel" aria-expanded="false" hidden><span aria-hidden="true">↗</span><strong>Resume /setup</strong><span id="setup-resume-provider"></span></button></nav><section id="chat-pane" class="conversation" aria-label="Drydock chat">
 <aside id="first-steps-note" class="first-steps-note" hidden aria-labelledby="first-steps-title">
  <div class="first-steps-header">
@@ -85,20 +85,16 @@
 <section id="deployment-files" class="files-card" role="tabpanel" aria-labelledby="deployment-files-tab" hidden>
  <header class="files-card-head">
   <span class="files-card-icon files-deploy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5zM14 4v5h5M8 13h8m-8 4h6"/></svg></span>
-  <div><h3 id="deploy-files-title">Deployment drafts</h3><p>Review the recipes before applying them to a server.</p></div>
+  <div><h3 id="deploy-files-title">Deployment drafts</h3></div>
  </header>
- <section class="deployment-tool-shelf" aria-labelledby="deployment-tool-examples">
- <h4 id="deployment-tool-examples">Common deployment tools</h4>
- <ul>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h15a4 4 0 0 1 4-3c0 3-1 4-3 4-1 4-4 6-8 6H8c-3 0-5-3-5-7zm2-3h3m1 0h3m1 0h3M9 7h3m1 0h3m-3-3h3"/></svg><span>Docker</span></li>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 7 3 3 7-3 7-7 3-7-3-3-7 3-7zm0 5v10M7 12h10M8.5 8.5l7 7m0-7-7 7"/><circle cx="12" cy="12" r="3"/></svg><span>Kubernetes</span></li>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 7 4v7l-7-4Zm9 5 7-4v7l-7 4Zm0 9 7 4-7-4v4l-7-4v-4Z"/></svg><span>Terraform</span></li>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2m-9 2h10l2 5-2 6H7l-2-6zm2 4h.01m6 0h.01M9 16c2 1 4 1 6 0m-3 3v2"/></svg><span>Jenkins</span></li>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m7 16 5-9 5 9-7-4"/></svg><span>Ansible</span></li>
-  <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1"/><rect x="15" y="14" width="6" height="6" rx="1"/><path d="M6 10v4a3 3 0 0 0 3 3h6m2.5 0 1.2 1.2 2-2.4"/></svg><span>GitHub Actions</span></li>
- </ul>
- <p>Examples only. Your saved drafts appear in the list below.</p>
-</section>
+ <template id="deployment-file-icons">
+  <svg data-tool="docker" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h15a4 4 0 0 1 4-3c0 3-1 4-3 4-1 4-4 6-8 6H8c-3 0-5-3-5-7zm2-3h3m1 0h3m1 0h3M9 7h3m1 0h3m-3-3h3"/></svg>
+  <svg data-tool="kubernetes" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 7 3 3 7-3 7-7 3-7-3-3-7 3-7zm0 5v10M7 12h10M8.5 8.5l7 7m0-7-7 7"/><circle cx="12" cy="12" r="3"/></svg>
+  <svg data-tool="terraform" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 7 4v7l-7-4Zm9 5 7-4v7l-7 4Zm0 9 7 4-7-4v4l-7-4v-4Z"/></svg>
+  <svg data-tool="jenkins" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V4h8v2m-9 2h10l2 5-2 6H7l-2-6zm2 4h.01m6 0h.01M9 16c2 1 4 1 6 0m-3 3v2"/></svg>
+  <svg data-tool="ansible" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m7 16 5-9 5 9-7-4"/></svg>
+  <svg data-tool="github-actions" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1"/><rect x="15" y="14" width="6" height="6" rx="1"/><path d="M6 10v4a3 3 0 0 0 3 3h6m2.5 0 1.2 1.2 2-2.4"/></svg>
+ </template>
  <button id="workspace-create" class="rail-action" type="button" hidden>New file</button>
  <div id="workspace-file-lock" class="files-locked"><strong id="files-gate-title">Draft workspace</strong><p id="files-gate-description"></p><div class="gate-actions"><button id="workspace-file-guide" class="rail-action" type="button">Show next step in chat</button></div></div>
  <p id="workspace-tree-status" role="status" class="muted" hidden></p><nav id="workspace-tree" aria-label="Deployment file tree"></nav>
@@ -120,7 +116,7 @@
 <button id="delete-project" class="project-delete" type="button" hidden>Delete project…</button></section>
 <details class="workspace-group project-saved" open><summary class="project-disclosure"><span>Saved projects</span></summary><ol id="recent-projects" aria-label="Saved workspaces"></ol></details>
 </section>
-<section id="panel-map" class="workbench-panel task-map-panel" aria-label="Milestones" hidden><header class="deployment-map-header"><h2>Milestones</h2><div id="deployment-map-views" role="tablist" aria-label="Milestone views"><button id="map-progress-tab" type="button" role="tab" aria-selected="true" aria-controls="map-progress-view">Progress</button><button id="map-plan-tab" type="button" role="tab" aria-selected="false" aria-controls="map-plan-view" tabindex="-1">Plan</button></div></header><div id="map-progress-view" role="tabpanel" aria-labelledby="map-progress-tab"><header class="milestones-header"><p id="milestone-live" role="status"></p></header><div id="milestone-stage-list"></div><details class="workspace-group project-milestones">
+<section id="panel-map" class="workbench-panel task-map-panel" aria-label="Milestones" hidden><header class="deployment-map-header"><h2>Milestones</h2><div id="deployment-map-views" role="tablist" aria-label="Milestone views"><button id="map-plan-tab" type="button" role="tab" aria-selected="true" aria-controls="map-plan-view">Plan</button><button id="map-progress-tab" type="button" role="tab" aria-selected="false" aria-controls="map-progress-view" tabindex="-1">Progress</button></div></header><div id="map-progress-view" role="tabpanel" aria-labelledby="map-progress-tab" hidden><header class="milestones-header"><p id="milestone-live" role="status"></p><progress id="milestone-progress-meter" max="1" value="0" hidden aria-label="Verified deployment checkpoints"></progress><small id="milestone-progress-count" hidden></small></header><div id="milestone-stage-list"></div></div><div id="map-plan-view" role="tabpanel" aria-labelledby="map-plan-tab"><section id="deployment-guide" class="deployment-guide" aria-label="Deployment guide"></section><div id="task-map-body"></div><details id="model-deployment-checklist" class="workspace-group" hidden><summary>Model deployment checklist</summary><ol></ol></details><details class="workspace-group project-milestones">
  <summary class="project-disclosure milestone-checklist-toggle">
   <svg class="milestone-checklist-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 7 1.5 1.5L8 6m2 1h10M4 12l1.5 1.5L8 11m2 1h10M4 17l1.5 1.5L8 16m2 1h10"/></svg>
   <span>Plan checklist</span>
@@ -130,7 +126,7 @@
 </details>
 <div class="milestone-actions">
  <button id="milestone-chat-next" class="rail-action workbench-primary" type="button">Continue in Chat <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
-</div></div><div id="map-plan-view" role="tabpanel" aria-labelledby="map-plan-tab" hidden><div id="task-map-body"></div></div></section>
+</div></div></section>
 <section id="panel-tools" class="workbench-panel" aria-label="Integrations" hidden>
 <div class="integration-hero">
 <p class="integration-eyebrow">WORKSPACE TOOLKIT</p><h2>Integrations</h2>
@@ -154,7 +150,20 @@
 <details id="integration-library" class="workspace-group"><summary>Tool library <span id="integration-library-total"></span></summary><div class="workspace-group-body integration-library-body">
 <div class="integration-library-filter" id="integration-library-filter" hidden><strong id="integration-filter-label"></strong><button type="button" class="rail-action" id="integration-clear-filter">Clear category</button></div><p class="muted">Find tools by name or category. Nothing installs automatically.</p>
 <label class="sr-only" for="integration-search">Search tool library</label><input id="integration-search" type="search" placeholder="Search tools…">
-<label class="integration-pin-filter"><input id="integration-pinned-only" type="checkbox"> Pinned only</label>
+<label class="integration-pin-filter"><input id="integration-pinned-only" type="checkbox"> Pinned only</label><details id="integration-add-tool" class="chat-option-disclosure"><summary>Register a tool</summary>
+<form id="integration-add-form">
+<p class="muted">Share documentation with the model and optionally check for a CLI. This does not install the tool or grant access.</p>
+<label>Tool name <input name="Label" required maxlength="80" autocomplete="off"></label>
+<label>Tool ID <input name="ID" required pattern="[a-z][a-z0-9\-]{2,39}" placeholder="example-cli" autocomplete="off"></label>
+<label>Category <input name="Category" required maxlength="60" placeholder="CI/CD" autocomplete="off"></label>
+<label>Official documentation URL <input name="Guide" type="url" required maxlength="512" placeholder="https://" autocomplete="off"></label>
+<label>What it does <input name="Summary" required maxlength="240" autocomplete="off"></label>
+<label>CLI name (optional) <input name="Executable" maxlength="64" autocomplete="off"></label>
+<label>Relevant documentation excerpt (optional) <textarea name="Documentation" maxlength="1900" rows="3"></textarea></label>
+<p class="muted">Use public excerpts only. Don’t include keys, passwords, or private configuration.</p>
+<button type="submit" class="rail-action">Save to tool library</button>
+<p id="integration-add-result" role="status"></p>
+</form></details>
 <p id="integration-target" role="status"></p><button id="integration-connect" type="button" class="rail-action" hidden>Check target connection</button>
 <button id="integration-reload" type="button" class="rail-action" hidden>Retry tool library</button>
 <div id="integration-items" aria-label="Available integrations"></div><nav id="integrations-page" class="integration-pagination" aria-label="Tool results pages" hidden><button id="integrations-prev" class="rail-action" type="button">Previous</button><span id="integrations-page-range" role="status"></span><button id="integrations-next" class="rail-action" type="button">Next</button></nav>
@@ -262,17 +271,19 @@
  </section>
  <details id="server-status" class="server-waterfall" hidden><summary id="waterfall-summary" class="workbench-disclosure"><span>Connection checks</span><svg class="workbench-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><ol id="waterfall-stages"></ol></details>
 </section>
-<section id="panel-settings" class="workbench-panel" aria-label="Settings" hidden>
-<h2>Settings</h2>
-<section class="settings-card" aria-labelledby="settings-appearance-title">
- <h3 id="settings-appearance-title">Appearance</h3>
- <div class="theme-choices" role="group" aria-label="Color theme"><button type="button" data-drydock-theme="light" aria-pressed="true">Light</button><button type="button" data-drydock-theme="dark" aria-pressed="false">Dark</button></div>
-</section>
+<section id="panel-models" class="workbench-panel" aria-label="Models" hidden>
+<h2>Models</h2>
 <section class="settings-card" aria-labelledby="settings-model-title">
  <h3 id="settings-model-title">Model connection</h3>
  <div class="model-profile-summary" role="status"><div><strong id="model-provider-active">No LLM connected</strong><small id="model-active-provider"></small></div><span id="model-active-badge" class="model-profile-badge" hidden></span></div>
  <div id="model-active-actions" class="model-profile-actions" role="group" aria-label="Active model actions"><button id="check-model-connection" type="button" class="rail-action workbench-secondary">Check connection</button><button id="model-provider-reset" type="button" class="rail-action destructive-text-action" hidden>Disconnect</button></div>
  <p id="model-connection-status" class="muted settings-status" role="status"></p>
+ <details class="model-advanced"><summary>Advanced settings</summary>
+ <div class="model-reply-preference">
+  <label for="model-reply-wait">Response wait</label>
+  <select id="model-reply-wait" aria-describedby="model-reply-wait-note"><option value="60">60 seconds</option><option value="100" selected>100 seconds</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select>
+  <small id="model-reply-wait-note" class="muted">Applies to Chat and Retry guidance. Your provider may stop sooner.</small>
+ </div></details>
 </section>
 <details id="model-provider-settings" class="settings-card settings-model-provider" hidden>
 <summary class="workbench-disclosure"><span class="settings-provider-heading"><strong id="model-provider-title">Choose a provider</strong></span><svg class="workbench-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -286,17 +297,31 @@
 <label id="model-profile-remember-row" class="model-profile-remember" hidden><input id="model-profile-remember" type="checkbox">Remember this connection and key on this device</label>
 </fieldset>
 <div id="model-tested-profile" class="model-profile-summary" hidden><div><strong id="model-tested-name"></strong><small id="model-tested-provider"></small></div><span class="model-profile-badge" data-state="ready">Test passed</span></div>
-<div class="settings-model-actions"><button id="model-provider-test" type="submit" class="rail-action workbench-primary">Test provider</button><button id="model-provider-edit" type="button" class="rail-action model-quiet-action" hidden>Edit setup</button><button id="model-provider-apply" type="button" class="rail-action workbench-primary" hidden>Use for Chat</button></div>
+<div class="settings-model-actions"><button id="model-provider-test" type="submit" class="rail-action workbench-primary">Test provider</button><button id="model-provider-apply" type="button" class="rail-action workbench-primary" hidden>Use for Chat</button><button id="model-provider-edit" type="button" class="rail-action model-quiet-action" hidden>Edit setup</button></div>
 <p id="model-provider-status" class="muted settings-status" role="status"></p>
 </form></details>
+<section class="settings-card model-usage-card" aria-labelledby="model-usage-title">
+ <h3 id="model-usage-title">Usage <small class="muted">Chat on this device</small></h3>
+ <p id="model-chat-usage">No replies tracked yet.</p>
+ <small id="model-chat-usage-note" class="muted">Counts start with new replies; provider tests aren’t included.</small>
+</section>
 <section id="saved-model-connection" class="settings-card" aria-labelledby="saved-model-title" hidden>
  <h3 id="saved-model-title">Saved LLM profile</h3>
- <p class="muted">Protected by your system. Test it before using it for Chat.</p>
- <div class="model-profile-actions saved-model-actions">
-  <button type="button" id="test-saved-model" class="rail-action workbench-secondary">Test saved profile</button>
+ <p class="muted">Test the saved connection before using it for Chat.</p>
+ <div class="model-profile-actions saved-model-actions" role="group" aria-label="Saved model actions">
+  <button type="button" id="test-saved-model" class="rail-action workbench-primary">Test saved profile</button>
+  <button type="button" id="use-saved-model" class="rail-action workbench-primary" hidden>Use for Chat</button>
+  <button type="button" id="edit-saved-model" class="rail-action workbench-secondary" hidden>Edit setup</button>
   <button type="button" id="forget-saved-model" class="rail-action destructive-text-action">Forget…</button>
  </div>
  <p id="saved-model-status" role="status" class="muted settings-status"></p>
+</section>
+</section>
+<section id="panel-settings" class="workbench-panel" aria-label="Settings" hidden>
+<h2>Settings</h2>
+<section class="settings-card" aria-labelledby="settings-appearance-title">
+ <h3 id="settings-appearance-title">Appearance</h3>
+ <div class="theme-choices" role="group" aria-label="Color theme"><button type="button" data-drydock-theme="light" aria-pressed="true">Light</button><button type="button" data-drydock-theme="dark" aria-pressed="false">Dark</button></div>
 </section>
 <section class="settings-card" aria-labelledby="settings-updates-title">
  <h3 id="settings-updates-title">App updates</h3>
@@ -326,7 +351,7 @@
 <div class="rail-splitter" data-rail="right" role="separator" hidden tabindex="0" aria-label="Resize workspace sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" title="Drag to resize · double-click to reset"></div>
 <div class="workbench-status"><div class="workbench-status-start">
  <button type="button" id="status-target" title="Choose a deployment target" aria-label="Choose a deployment target"><svg class="footer-status-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/></svg><span id="status-target-text">Choose target</span><span id="status-connection-text" aria-live="polite" hidden></span></button>
- <button type="button" id="status-model" data-ready="checking" aria-controls="panel-settings" title="Open Model Connection settings" aria-label="Connect LLM" hidden><svg class="footer-status-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/></svg><span id="status-model-text" aria-live="polite">Connect LLM</span></button>
+ <button type="button" id="status-model" data-ready="checking" aria-controls="panel-models" title="Open Models" aria-label="Connect LLM" hidden><svg class="footer-status-mark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/></svg><span id="status-model-text" aria-live="polite">Connect LLM</span></button>
  <span id="status-model-progress" hidden role="status"><span class="model-progress-spinner" aria-hidden="true"></span><span id="status-model-progress-text"></span></span>
 </div><span class="workbench-host">Drydock running<span id="running-build" hidden></span></span>
 <div class="footer-update-tools" role="group" aria-label="Build and updates">
@@ -340,6 +365,7 @@
   <a id="footer-update-release" href="https://github.com/Dibae101/drydock/releases" target="_blank" rel="noopener noreferrer" hidden>View release ↗</a>
  </div>
 </div>
+<button type="button" id="about-toggle" aria-haspopup="dialog" aria-controls="about-workflow" aria-label="About" title="About Drydock"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></button>
 <button type="button" id="help-launcher" aria-controls="btw-panel" aria-expanded="false" aria-label="Open Help guide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M7 10h7m6-1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2v2l-3-2"/></svg><span>Help</span></button></div></div>
 <dialog id="about-workflow" class="about-workflow" aria-labelledby="about-title" aria-describedby="about-intro">
 <div class="about-header"><div><p class="chat-kicker">DRYDOCK WORKBENCH</p><h2 id="about-title">From repository to running service</h2><p id="about-intro">Explore each stage to see the expected evidence, supported actions, and tools you can choose.</p></div><button type="button" id="about-close" aria-label="Close About Drydock">×</button></div>
@@ -422,7 +448,7 @@
   <button type="button" id="model-needed-cancel" class="rail-action connector-close" aria-label="Close model connection prompt" title="Close">
    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
   </button>
-  <footer class="model-needed-actions"><button type="button" id="model-needed-settings" class="rail-action workbench-primary" autofocus>Open model settings</button></footer>
+  <footer class="model-needed-actions"><button type="button" id="model-needed-settings" class="rail-action workbench-primary" autofocus>Open Models</button></footer>
  </div>
 </dialog>
 </body></html>

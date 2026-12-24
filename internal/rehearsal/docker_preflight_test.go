@@ -58,3 +58,16 @@ func TestDockerPreflightNeverFallsBackToSharedDaemon(t *testing.T) {
 		})
 	}
 }
+
+func TestDockerRegistrationRejectsUnconfinedAndCustomExecutables(t *testing.T) {
+	reg := DockerRegistration{Socket: "/run/user/1234/drydock-rehearsal/docker.sock", DaemonID: "engine-test-123"}
+	for _, bad := range []DockerRegistration{
+		{Socket: reg.Socket, DaemonID: reg.DaemonID, AppArmorProfile: "unconfined"},
+		{Socket: reg.Socket, DaemonID: reg.DaemonID, AppArmorProfile: "name;anything"},
+		{Socket: reg.Socket, DaemonID: reg.DaemonID, CLI: "/tmp/replacement-docker"},
+	} {
+		if ValidDockerRegistration(bad) {
+			t.Fatal("invalid operator setting was accepted")
+		}
+	}
+}

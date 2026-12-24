@@ -17,8 +17,17 @@ func TestIntegrationInstallerBindsExactRecipeToMatchingApproval(t *testing.T) {
 	rehearsal := false
 	binding := strings.Repeat("c", 64)
 	var recipe string
+	scopedCalls := 0
+	expectedProfile := strings.Repeat("e", 64)
 	registerIntegrationInstaller(mux, integrationInstallDeps{
 		resolve: func(string) ([]string, string, string, error) { return nil, "integration.example", binding, nil },
+		resolveScoped: func(target, profile, auth string) ([]string, string, string, error) {
+			scopedCalls++
+			if target != "aws" || profile != expectedProfile || auth != "agent" {
+				return nil, "", "", context.Canceled
+			}
+			return nil, "integration.example", binding, nil
+		},
 		remote: func(_ context.Context, _ []string, script string, _ ...string) (string, error) {
 			switch {
 			case strings.Contains(script, "apt-cache policy"):
@@ -63,7 +72,13 @@ func TestIntegrationInstallerBindsExactRecipeToMatchingApproval(t *testing.T) {
 		t.Fatal("failed rehearsal should keep review only")
 	}
 	rehearsal = true
-	_, p := post("plan", map[string]string{"target": "aws", "id": "git"})
+	if _, p := post("plan", map[string]string{"target": "aws", "id": "git", "profile": strings.Repeat("f", 64), "auth": "agent"}); p.State != "blocked" || p.ID != "" || p.Recipe != "" {
+		t.Fatal("profile mismatch acquired a plan", p)
+	}
+	_, p := post("plan", map[string]string{"target": "aws", "id": "git", "profile": expectedProfile, "auth": "agent"})
+	if scopedCalls != 2 {
+		t.Fatal("package plan bypassed profile resolution")
+	}
 	if p.State != "awaiting-approval" || p.Package != "git=1:2.51.0-1" {
 		t.Fatal(p)
 	}

@@ -56,8 +56,11 @@ type dockerInstallDeps struct {
 
 func digestString(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func boundDockerTarget(target string) ([]string, string, string, error) {
+	return boundPackageTarget(target, "", "")
+}
+func boundPackageTarget(target, scope, auth string) ([]string, string, string, error) {
 	profile, ok, err := loadSSHProfile(target)
-	if !ok || err != nil {
+	if !ok || err != nil || ((scope != "" || auth != "") && !terminalProfileMatches(profile, target, scope, auth)) {
 		return nil, "", "", fmt.Errorf("SSH target is not configured")
 	}
 	f, err := os.Open(profile.Trust)
@@ -171,7 +174,7 @@ func registerDockerInstall(mux *http.ServeMux, d dockerInstallDeps) {
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
-		if in.Target != "aws" && in.Target != "azure" {
+		if !isSSHTarget(in.Target) {
 			http.Error(w, "Only a configured Ubuntu SSH target is supported.", 400)
 			return
 		}

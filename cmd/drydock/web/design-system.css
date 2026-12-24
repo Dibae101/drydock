@@ -73,13 +73,13 @@
 }
 
 /* Reserve outlines for controls and focus, spacing for section hierarchy. */
-#project-workspace #workspace-sidebar :is(#panel-connectors,#panel-cloud,#panel-project,#panel-tools,#panel-status,#panel-map,#panel-settings) > :is(header,h2) {
+#project-workspace #workspace-sidebar :is(#panel-connectors,#panel-cloud,#panel-project,#panel-tools,#panel-status,#panel-map,#panel-models,#panel-settings) > :is(header,h2) {
  margin-block-end:var(--dd-section-space);
 }
 #project-workspace #workspace-sidebar :is(.cloud-route,.integration-library-card,.settings-card,.tool-catalog) {
  border-color:transparent;
 }
-#project-workspace #workspace-sidebar #panel-settings > .settings-card:not([hidden]) {
+#project-workspace #workspace-sidebar :is(#panel-settings,#panel-models) > .settings-card:not([hidden]) {
  border-color:transparent;
 }
 #project-workspace #terminal-panel .terminal-actions {gap:7px;}

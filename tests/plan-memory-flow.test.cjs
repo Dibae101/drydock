@@ -10,21 +10,25 @@ const deploymentRecipeTasks=vm.runInNewContext(intent+'\ndeploymentRecipeTasks;'
 const pipeline=fs.readFileSync(require.resolve('../cmd/drydock/web/pipeline.js'),'utf8');
 function plan(store=new Map(),key='verified-profile/komickart',profile=null){
  const project={repo:'Dibae101/KomicKart',repoFresh:true,probe:{reachable:true},target:'server',facts:{Signals:profile?['Java / Maven manifest']:['Django entry point (manage.py)']}};
- const writes=new Map();let redraws=0;
+ const writes=new Map(), remembered=[];let redraws=0;
+ const guide={children:[],replaceChildren(){this.children=[];}};
+ const add=(tag,text,parent,cls)=>{const el={tag,text,cls,children:[],classList:{add(){}},addEventListener(){}};parent.children.push(el);return el;};
  const context=vm.createContext({
-  serverDraftKey:key,project,planningSourceRevision:()=>project.facts.Revision||'',projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
+  window:{},serverDraftKey:key,project,planningSourceRevision:()=>project.facts.Revision||'',projectSourceLabel:()=>project.repo,targetNames:{server:'Linux server'},pendingCloud:'',targetNeedsReview:()=>false,maybeCredential:/password\s*:/i,archiveID:/^zip:/,
   localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},
-  guidedDeploymentProfile:()=>profile,planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},writeGuide(){redraws++;},Event,document:{dispatchEvent(){}},
-  lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
+  guidedDeploymentProfile:()=>profile,planningReplyAnswer,deploymentRecipeTasks,thread:{},showMessage(){},render(){},renderTools(){},writeGuide(){redraws++;},Event,document:{dispatchEvent(){},getElementById:id=>id==='deployment-guide'?guide:null},
+  add, lane:{deployment:{busy:false}}, targetForm:{querySelector:()=>({disabled:false})},canWriteServerDrafts:()=>true,
   visibleServerDrafts:()=>writes,pendingDeploymentGuidance:null,
+  activeConversation:()=>1,projectConversation:{remember:(...args)=>remembered.push(args)},
   currentRepoReview:()=>({}),projectSourceContext:()=>({}),chatContext:()=>({memory:{decisions:{}}}),
  });
- const src=pipeline.slice(pipeline.indexOf(' const textByStep='),pipeline.indexOf(' function composeDeployment('));
+ const src=pipeline.slice(pipeline.indexOf(' const textByStep='),pipeline.indexOf(' function draftArtifacts('));
  const section=(start,end)=>pipeline.slice(pipeline.indexOf(start),pipeline.indexOf(end));
  vm.runInContext(src+section(' function draftArtifacts(', ' const draftsReady=')+
-  section(' function modelMemoryBrief(', ' function chatContext('),context);
- const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, offerPlanningAnswer, recordModelTask, modelTaskNodes, decisionCandidates, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature,captureTaskAnswer,saveTaskAnswer})',context);
- return {...flow,project,writes,redraws:()=>redraws,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
+  section(' function modelMemoryBrief(', ' function chatContext(')+
+  section(' function renderDeploymentGuide(', ' for(const eventName')+"function action(parent,label){return add('button',label,parent);}",context);
+ const flow=vm.runInContext('({planKey, savePlan, writeSequence, acceptPlanningAnswer, acceptExplicitPlanningChoice, offerPlanningAnswer, recordModelTask, modelTaskNodes, decisionCandidates, decisionFocus, planChoices, planFacts, sequence, savedPlanningQuestion, rememberPlanningQuestion, modelMemoryBrief, draftPlanSignature,captureTaskAnswer,saveTaskAnswer,renderDeploymentGuide})',context);
+ return {...flow,project,writes,remembered,guide,redraws:()=>redraws,focus:()=>flow.decisionFocus(flow.planKey(),flow.planChoices(flow.planKey()))};
 }
 test('the KomicKart replay records each answer and resumes the next decision after reload',()=>{
  const store=new Map(), p=plan(store), key=p.planKey();
@@ -235,4 +239,56 @@ test('basic log and health monitoring remains distinct from existing monitoring'
  assert.equal(p.planChoices(key).monitoring,'basic');
  assert.match(p.modelMemoryBrief(key,p.planChoices(key),p.focus()),/Container logs and health checks/);
  assert.match(deploymentRecipeTasks({monitoring:'basic'},[],true).find(x=>x.id==='monitor-basic').detail,/metrics history, dashboards and alerts are not included/);
+});
+
+test('an explicit self-hosted Jenkins choice records once, without guessing its host',()=>{
+ const store=new Map(), scope='verified-profile/jenkins-interview', profile={runtime:'java',database:false};
+ const p=plan(store,scope,profile), key=p.planKey();
+ p.project.facts.Signals=['Java / Maven manifest'];
+ p.savePlan(key,{infrastructure:'existing'});p.writeSequence(key);
+ assert.equal(p.acceptPlanningAnswer('Java 17'),true);
+ assert.equal(p.focus(),'build');
+ assert.equal(p.acceptExplicitPlanningChoice('What is the update?'),false);
+ assert.equal(p.acceptExplicitPlanningChoice('Jenkins or GitHub Actions'),false);
+ assert.equal(p.acceptExplicitPlanningChoice('Use self-hosted Jenkins'),true);
+ assert.equal(p.planChoices(key).build,'jenkins');
+ assert.equal(p.planFacts(key)['jenkins-host'],undefined);
+ assert.deepEqual(p.remembered.at(-1),[1,'Use self-hosted Jenkins','Saved planning choice: CI and build: Jenkins. Nothing ran.']);
+ assert.equal(p.focus(),'jenkins-host');
+ assert.equal(p.acceptExplicitPlanningChoice('Use self-hosted Jenkins'),false);
+ const restored=plan(store,scope,profile);
+ assert.equal(restored.planChoices(restored.planKey()).build,'jenkins');
+});
+test('an unconfirmed model interpretation does not create a confirm button',()=>{
+ const profile={runtime:'java',database:false};
+ const p=plan(new Map(),'ambiguous-ci',profile),key=p.planKey();
+ p.savePlan(key,{infrastructure:'existing'});p.writeSequence(key);p.acceptPlanningAnswer('Java 17');
+ assert.equal(p.offerPlanningAnswer({isConnected:true},{field:'build',value:'jenkins',evidence:'Jenkins'},'Maybe Jenkins or GitHub Actions'),false);
+ assert.equal(p.planChoices(key).build,undefined);
+});
+
+test('Milestones guide renders saved choices and files, not a hard-coded drafting order',()=>{
+ const p=plan(),key=p.planKey();
+ p.renderDeploymentGuide();
+ assert.match(p.guide.children[1].text,/Start planning in Chat/);
+ p.savePlan(key,{infrastructure:'existing',build:'jenkins',delivery:'docker'});p.writeSequence(key);
+ const texts=(node)=>node.children.flatMap(child=>[child.text,...texts(child)]);
+ p.renderDeploymentGuide();
+ let content=texts(p.guide).join(' ');
+ assert.match(content,/Deployment guide.*Your choices:.*Jenkins/);
+ assert.doesNotMatch(content,/Drafting order|Jenkins build and test/);
+ assert.match(content,/Ask the model in Chat/);
+ p.writes.set('deploy/Jenkinsfile','draft');p.renderDeploymentGuide();
+ content=texts(p.guide).join(' ');
+ assert.match(content,/Saved deployment drafts.*deploy\/Jenkinsfile/);
+});
+
+test('Muse’s delivery suggestions map to the right plan choices without executing them',()=>{
+ for(const [phrase,want] of [['Use Docker Compose','docker'],['Use a native service','native'],['Use Kubernetes','kubernetes']]){
+  const p=plan();const key=p.planKey();
+  p.savePlan(key,{infrastructure:'existing',build:'jenkins'});p.writeSequence(key);
+  assert.equal(p.focus(),'delivery');
+  assert.equal(p.acceptExplicitPlanningChoice(phrase),true);
+  assert.equal(p.planChoices(key).delivery,want);
+ }
 });

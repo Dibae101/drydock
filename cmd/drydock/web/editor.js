@@ -114,7 +114,8 @@ function writeAgentDraftBundle(drafts){
  const next=new Map(serverDrafts);
  for(const draft of drafts){
   const {Path:path,Content:value}=draft;
-  if(!validServerDraftPath(path)||typeof value!=='string'||value.length>5200||maybeCredential.test(value))
+  const credentialText=typeof value==='string'&&typeof draftCredentialText==='function'?draftCredentialText(value,maybeCredential):value;
+  if(!validServerDraftPath(path)||typeof value!=='string'||value.length>5200||maybeCredential.test(credentialText))
    throw Error('A proposed draft did not pass validation.');
   if((next.has(path)&&next.get(path)!==value)||unsavedServerDrafts.has(path))
    throw Error('A file named '+path+' already exists. Existing files were not changed.');
@@ -175,7 +176,28 @@ function explorerIcon(type,glyph=''){
  if(glyph){const tag=document.createElement('span');tag.className='explorer-type-tag';tag.textContent=glyph;icon.append(tag);}
  return icon;
 }
-function decorateTreeRow(row,label,folder=false){
+const deploymentIconNames={docker:'Docker',kubernetes:'Kubernetes',terraform:'Terraform',jenkins:'Jenkins',ansible:'Ansible','github-actions':'GitHub Actions'};
+function deploymentFileTool(path){
+ const lower=path.toLowerCase(),name=lower.split('/').at(-1);
+ if(name==='dockerfile'||name.startsWith('dockerfile.')||/^(?:docker-)?compose(?:[.-][\w.-]+)?\.ya?ml$/.test(name)||/^docker\.ya?ml$/.test(name))return 'docker';
+ if(/^jenkinsfile(?:\.[\w.-]+)?$/.test(name))return 'jenkins';
+ if(/(?:^|\/)(?:terraform|tofu)\//.test(lower)||/\.(?:tf|tfvars)(?:\.json)?$/.test(name))return 'terraform';
+ if(/(?:^|\/)(?:k8s|kubernetes|helm)\//.test(lower)||/^(?:k8s|kubernetes)(?:[.-][\w.-]+)?\.ya?ml$/.test(name))return 'kubernetes';
+ if(/(?:^|\/)ansible\//.test(lower)||/^(?:ansible|playbook)\.ya?ml$/.test(name))return 'ansible';
+ if(/(?:^|\/)\.github\/workflows\//.test(lower)||/^github-actions(?:[.-][\w.-]+)?\.ya?ml$/.test(name))return 'github-actions';
+ return '';
+}
+function deploymentFileIcon(tool){
+ const template=document.getElementById('deployment-file-icons');
+ const logo=template?.content.querySelector('svg[data-tool="'+tool+'"]');
+ if(!logo)return null;
+ const icon=document.createElement('span');
+ icon.className='explorer-file-icon deployment-file-logo';
+ icon.dataset.tool=tool;icon.setAttribute('aria-hidden','true');
+ icon.append(logo.cloneNode(true));
+ return icon;
+}
+function decorateTreeRow(row,label,folder=false,tool=''){
  const types={
   js:['script','JS'],mjs:['script','JS'],jsx:['script','JS'],ts:['script','TS'],tsx:['script','TS'],
   json:['config','{}'],yaml:['config','Y'],yml:['config','Y'],toml:['config','T'],
@@ -189,7 +211,7 @@ function decorateTreeRow(row,label,folder=false){
  const [type,glyph]=folder?['folder','']:lower==='dockerfile'||lower.startsWith('dockerfile.')?['container','']:
   (Object.hasOwn(types,lower.split('.').at(-1))?types[lower.split('.').at(-1)]:['file','']);
  row.classList.add('explorer-tree-row');
- const icon=explorerIcon(type,glyph);
+ const icon=(tool&&deploymentFileIcon(tool))||explorerIcon(type,glyph);
  const caption=document.createElement('span');caption.className='explorer-tree-label';caption.textContent=label;
  row.replaceChildren(icon,caption);row.title=label;
 }
@@ -222,11 +244,12 @@ function renderDraftTree(note=editorFetchNote){
   }
   for(const file of node.files){
    const button=add('button','',add('li','',listing),'tree-file');
-   decorateTreeRow(button,file.name);
+   const tool=deploymentFileTool(file.path);
+   decorateTreeRow(button,file.name,false,tool);
    button.type='button';
    button.dataset.file=file.path;
    if(activeTab===file.path)button.setAttribute('aria-current','true');
-   if(serverDrafts.has(file.path))button.title=file.path+' · Local draft';
+   button.title=file.path+(tool?' · '+deploymentIconNames[tool]:'')+(serverDrafts.has(file.path)?' · Local draft':'');
    button.addEventListener('click',()=>{openWorkspaceTab(file.path,file.name);fileCode.focus();});
   }
  }

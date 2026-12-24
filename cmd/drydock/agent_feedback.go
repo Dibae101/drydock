@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -27,7 +28,11 @@ func cleanAgentObservations(items []agentObservation) ([]agentObservation, bool)
 		switch item.Action {
 		case "check-os", "check-capacity", "check-runtimes", "check-docker":
 		default:
-			return nil, false
+			tool, ok := strings.CutPrefix(item.Action, "check-tool:")
+			entry, registered := getIntegration(tool)
+			if !ok || !registered || entry.executable == "" {
+				return nil, false
+			}
 		}
 		switch item.Status {
 		case "completed", "nonzero", "failed":

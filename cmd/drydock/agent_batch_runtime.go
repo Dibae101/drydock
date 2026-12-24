@@ -34,7 +34,7 @@ func (a *agentBatchRuntime) call(ctx context.Context, args []string, suffix stri
 	for _, arg := range args {
 		quoted = append(quoted, runnerShellArg(arg))
 	}
-	script := "/usr/bin/sudo -n -H -u drydock-rehearse /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/timeout -k 3s 60s /usr/bin/docker " + strings.Join(quoted, " ") + suffix
+	script := "/usr/bin/sudo -n -H -u drydock-rehearse /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/timeout -k 3s 60s " + a.registration.DockerCLI() + " " + strings.Join(quoted, " ") + suffix
 	return a.execute(ctx, a.binding.Target, script, a.binding.Profile, a.binding.Auth)
 }
 func (a *agentBatchRuntime) query(ctx context.Context, args []string) ([]byte, error) {

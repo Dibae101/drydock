@@ -82,6 +82,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: desktop-assets
@@ -92,4 +93,10 @@ jobs:
         run: |
           set -euo pipefail
           (cd desktop-assets && sha256sum -- * > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" desktop-assets/* --verify-tag --repo "$GITHUB_REPOSITORY" --prerelease --title "Drydock Desktop ${GITHUB_REF_NAME#desktop-v}" --notes "Desktop preview for Apple silicon and Intel Macs, and Windows x64. Packages are not notarized or publisher-signed. Install manually; the update check does not replace the running app."
+          notes_path="docs/releases/$GITHUB_REF_NAME.md"
+          if [[ -f "$notes_path" ]]; then
+            notes=(--notes-file "$notes_path")
+          else
+            notes=(--notes "Desktop preview for Apple silicon and Intel Macs, and Windows x64. Packages are not notarized or publisher-signed. Install manually; the update check does not replace the running app.")
+          fi
+          gh release create "$GITHUB_REF_NAME" desktop-assets/* --verify-tag --repo "$GITHUB_REPOSITORY" --prerelease --title "Drydock Desktop ${GITHUB_REF_NAME#desktop-v}" "${notes[@]}"

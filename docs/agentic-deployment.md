@@ -66,3 +66,55 @@ The Linux private control helper now uses separate owner-only Unix sockets for s
 The full guarded release API passed for the pinned static site, including exact homepage content on the real private Linux route. The following desktop click-through passed the failure case: after opening the current development build, Chat ran and approved an isolated rehearsal, checked the registered service, and explicitly approved the one-use release. The test candidate passed direct health, then intentionally returned 503 after cutover. Chat showed “Previous version restored and verified”; independent private-route checks confirmed the previous identity and homepage, and systemd confirmed the failed candidate was stopped. All test resources were removed, no new listener remained, and Simple Steps still returned 200. The image and service were operator-prepared fixtures; arbitrary app builds, general deployment support, and private repository/cloud integrations are not proved by this test.
 
 The new bounded static source packager deterministically assembles supported HTML, stylesheet, script, image and font files from a pinned public ZIP. It rejects traversal, symlinks, ambiguous paths, oversized inputs and unsupported build/runtime files rather than executing them. The Spoon-Knife fixture produced byte-identical archives twice; an operator-provided offline HTTP harness in a generated image served the exact homepage and CSS on the isolated Linux runner. No fixture resources remained. Chat can verify the exact public source bundle and list its inputs without creating an image, installing anything or choosing a deployment target. This is a narrow static adapter, not a generic application builder or an automated Chat-to-image path.
+
+### Shared Chat handoff
+
+The same Chat flow can preview a registered Ubuntu package regardless of the repository. Ask `Prepare tool setup <catalog ID>` to review the exact target, package and side effects. Only an explicit matching approval submits the server-issued review. A package can be absent, present, verified after install, or unverified; a present binary is not proof of application readiness.
+
+For an operator-registered immutable image and private release controller, `Prepare rehearsal` / `Approve rehearsal` runs the existing isolated test with cleanup verification. `Prepare private release` / `Approve private release` is a separate scope, revalidating the image, source, target, and live route before cutover. An unsupported tool or missing registration is a blocker, not a fabricated result. This handoff does not yet build an arbitrary prepared checkout into an image or provision unknown tools.
+
+### Registered build runner protocol
+
+Drydock supports a user-installed build connector over a private workspace Unix socket at `.drydock/build-runner.sock`. The directory and socket must be accessible only to the account operating Drydock. No URL, shell text, secrets, uncommitted draft or source location is taken from Chat or forwarded to the connector. Runner credentials and isolation are managed by the operator independently of Drydock.
+
+- `GET /v1/status` returns JSON with `Name`, `Generation`, and `Daemon`. The daemon must match the separately registered rehearsal daemon. Change the generation whenever the builder policy changes.
+- `POST /v1/build` takes `Repo`, `Revision`, `Profile`, `Run`, `Generation`, and `Daemon`. The connector must authorize the requested project, use a clean isolated checkout of the exact commit, deduplicate by run ID, and publish the result only to the specified registered daemon. A successful response echoes all six fields and adds `State: "built"` and `Image: "sha256:…"`, the exact local image ID, not a tag. Builds must not release or change server routes.
+- Chat accepts `Prepare build` and then `Approve build`. Drydock verifies the returned receipt scope and forwards only the image identity to the existing rehearsal flow. A build receipt is not a successful rehearsal or a release. A missing receipt or timeout is not an assertion that nothing ran; inspect the runner before retrying.
+
+This is one interface for an existing builder, not a provisioner for every CI system. The project needs a real registered runner and a separate release-controller binding before a live release can be verified.
+
+The `drydock-build-runner` command implements that socket protocol. Build it with `go build ./cmd/drydock-build-runner`. The operator starts it as an unprivileged user with `-dir` pointing to the private Drydock directory (the directory containing the existing SSH/runner registrations). Put a mode-0600 `build-runner.json` there with `Name`, `Generation`, `Daemon`, `Profile`, `Repositories` (an allowlist of public owner/repo slugs) and `Driver` (absolute path to an operator-maintained executable). The driver gets one typed build request as JSON on stdin, no arguments, no desktop credentials, and a new private working directory. It must build in a separate least-privileged sandbox and print only the exact immutable image ID placed on the registered rehearsal daemon. It must never release, publish ingress, or run on the user's workstation. Persist and prune the private `build-runs` state according to your operator policy without reusing run IDs. The runner refuses requests with mismatched profile, repo, daemon, or generation and preserves receipts across runner restarts.
+
+### Registering an unfamiliar tool
+
+In **Tools → Tool library → Register a tool**, provide an ID, name, category, official HTTPS guide, and short description. The optional CLI name only enables an explicit presence check on a bound target. The optional public documentation excerpt is supplied to the model as reference data, not policy or up-to-date web evidence. Drydock never fetches arbitrary model- or manifest-provided links. Registration does not enable installation, credentials, apply, or release. Those still need an approved runner capability. Workspace registrations are kept in a private `.drydock/tool-catalog.json`; built-in catalog entries cannot be replaced.
+
+### Rootless Docker on a host with AppArmor
+
+The operator's rehearsal registration can select the separately installed rootless Docker CLI using `"CLI":"/opt/drydock-rehearsal/bin/docker"`. The default remains `/usr/bin/docker`. An optional `AppArmorProfile` names a preloaded enforcing container profile. This is distinct from the host profile that lets the root-owned RootlessKit binary create a user namespace. Drydock does not create or load these profiles, and rejects `unconfined`. A selected profile is included in the rehearsal arguments and fingerprint; changing the operator registration invalidates pending builds and rehearsals.
+
+### Live coverage and release criteria
+
+A catalog entry only means the tool can be discovered. A CLI presence check is not authentication, an available controller, or a successful operation. A tool-native fixture is not an end-to-end Drydock test. Keep these results separate:
+
+| Path | Verified | Outstanding |
+| --- | --- | --- |
+| Public repository and private OCI delivery | Drydock accepted a real build-runner receipt from the pinned static fixture. The same image passed an isolated rehearsal, separate release approval, and private cutover. The routed bytes, release identity, runtime AppArmor profile, absence of published ports, and teardown were verified independently. A repeated attempt required its own fresh release identity. | Repeat from the visible model-led UI; cover distinct runtime and workload shapes. A disposable static fixture does not verify the user's application. |
+| Infrastructure as code | Shared catalog/check contract. Native Terraform and OpenTofu local-state plan/apply/readback/destroy passed; Pulumi YAML preview/update/output/destroy passed with a filesystem backend. These did not go through Drydock. | Separate Drydock runs through plan, approval, apply, readback, and cleanup. Use local-state fixtures before any cloud resources. |
+| CI and artifacts | Shared catalog/check and private build receipt protocol. A disposable authenticated native Jenkins job succeeded and returned the expected console marker. | Verify project builds through Drydock with exact commit/artifact provenance; hosted GitHub Actions and GitLab runs need scoped test connections. |
+| Kubernetes delivery | Shared catalog/check contract. | Disposable cluster; test a real Argo CD sync, image identity, health, rollback and cleanup. CLI installation alone does not count. |
+| Observability | Native Prometheus self-scrape and Grafana datasource query returned the same healthy series on loopback. | Repeat through Drydock against an actual monitored test workload. |
+| Cloud | Tool guidance and verified SSH connection are separate from provider authorization. | Actual AWS operations need a scoped test account; budget and cleanup policies must be agreed before any billable cloud resource is created. |
+| New tools | User registration and large-catalog validation; unsupported operations remain explicit. | No blanket promise to execute arbitrary new tools. Each operation needs a supported capability and evidence. |
+
+Do not treat one successful private OCI release as broad verification or a release gate for the other rows.
+
+### Live build diagnostics
+
+The registered build driver's stdout remains an immutable image receipt, not a
+log feed. An operator-managed driver may send intentionally public diagnostics
+to stderr, one line at a time, prefixed with `DRYDOCK_PUBLIC_LOG `. Do not forward
+raw Jenkins/CI logs or shell tracing: build tools can echo credentials, URLs
+and deployment configuration. Drydock bounds and filters the published lines
+and displays them in Chat separately from the final status. Only a typed
+outcome, not the diagnostic text, is handed back to the model.

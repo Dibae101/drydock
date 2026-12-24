@@ -75,6 +75,9 @@ func getIntegration(id string) (integration, bool) {
 			return entry, true
 		}
 	}
+	if entry, ok := lookupWorkspaceTool(id); ok {
+		return entry.integration(), true
+	}
 	return integration{}, false
 }
 
@@ -155,11 +158,12 @@ func registerPulumiStackCheck(mux *http.ServeMux, run integrationCommand, slots 
 			http.Error(w, "No trustworthy stack-check result.", 502)
 			return
 		}
-		conversationJSON(w, commandOutput{label, messages[label]})
+		conversationJSON(w, commandOutput{Status: label, Output: messages[label]})
 	})
 }
 
 func serveIntegrations(mux *http.ServeMux) {
+	registerWorkspaceTools(mux)
 	slots := make(chan struct{}, 2)
 	registerPulumiStackCheck(mux, executeBoundTargetCommand, slots)
 	mux.HandleFunc("GET /api/integrations/catalog", func(w http.ResponseWriter, r *http.Request) {
@@ -167,8 +171,17 @@ func serveIntegrations(mux *http.ServeMux) {
 			http.Error(w, "Local workspace request required.", 403)
 			return
 		}
-		conversationJSON(w, integrations)
+		catalog, err := workspaceIntegrations()
+		if err != nil {
+			http.Error(w, "The workspace tool catalog is invalid. Correct the private catalog before loading Tools.", 409)
+			return
+		}
+		conversationJSON(w, catalog)
 	})
+	registerIntegrationCheck(mux, executeBoundTargetCommand, slots)
+}
+
+func registerIntegrationCheck(mux *http.ServeMux, run integrationCommand, slots chan struct{}) {
 	mux.HandleFunc("POST /api/integrations/check", func(w http.ResponseWriter, r *http.Request) {
 		if !dockerLocalOrigin(r) {
 			http.Error(w, "Local workspace request required.", 403)
@@ -187,7 +200,7 @@ func serveIntegrations(mux *http.ServeMux) {
 			return
 		}
 		if item.executable == "" {
-			conversationJSON(w, commandOutput{"manual", item.Summary})
+			conversationJSON(w, commandOutput{Status: "manual", Output: item.Summary})
 			return
 		}
 		select {
@@ -200,16 +213,16 @@ func serveIntegrations(mux *http.ServeMux) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		script := fmt.Sprintf("if command -v '%s' >/dev/null 2>&1; then printf 'found\\n'; else printf 'missing\\n'; fi", item.executable)
-		result, err := executeBoundTargetCommand(ctx, in.Target, script, in.Profile, in.Auth)
-		if err != nil {
+		result, err := run(ctx, in.Target, script, in.Profile, in.Auth)
+		if err != nil || result.Status != "completed" {
 			http.Error(w, "Tool availability could not be checked on this target.", 502)
 			return
 		}
 		switch strings.TrimSpace(result.Output) {
 		case "found":
-			conversationJSON(w, commandOutput{"found", item.Label + " was found on the selected target. Setup and authentication were not checked."})
+			conversationJSON(w, commandOutput{Status: "found", Output: item.Label + " was found on the selected target. Setup and authentication were not checked."})
 		case "missing":
-			conversationJSON(w, commandOutput{"missing", item.Label + " was not found on the selected target's PATH."})
+			conversationJSON(w, commandOutput{Status: "missing", Output: item.Label + " was not found on the selected target's PATH."})
 		default:
 			http.Error(w, "No trustworthy tool availability result.", 502)
 		}

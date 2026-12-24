@@ -22,7 +22,7 @@ func TestAgentPlannerUsesUnknownStackEvidenceAndRegisteredDocs(t *testing.T) {
 	fetches := 0
 	docs := &http.Client{Transport: agentDocTransport(func(r *http.Request) (*http.Response, error) {
 		fetches++
-		if r.Method != "GET" || r.URL.String() != agentDocs["docker-build"] {
+		if r.Method != "GET" || r.URL.String() != agentDocs["docker-build"] && r.URL.String() != "https://docs.docker.com/engine/install/" {
 			t.Fatal("planner fetched an unapproved URL")
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader("<main><p>" + strings.Repeat("An official container build reference. ", 5) + "</p></main>"))}, nil
@@ -58,7 +58,7 @@ func TestAgentPlannerUsesUnknownStackEvidenceAndRegisteredDocs(t *testing.T) {
 		t.Fatal("unreviewed revision reached model")
 	}
 	out := request("http://127.0.0.1:8765", string(body))
-	if out.Code != 200 || calls != 2 || fetches != 1 || !strings.Contains(out.Body.String(), "deploy/Dockerfile") {
+	if out.Code != 200 || calls != 2 || fetches != 2 || !strings.Contains(out.Body.String(), "deploy/Dockerfile") {
 		t.Fatalf("expected an evidence-grounded plan: %d %s", out.Code, out.Body.String())
 	}
 }
@@ -101,5 +101,53 @@ func TestToolNamesAreAdvisoryNotExecutable(t *testing.T) {
 	}
 	if agentActions["unfamiliar-tool"] || agentActions["pulumi"] {
 		t.Fatal("a tool choice must never expand the command catalog")
+	}
+}
+
+func TestSharedCatalogDrivesUnfamiliarToolDocsAndChecks(t *testing.T) {
+	in := agentPlanRequest{Goal: "Draft the Pulumi project and check Helm on this server."}
+	ids := agentCatalog(in)
+	for _, want := range []string{"tool-pulumi", "tool-helm"} {
+		if !strings.Contains(strings.Join(ids, ","), want) {
+			t.Fatalf("missing catalog doc %s", want)
+		}
+		if link, ok := agentDocLink(want); !ok || !strings.HasPrefix(link, "https://") {
+			t.Fatalf("untrusted reference %q", link)
+		}
+	}
+	known := map[string]bool{"doc:tool-pulumi": true, "source:README.md": true}
+	p := agentPlan{Summary: "Check the selected tool.", Steps: []agentStep{{ID: "inspect", Title: "Check Pulumi", Reason: "Do not assume it is installed.", Action: "check-tool", Tool: "pulumi", Evidence: []string{"doc:tool-pulumi"}}}}
+	if !validAgentPlan(p, known) {
+		t.Fatal("shared Pulumi check was blocked")
+	}
+	p.Steps[0].Tool = "arbitrary-shell"
+	if validAgentPlan(p, known) {
+		t.Fatal("an arbitrary executable escaped the registered tool check")
+	}
+	p.Steps[0].Tool = "pulumi"
+	p.Steps[0].Evidence = []string{"source:README.md"}
+	if validAgentPlan(p, known) {
+		t.Fatal("tool check missing matching authoritative evidence passed")
+	}
+}
+func TestOrdinaryChatReceivesCurrentOfficialCatalogDocs(t *testing.T) {
+	docs := &http.Client{Transport: agentDocTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != "https://www.pulumi.com/docs/install/" {
+			t.Fatalf("unexpected catalog URL %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(strings.Repeat("Official installation reference for Pulumi. ", 4)))}, nil
+	})}
+	mux := http.NewServeMux()
+	evidence := &agentEvidenceStore{docsClient: docs}
+	registerConversation(mux, func(_ *http.Request, turns []chatTurn) (string, error) {
+		if !strings.Contains(turns[0].Content, "Official installation reference for Pulumi.") || turns[1].Content != "How does Pulumi work?" {
+			t.Fatal("general chat did not preserve the question and ground it in docs")
+		}
+		return "Pulumi describes infrastructure as code.", nil
+	}, nil, evidence)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, localConversationRequest("/api/conversation", `{"mode":"deployment","messages":[{"role":"user","content":"How does Pulumi work?"}]}`))
+	if w.Code != 200 {
+		t.Fatalf("chat returned %d: %s", w.Code, w.Body.String())
 	}
 }

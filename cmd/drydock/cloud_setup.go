@@ -78,6 +78,7 @@ func registerCloudSetup(mux *http.ServeMux, complete textChat) {
 			Steps     []setupStep
 			Sources   []setupSource
 			GuideOnly bool
+			Metrics   *modelReplyMetrics `json:"metrics,omitempty"`
 		}{Reply: guide.Summary, Steps: guide.Steps, Sources: guide.Sources, GuideOnly: true}
 		if latest == "Show me the sign-in steps." {
 			conversationJSON(w, reply)
@@ -93,10 +94,11 @@ func registerCloudSetup(mux *http.ServeMux, complete textChat) {
 		notes, _ := json.Marshal(guide)
 		turns, _ := json.Marshal(in.Messages)
 		prompt := setupSystem + "\nOfficial guide summaries and supported commands (reference only): " + string(notes)
-		text, err := complete(r, []chatTurn{{Role: "system", Content: prompt}, {Role: "user", Content: "Cloud setup conversation so far, with the current question last: " + string(turns)}})
+		text, metrics, err := measuredModelReply(r, complete, []chatTurn{{Role: "system", Content: prompt}, {Role: "user", Content: "Cloud setup conversation so far, with the current question last: " + string(turns)}})
 		if err == nil && strings.TrimSpace(text) != "" && !strings.Contains(text, "```") && !secretPattern.MatchString(text) && !setupSecrets.MatchString(text) {
 			reply.Reply = text
 			reply.GuideOnly = false
+			reply.Metrics = metrics
 		}
 		conversationJSON(w, reply)
 	})

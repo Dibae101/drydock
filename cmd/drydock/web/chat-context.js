@@ -82,14 +82,36 @@ if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCrede
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){
  const text=String(input??'').trim();
- const explicit=text.match(/(?:^|\n)\s*\**(?:next question|next)\s*:\s*\**\s*(.+?)\s*\**$/i);
+ const explicit=text.match(/(?:^|\n)\s*\**(?:next question|next)\s*\**:\s*\**\s*(.+?)\s*\**$/i);
  if(explicit&&explicit[1].trim().endsWith('?'))
   return {body:text.slice(0,explicit.index).trim(),question:explicit[1].replace(/^\*+|\*+$/g,'').trim()};
- const last=text.match(/(?:^|\n+|[.!]\s+)(\*{0,2}[^.!?\n]+\?\*{0,2})$/);
+ const last=text.match(/(?:^|\n+|[.!]\s+)(\*{0,2}(?:(?![.!]\s)[^?\n])+\?\*{0,2})$/);
  if(!last)return {body:text,question:''};
  return {body:text.slice(0,last.index+last[0].length-last[1].length).trim(),
   question:last[1].replace(/^\*+|\*+$/g,'').trim()};
 }
+
+// Bind short affirmatives only to a named option in the immediately pending
+// yes/no planning question. An open question or a list is not consent.
+function singleAffirmedPlanOption(message,reply,suggestions=[]){
+ if(!/^(?:yes|yeah|yep|true|go ahead|sure|sounds good|okay|ok)[.!]*$/i.test(String(message).trim()))return '';
+ if(!Array.isArray(suggestions)||suggestions.length>1)return '';
+ const {body,question}=splitDeploymentReply(reply);
+ if(!/^(?:should|shall|can) we (?:use|choose|keep|reuse|go with) |^(?:do you want to|would you like to) (?:use|choose|keep|reuse|go with) /i.test(question)||
+    /\b(?:or|rather than|instead of|not|unless)\b/i.test(question))return '';
+ const inline=[...body.matchAll(/^\s*Options?:\s*([^\r\n]+)$/gim)];
+ if(inline.length>1)return '';
+ const fallback=inline[0]?.[1]?.trim()||'';
+ const choice=suggestions.length===1?suggestions[0]:fallback;
+ const valid=value=>typeof value==='string'&&value.length<=80&&
+  /^[\p{L}\p{N}][\p{L}\p{N} +._&()-]*$/u.test(value)&&
+  !/\b(?:or|and|not|approve|run|execute|install|deploy|apply|delete|destroy|expose)\b/i.test(value);
+ if(!valid(choice)||fallback&&(!valid(fallback)||fallback.toLowerCase()!==choice.toLowerCase()))return '';
+ const name=choice.replace(/^(?:use|choose|keep|reuse|go with) /i,'').toLowerCase();
+ const named=question.replace(/^(?:should we|shall we|can we|do you want to|would you like to) (?:use|choose|keep|reuse|go with) /i,'').toLowerCase();
+ return name&&(named===name+'?'||named.startsWith(name+' as ')||named.startsWith(name+' for '))?choice:'';
+}
+if(typeof module!=='undefined')module.exports.singleAffirmedPlanOption=singleAffirmedPlanOption;
 
 // A saved GitHub identity is still a selection even if its preview expired.
 function projectSourceResume(repo,fresh){
@@ -221,3 +243,97 @@ function draftCredentialText(value,secretPattern){
   return match&&!secretPattern.test(match[1])?'':line;
  }).join('\n');
 }
+
+// This is an ordered project decision record, not the bounded chat transcript.
+// A later correction can supersede a choice without discarding other tasks.
+function createProjectPlanningMemory(storage){
+ const prefix='drydock:model-project-plan:';
+ const safe=(c)=>c&&typeof c.task==='string'&&typeof c.choice==='string'&&typeof c.evidence==='string'&&
+  c.task.length>0&&c.task.length<=64&&c.choice.length>0&&c.choice.length<=100&&c.evidence.length<=220&&
+  !/[?<>\r\n]/.test(c.evidence)&&!/(?:api[_ -]?key|token|password)\s*[:=]|PRIVATE KEY|ghp_|github_pat_|sk-/i.test(c.task+' '+c.choice+' '+c.evidence)&&
+  c.evidence.toLowerCase().includes(c.choice.toLowerCase());
+ const key=(scope)=>prefix+scope;
+ function read(scope){
+  if(!scope)return [];
+  try{
+   const items=JSON.parse(storage.getItem(key(scope))||'[]');
+   return Array.isArray(items)?items.filter(safe).slice(-24):[];
+  }catch{return [];}
+ }
+ function remember(scope,c,latest){
+  if(!scope||!safe(c)||c.evidence!==latest.trim())return false;
+  try{
+   const existing=read(scope);
+   const previous=existing.findLast(x=>x.task.toLowerCase()===c.task.toLowerCase());
+   if(previous?.choice.toLowerCase()===c.choice.toLowerCase())return false;
+   storage.setItem(key(scope),JSON.stringify([...existing,c].slice(-24)));
+   return true;
+  }catch{return false;}
+ }
+ return {read,remember};
+}
+if(typeof module!=='undefined')module.exports.createProjectPlanningMemory=createProjectPlanningMemory;
+
+// Only selected tool IDs can reach the bounded inspection adapter. Feed
+// back typed status, never raw terminal output or text that might be a secret.
+async function continueModelInspection({result, selected, current, inspect, ask, onStart=()=>{}, onResult=()=>{}}){
+ const allowed=new Set(selected.map(s=>s.toLowerCase()));
+ const seen=new Set(), results=[];
+ let reply=result;
+ for(let attempt=0;attempt<4&&current();attempt++){
+  const proposal=reply?.runnerProposal;
+  if(typeof proposal!=='string'||!proposal.startsWith('tool-check:'))break;
+  const tool=proposal.slice(11).toLowerCase();
+  if(!/^[a-z][a-z0-9+-]{0,63}$/.test(tool)||!allowed.has(tool))break;
+  if(seen.has(tool)){
+   reply={...reply,runnerProposal:undefined};
+   break;
+  }
+  seen.add(tool);
+  onStart(tool);
+  let status='unavailable';
+  try{
+   const reported=await inspect(tool);
+   if(['found','missing','manual'].includes(reported))status=reported;
+  }catch(_){}
+  if(!current())return null;
+  const receipt={tool,status};
+  results.push(receipt);onResult(receipt);
+  // If the provider fails after the probe, keep the previous prose and
+  // receipt but never reissue the probe or present it as still pending.
+  let follow;
+  try{follow=await ask(results.slice());}catch(_){return current()?{...reply,runnerProposal:undefined}:null;}
+  if(!current())return null;
+  if(!follow||typeof follow.reply!=='string')return {...reply,runnerProposal:undefined};
+  reply=follow;
+ }
+ if(!current())return null;
+ if(seen.size>=4&&reply?.runnerProposal?.startsWith('tool-check:'))return {...reply,runnerProposal:undefined};
+ return reply;
+}
+if(typeof module!=='undefined')module.exports.continueModelInspection=continueModelInspection;
+
+// An explicit install request asks for preparation; it is not permission for
+// model prose, a question, a compound shell command, or an unspecified script.
+function setupRequestTool(message){
+ const m=/^(?:please\s+)?(?:install|set up)\s+([a-z0-9][a-z0-9 .+&_-]{0,64}?)(?:\s+on (?:this|the verified|the selected) server)?[.!]?$/i.exec(String(message||'').trim());
+ return m?.[1].trim()||'';
+}
+function setupPlatformFacts(result){
+ if(result?.Status!=='completed'||typeof result.Output!=='string')return null;
+ const lines=result.Output.trim().split(/\r?\n/);
+ if(lines.length!==3)return null;
+ const match=(key,re)=>{
+  const rows=lines.filter(line=>line.startsWith(key+'='));
+  return rows.length===1&&re.test(rows[0].slice(key.length+1))?rows[0].slice(key.length+1):'';
+ };
+ const os=match('ID',/^[a-z0-9._-]{1,32}$/),version=match('VERSION_ID',/^[a-zA-Z0-9._-]{1,28}$/),arch=match('ARCH',/^[a-zA-Z0-9._-]{1,24}$/);
+ return os&&version&&arch?{os,version,arch}:null;
+}
+if(typeof module!=='undefined'){module.exports.setupRequestTool=setupRequestTool;module.exports.setupPlatformFacts=setupPlatformFacts;}
+
+// Opening an existing receipt is a viewport action, never a new runner call.
+function isScriptOutputChoice(choice){
+ return /^(?:view|show|open|read) (?:the )?(?:existing |recorded |console |terminal )?(?:output|logs)(?: (?:in chat|from chat|already in chat))?[.!]?$/i.test(String(choice||'').trim());
+}
+if(typeof module!=='undefined')module.exports.isScriptOutputChoice=isScriptOutputChoice;

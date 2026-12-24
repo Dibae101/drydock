@@ -92,7 +92,8 @@ func (s *SystemdSupervisor) Start(ctx context.Context, p Plan) (*UnixUpstream, e
 	if state.active != "active" || state.pid == "0" || state.pid == "" {
 		return nil, errors.New("candidate service did not start")
 	}
-	ready, cancel := context.WithTimeout(ctx, 4*time.Second)
+	// The private application may need time to initialize before opening its socket.
+	ready, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	for {
 		upstream, err := NewUnixUpstream(s.directory, "candidate-"+p.Attempt+".sock")

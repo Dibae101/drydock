@@ -245,8 +245,12 @@ function terminalChatIntent(input){
 // An SSH clone URL identifies a GitHub repo, not a deployment target. Use
 // anonymous HTTPS preview; never use this input to initiate an SSH session.
 function githubRepoChatLinks(message){
- const pattern=/(?:^|[\s(<])((?:https:\/\/github\.com\/|git@github\.com:)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?)(?=$|[\s>),;])/gi;
- return [...message.matchAll(pattern)].map(([,input])=>({
-  input,url:input.replace(/^git@github\.com:/i,'https://github.com/')
+ const pattern=/(?:^|[\s(<])((?:https:\/\/github\.com\/|git@github\.com:)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(?:\/(?:commit|tree)\/([a-f0-9]{40})|\/?)(?=$|[\s>),;])/gi;
+ return [...message.matchAll(pattern)].map(match=>({
+  input:match[0].trim().replace(/^[<(]/,''),
+  url:match[1].replace(/^git@github\.com:/i,'https://github.com/')+(match[2]?'':match[0].endsWith('/')?'/':''),
+  ...(match[2]?{revision:match[2].toLowerCase()}:{}),
  }));
 }
+
+if(typeof module!=='undefined')module.exports={githubRepoChatLinks};

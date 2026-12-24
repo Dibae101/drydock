@@ -1,6 +1,6 @@
 'use strict';
 {
- const checkIDs={'check-os':'system','check-capacity':'disk','check-runtimes':'runtimes','check-docker':'docker-version'};
+ const checkIDs={'check-os':'system','check-capacity':'disk','check-runtimes':'runtimes'};
  const toolAliases={'gitlab-runner':'gitlab-ci'};
  const nonToolChoices=new Set(['existing','manual','native']);
  let agentBusy=false;
@@ -166,7 +166,9 @@
    for(const v of item.Evidence)add('p',v,refs,'muted');
    const status=add('small',item.Action==='needs-adapter'?'Not executable here':item.Action==='review-draft'?'Review only':'Not run',row,'muted');
    state.set(item.ID,{status,item,done:false});
-   if(Object.hasOwn(checkIDs,item.Action)){
+   if(Object.hasOwn(checkIDs,item.Action)||item.Action==='check-tool'&&/^[A-Za-z0-9][A-Za-z0-9+-]{0,39}$/.test(item.Tool)){
+    const toolCheck=item.Action==='check-tool';
+    const observationKey=toolCheck?'check-tool:'+item.Tool:item.Action;
     button(row,'Run read-only check',async ev=>{
      if(!same()){status.textContent='Project or target changed. Draft a new plan.';return;}
      if(item.After.some(id=>!state.get(id)?.done)){status.textContent='Complete the required steps first.';return;}
@@ -174,15 +176,29 @@
      meta.textContent='Read-only check in progress · No deployment has run.';
      const receipt=window.drydockTerminal?.liveReceipt(row);
      try{
-      const run=await window.drydockTerminal.runCatalogChecks([checkIDs[item.Action]],{onProgress:event=>{if(same())receipt?.(event);}});
-      if(!same())return;
-      const observed=run.results?.[0];
+      let observed;
+      if(toolCheck){
+       const log=beginDrydockTerminal(targetNames[context.target]||context.target,'Tool check · '+item.Tool);
+       const event=(status,line)=>{if(same())receipt?.({log,id:observationKey,command:'Check '+item.Tool+' on the verified target',status,line});};
+       event('running');
+       try{
+        const result=await localPost('/api/integrations/check',{target:context.target,profile:context.profile,auth:context.auth,id:item.Tool});
+        if(!same())return;
+        observed={status:result.Status==='found'?'completed':result.Status==='missing'?'nonzero':'failed',output:result.Output||''};
+        writeDrydockTerminal(log,observed.output);
+        event('output',observed.output);event(observed.status);
+       }catch(error){event('failed');throw error;}
+      }else{
+       const run=await window.drydockTerminal.runCatalogChecks([checkIDs[item.Action]],{onProgress:event=>{if(same())receipt?.(event);}});
+       if(!same())return;
+       observed=run.results?.[0];
+      }
       const passed=observed?.status==='completed';
       state.get(item.ID).done=passed;
-      status.textContent=passed?'Passed · no changes':'Did not pass';
+      status.textContent=toolCheck?(passed?'Found on PATH · not a readiness check':observed.output||'Not verified'):(passed?'Ran · no changes':'Did not complete');
       meta.textContent='Review only · See the check receipts below. No deployment has run.';
-      observations.delete(item.Action);
-      observations.set(item.Action,{action:item.Action,status:observed?.status||'failed',output:observed?.output||''});
+      observations.delete(observationKey);
+      observations.set(observationKey,{action:observationKey,status:observed?.status||'failed',output:observed?.output||''});
       try{localStorage.setItem(memoryKey,JSON.stringify([...observations.values()].map(({action,status})=>({action,status}))));}catch(_){}
       await showFeedback(row);
      }catch(error){if(same()){status.textContent=error.message||'Check unavailable.';meta.textContent='Review only · No deployment has run.';}}
@@ -243,7 +259,7 @@
   let priorChecks=[];
   try{
    const prior=JSON.parse(localStorage.getItem(memoryKey)||'[]');
-   if(Array.isArray(prior))priorChecks=prior.filter(item=>Object.hasOwn(checkIDs,item?.action)&&['completed','nonzero','failed'].includes(item.status)).slice(-4);
+   if(Array.isArray(prior))priorChecks=prior.filter(item=>(Object.hasOwn(checkIDs,item?.action)||/^check-tool:[A-Za-z0-9][A-Za-z0-9+-]{0,39}$/.test(item?.action))&&['completed','nonzero','failed'].includes(item.status)).slice(-4);
   }catch(_){}
   const same=()=>session===project.planSession&&repo===project.repo&&revision===planningSourceRevision()&&target===project.target&&probe===project.probe&&!project.pending&&epoch===activeConversation()&&snapshot()===tools;
   agentBusy=true;lane.deployment.busy=true;

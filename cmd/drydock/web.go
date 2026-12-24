@@ -54,26 +54,31 @@ func webHandler(historyDir string) http.Handler {
 	registerTerminal(mux, executeBoundTargetCommand)
 	registerJenkinsRelease(mux, validateRegisteredRelease, executeBoundTargetCommand)
 	serveIntegrations(mux)
-	registerIntegrationInstaller(mux, integrationInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: rehearseIntegrationPackage})
+	registerIntegrationInstaller(mux, integrationInstallDeps{resolve: boundDockerTarget, resolveScoped: boundPackageTarget, remote: dockerSSH, rehearse: rehearseIntegrationPackage})
 	registerDockerPreflight(mux, readDockerPreflight)
 	registerDockerInstall(mux, dockerInstallDeps{resolve: boundDockerTarget, remote: dockerSSH, rehearse: localDockerRehearsal, install: dockerSSHInstall})
 	registerWorkspace(mux, historyDir)
 	registerRehearsalHistory(mux, ".drydock/rehearsals/jenkins-rehearsal-evidence.json")
 	models := &modelConnection{}
-	modelClient := fixedClient(modelReplyDeadline)
+	modelClient := fixedClient(modelReplyMax)
 	var legacyConversation textChat
 	if desktopSecret == "" {
 		legacyConversation = museCompletion(modelClient)
 	}
 	complete := models.completion(legacyConversation, modelClient, desktopSecret != "")
 	registerModelProviders(mux, models, desktopSecret != "", fixedClient(modelTestDeadline))
-	sourceEvidence := &agentEvidenceStore{}
+	sourceEvidence := &agentEvidenceStore{docsClient: fixedClient(5 * time.Second)}
+	registerDeploymentStage(mux, sourceEvidence, boundDockerTarget, executeBoundTargetCommand)
+	registerChatScripts(mux, boundPackageTarget, executeBoundTargetCommand)
 	registerConversation(mux, complete, fixedClient(7*time.Second), sourceEvidence)
 	registerAgentStaticBuild(mux, sourceEvidence, fixedClient(18*time.Second))
 	registerAgentRunnerCheck(mux, loadAgentRunner, executeBoundTargetCommand)
 	releaseGate := &agentServiceGate{}
-	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, loadAgentBatchImage, executeBoundTargetCommand, releaseGate.record)
-	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), loadAgentBatchImage, resolvePrivateService, applyPrivateService)
+	builder, buildBook := defaultAgentBuilder(), newAgentBuildBook()
+	registerAgentBuild(mux, buildBook, agentBatchSource(sourceEvidence), builder)
+	lookupImage := func(in agentBatchRequest) (string, error) { return buildBook.image(in, builder.resolve) }
+	registerAgentBatch(mux, agentBatchSource(sourceEvidence), loadAgentRunner, lookupImage, executeBoundTargetCommand, releaseGate.record)
+	registerAgentServiceRelease(mux, releaseGate, agentBatchSource(sourceEvidence), lookupImage, resolvePrivateService, applyPrivateService)
 	registerAgentPlanner(mux, complete, fixedClient(6*time.Second), sourceEvidence, verifyAgentTarget)
 	checkClient := fixedClient(modelTestDeadline)
 	var checkGateway textChat
@@ -140,6 +145,6 @@ func serve() error {
 	}
 	log.Printf("Drydock preview: http://%s", addr)
 	srv := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 3 * time.Second,
-		ReadTimeout: 5 * time.Second, WriteTimeout: modelReplyDeadline + 20*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
+		ReadTimeout: 5 * time.Second, WriteTimeout: modelReplyMax + 20*time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192}
 	return srv.Serve(listener)
 }

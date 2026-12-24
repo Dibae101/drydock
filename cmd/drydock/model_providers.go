@@ -11,8 +11,10 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 type modelProviderInput struct {
@@ -90,9 +92,13 @@ func resolveModelProvider(in modelProviderInput) (modelProvider, bool) {
 func setMuseWait(req *http.Request, test bool) {
 	if test {
 		req.Header.Set("x-muse-timeout-ms", "50000")
-	} else {
-		req.Header.Set("x-muse-timeout-ms", "85000")
+		return
 	}
+	wait := 85 * time.Second
+	if deadline, ok := req.Context().Deadline(); ok {
+		wait = max(time.Until(deadline)-5*time.Second, time.Millisecond)
+	}
+	req.Header.Set("x-muse-timeout-ms", strconv.FormatInt(wait.Milliseconds(), 10))
 }
 
 func modelHTTPError(status int) error {
@@ -167,6 +173,7 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 	var reply struct {
 		Choices []struct{ Message chatTurn }
 		Content []struct{ Type, Text string }
+		Usage   json.RawMessage
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply); err != nil {
 		return "", modelIOError(err)
@@ -186,6 +193,7 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 	if strings.TrimSpace(text) == "" || len(text) > 64<<10 {
 		return "", errProviderUnavailable
 	}
+	recordModelUsage(r.Context(), p.name, reply.Usage)
 	return text, nil
 }
 
@@ -198,6 +206,11 @@ type modelConnection struct {
 
 func (m *modelConnection) completion(fallback textChat, client *http.Client, requireReady bool) textChat {
 	return func(r *http.Request, turns []chatTurn) (string, error) {
+		if _, ok := r.Context().Deadline(); !ok {
+			ctx, cancel := context.WithTimeout(r.Context(), modelReplyDeadline)
+			defer cancel()
+			r = r.WithContext(ctx)
+		}
 		m.Lock()
 		active, ready := m.active, m.ready
 		m.Unlock()

@@ -16,7 +16,8 @@ const dedicatedRunnerLabel = "dev.drydock.role=rehearsal"
 // DockerRegistration is trusted operator configuration, never data accepted
 // from a deployment plan. The isolated daemon must have its own pinned ID.
 type DockerRegistration struct {
-	Socket, DaemonID string
+	Socket, DaemonID     string
+	CLI, AppArmorProfile string
 }
 
 // DockerQuery runs the fixed Docker argv without a shell, returns bounded
@@ -24,7 +25,16 @@ type DockerRegistration struct {
 type DockerQuery func(context.Context, []string) ([]byte, error)
 
 func ValidDockerRegistration(reg DockerRegistration) bool {
-	return runnerSocket.MatchString(reg.Socket) && runnerDaemonID.MatchString(reg.DaemonID)
+	return runnerSocket.MatchString(reg.Socket) && runnerDaemonID.MatchString(reg.DaemonID) &&
+		(reg.CLI == "" || reg.CLI == "/usr/bin/docker" || reg.CLI == "/opt/drydock-rehearsal/bin/docker") && validAppArmorProfile(reg.AppArmorProfile)
+}
+
+// DockerCLI returns the fixed executable location selected by the operator.
+func (reg DockerRegistration) DockerCLI() string {
+	if reg.CLI == "" {
+		return "/usr/bin/docker"
+	}
+	return reg.CLI
 }
 
 // ValidateDockerDaemon accepts only the registered, limited rootless daemon.
@@ -82,5 +92,5 @@ func ProbeDocker(ctx context.Context, reg DockerRegistration, query DockerQuery,
 	if json.Unmarshal(raw, &image) != nil || image.ID != req.Image || image.Config == nil || len(image.Config.Volumes) > 0 {
 		return RuntimeEvidence{}, errors.New("local image inspection did not match the safe rehearsal image")
 	}
-	return RuntimeEvidence{Rootless: true, Dedicated: true, ImageID: image.ID}, nil
+	return RuntimeEvidence{Rootless: true, Dedicated: true, ImageID: image.ID, AppArmorProfile: reg.AppArmorProfile}, nil
 }

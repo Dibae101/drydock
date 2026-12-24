@@ -74,6 +74,14 @@ function showSSHKeyLoadingGuide(parent){
   const button=add('button',label,parent,'rail-action');button.type='button';
   button.addEventListener('click',run);return button;
  }
+ function profileIcon(parent,label,path,run){
+  const button=action(parent,'',run);
+  button.title=label;button.setAttribute('aria-label',label);button.classList.add('ssh-profile-icon');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+  const glyph=document.createElementNS('http://www.w3.org/2000/svg','path');
+  glyph.setAttribute('d',path);svg.append(glyph);button.append(svg);return button;
+ }
  function surfaceVerified(status){
   const guide=status?.closest('.ssh-inline-guide');
   if(guide)for(const button of guide.querySelectorAll('button'))button.disabled=true;
@@ -97,23 +105,23 @@ function showSSHKeyLoadingGuide(parent){
   if(profile?.Saved){
    const head=add('div','',savedCard,'ssh-saved-head');
    add('strong','Saved profile',head);
-   if(verified)add('span','✓ Connected',head,'ssh-connected-badge');
+   const statusActions=add('div','',head,'ssh-profile-status-actions');
+   if(verified)add('span','✓ Connected',statusActions,'ssh-connected-badge');
+   const busy=testing||checkingTarget||project.pending;
+   if(profile.CanForget){
+    const forget=profileIcon(statusActions,'Remove saved SSH connection','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',()=>offerForget(target,profile));
+    forget.classList.add('ssh-forget-profile');forget.disabled=busy;
+   }
    const address=profile.Host.includes(':')?'['+profile.Host+']':profile.Host;
    add('p',profile.User+'@'+address+':'+profile.Port,savedCard,'ssh-profile-destination');
    savedStatus.textContent=status||(verified?'Connection verified.':'Not checked in this session.');
    savedCard.append(savedStatus);
    const controls=add('div','',savedCard,'ssh-saved-actions');
-   const check=action(controls,testing?'Checking…':'Check connection',()=>runConnection(target,profile));
-   check.classList.add('ssh-check-profile');
-   check.disabled=testing||checkingTarget||project.pending;
+   const check=action(controls,testing?'Testing connection…':'Test connection',()=>runConnection(target,profile));
+   check.classList.add('ssh-check-profile');check.disabled=busy;
    if(verified){
     const back=action(controls,'Back to Chat',()=>{if(guide.open)guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
     back.classList.add('ssh-back-to-chat');
-   }
-   if(profile.CanForget){
-    const forget=action(controls,'Remove…',()=>offerForget(target,profile));
-    forget.setAttribute('aria-label','Remove saved SSH connection');
-    forget.classList.add('ssh-forget-profile');forget.disabled=check.disabled;
    }
    return;
   }

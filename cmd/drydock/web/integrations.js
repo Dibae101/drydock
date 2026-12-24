@@ -377,6 +377,23 @@
  }
  connect.addEventListener('click',()=>{if(project.target&&!project.pending)checkTarget(project.target,{quiet:true});});
  reload.addEventListener('click',load);
+ const registerForm=document.getElementById('integration-add-form');
+ registerForm?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const control=registerForm.querySelector('[type=submit]'), result=document.getElementById('integration-add-result');
+  if(control.disabled)return;
+  const entry=Object.fromEntries([...new FormData(registerForm)].map(([k,v])=>[k,String(v).trim()]));
+  control.disabled=true;result.textContent='Saving tool…';
+  try{
+   const saved=await localPost('/api/integrations/workspace-tool',entry);
+   registerForm.reset();
+   catalog=null;page=0;group='';pinnedOnly.checked=false;search.value=saved.ID;
+   await load();
+   result.textContent='Registered '+saved.Label+'. No tool was installed.';
+  }catch(err){result.textContent=err.message||'Could not register this tool.';}
+  finally{control.disabled=false;}
+ });
+
  library.addEventListener('toggle',()=>{if(library.open)load();});
  const resetResults=()=>{page=0;expandedTool='';render();};
  search.addEventListener('input',resetResults);

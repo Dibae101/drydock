@@ -166,8 +166,6 @@
 .integration-plan .approval-check{font-size:12px}
 
 /* About: follow the workflow without treating the map as a deployment result. */
-.workbench-actions #about-toggle{color:var(--secondary);margin-top:auto}
-.workbench-actions button[data-panel-toggle=settings]{margin-top:0}
 .about-workflow{width:min(850px,calc(100vw - 26px));max-height:calc(100dvh - 28px);padding:0;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 22px 55px #0004;overflow:auto}
 .about-workflow::backdrop{background:#0b142496}
 .about-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px;background:var(--surface);border-bottom:1px solid var(--border)}

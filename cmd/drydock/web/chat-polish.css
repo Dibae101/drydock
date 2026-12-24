@@ -214,21 +214,19 @@
 }
 
 #overview #setup-thread > .bubble:has(~ .bubble) .chat-suggestion-dropdown{display:none}
-#overview #setup-thread .suggestion-reply-tail{
- display:flex;align-items:flex-start;flex-wrap:wrap;column-gap:8px;row-gap:2px;
- max-width:100%;margin-block-start:5px;
-}
-#overview #setup-thread .suggestion-reply-tail > .deployment-next-question{
- margin:0;min-width:0;align-self:center;
-}
-#overview #setup-thread .suggestion-reply-tail > .chat-suggestion-dropdown{margin:0}
-#overview #setup-thread .suggestion-reply-tail:has(> .chat-suggestion-dropdown[open]){
- flex-direction:column;align-items:flex-start
-}
-#overview #setup-thread .suggestion-reply-tail:has(> .chat-suggestion-dropdown[open]) > .deployment-next-question{
- align-self:flex-start
-}
-
+#overview #setup-thread > .bubble:has(~ .bubble) .model-reply-options{display:none}
+#overview #setup-thread .model-reply-options{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;}
+#overview #setup-thread .model-reply-options>button.rail-action{min-height:26px;padding:3px 8px;font-size:12px;}
+#overview #setup-thread .model-next-task-label{margin:5px 0 0;font-size:11px;}
+#overview #setup-thread .model-options-label{flex:0 0 100%;font-size:11px;color:var(--secondary);}
+#overview #setup-thread .deployment-next-question{margin-block-start:6px;color:var(--action-link);font-weight:700;}
+#overview #setup-thread .chat-plan-guide-link{min-height:24px;padding:2px 0;border:0;background:none;color:var(--action-link);font-size:12px;}
+#overview #setup-thread .chat-plan-guide-link:hover{background:none;text-decoration:underline;}
+#panel-map .deployment-guide{display:grid;gap:6px;padding:10px 0 12px;}
+#panel-map .deployment-guide :is(h3,p,ol){margin:0;}
+#panel-map .deployment-guide h3{font-size:14px;}
+#panel-map .deployment-guide :is(p,li,button){font-size:12px;}
+#panel-map .deployment-guide button{justify-self:start;min-block-size:26px;}
 #overview #setup-thread button[data-completed-step]:disabled{opacity:.48;cursor:default}
 
 /* Keep long replies in the transcript's one scrollport, with the current

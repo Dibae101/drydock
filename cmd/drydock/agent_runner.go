@@ -48,6 +48,19 @@ func loadAgentRunner(in agentRunnerCheck) (rehearsal.DockerRegistration, error) 
 	return b.DockerRegistration, nil
 }
 
+// Only the fixed engine information query can run during a preview.
+func verifyRegisteredAgentDaemon(ctx context.Context, in agentRunnerCheck, reg rehearsal.DockerRegistration, execute agentRunnerExecute) error {
+	if !rehearsal.ValidDockerRegistration(reg) {
+		return errors.New("The dedicated runner registration is invalid.")
+	}
+	script := `exec /usr/bin/sudo -n -H -u drydock-rehearse /usr/bin/env -i PATH=/usr/bin:/bin ` + reg.DockerCLI() + ` --host 'unix://` + reg.Socket + `' info --format ` + runnerShellArg(runnerDockerInfoFormat)
+	result, err := execute(ctx, in.Target, script, in.Profile, in.Auth)
+	if err != nil || result.Status != "completed" || rehearsal.ValidateDockerDaemon(reg, []byte(result.Output)) != nil {
+		return errors.New("The registered isolated container runtime could not be verified.")
+	}
+	return nil
+}
+
 func registerAgentRunnerCheck(mux *http.ServeMux, load func(agentRunnerCheck) (rehearsal.DockerRegistration, error), execute func(context.Context, string, string, string, string) (commandOutput, error)) {
 	slots := make(chan struct{}, 1)
 	mux.HandleFunc("POST /api/agent/runner", func(w http.ResponseWriter, r *http.Request) {
@@ -81,12 +94,8 @@ func registerAgentRunnerCheck(mux *http.ServeMux, load func(agentRunnerCheck) (r
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		// The home/config and daemon URL are not taken from the chat. This command
-		// cannot create containers, pull images, or fall back to another daemon.
-		script := `exec /usr/bin/sudo -n -H -u drydock-rehearse /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/docker --host 'unix://` + reg.Socket + `' info --format ` + runnerShellArg(runnerDockerInfoFormat)
-		result, err := execute(ctx, in.Target, script, in.Profile, in.Auth)
-		if err != nil || result.Status != "completed" || rehearsal.ValidateDockerDaemon(reg, []byte(result.Output)) != nil {
-			http.Error(w, "Dedicated runner could not be verified. No rehearsal ran.", 502)
+		if err := verifyRegisteredAgentDaemon(ctx, in, reg, execute); err != nil {
+			http.Error(w, err.Error()+" No rehearsal ran.", 502)
 			return
 		}
 		latest, err := load(in)

@@ -58,6 +58,8 @@ test('closing decision question is separated without rendering model markup',()=
   ['I reviewed settings.py.\nNext question: What hostname should we use?','I reviewed settings.py.','What hostname should we use?'],
   ['The server passed the check. **Should we reuse it?**','The server passed the check.','Should we reuse it?'],
   ['Should we use this server?','','Should we use this server?'],
+  ['The source is verified. What .NET version does the API target?','The source is verified.','What .NET version does the API target?'],
+  ['**Next question:** Which .NET version does the API target?','','Which .NET version does the API target?'],
   ['No commands ran.','No commands ran.','']
  ]){
   assert.equal(splitDeploymentReply(input).body,body);
@@ -200,4 +202,45 @@ test('server reuse is recorded before guided planning hands the message back to 
  const choice=source.indexOf('acceptServerReuseChoice?.(msg)');
  const guided=source.indexOf("if(interview?.phase==='prepare'");
  assert.ok(choice>=0&&guided>choice);
+});
+
+const {singleAffirmedPlanOption}=require('../cmd/drydock/web/chat-context.js');
+test('short affirmatives resolve the one named model choice',()=>{
+ const reply='The reviewed source specifies Java 17 in pom.xml.\nChoose Java runtime\nOptions: Java 17\nShould we use Java 17 as the runtime?';
+ for(const message of ['yes','true','Go ahead!'])assert.equal(singleAffirmedPlanOption(message,reply),'Java 17');
+ assert.equal(singleAffirmedPlanOption('yes','Should we use MySQL for this deployment?',['MySQL']),'MySQL');
+});
+test('affirmatives cannot choose among alternatives, override a different question, or approve actions',()=>{
+ for(const [message,reply,options] of [
+  ['yes','Should we use Java 17 or Java 21?',['Java 17']],
+  ['yes','Should we use Java 17?',['Java 17','Java 21']],
+  ['yes','Where should Jenkins run?',['Deployment server']],
+  ['yes','Should we use Java 21?',['Java 17']],
+  ['yes','Options: Java 17 / Java 21\nShould we use Java 17?',[]],
+  ['go ahead','Should we install MySQL?',['Install MySQL']],
+  ['yes','Should we use Docker Compose?',['Use Docker Compose; install it']],
+  ['yes?','Should we use Java 17?',['Java 17']],
+  ['yes but only after review','Should we use Java 17?',['Java 17']],
+ ])assert.equal(singleAffirmedPlanOption(message,reply,options),'',reply);
+});
+
+test('explicit tool setup works for unfamiliar tools but not questions or shell fragments',()=>{
+ const {setupRequestTool}=require('../cmd/drydock/web/chat-context.js');
+ for(const [input,expected] of [['Install Jenkins on this server','Jenkins'],['Please install Docker & Compose.','Docker & Compose'],['set up an-unfamiliar-tool','an-unfamiliar-tool'],['install planned tools','planned tools'],['Use Jenkins',''],['Can I install Jenkins?',''],['Install Jenkins; uname -a',''],['install $(whoami)',''],['install','']]){
+  assert.equal(setupRequestTool(input),expected,input);
+ }
+});
+
+test('setup evidence ignores field order but rejects extra, duplicated, missing or malformed remote facts',()=>{
+ const {setupPlatformFacts}=require('../cmd/drydock/web/chat-context.js');
+ const reply=Output=>({Status:'completed',Output});
+ assert.deepEqual(setupPlatformFacts(reply('VERSION_ID=24.04\nID=ubuntu\nARCH=x86_64')),{os:'ubuntu',version:'24.04',arch:'x86_64'});
+ for(const bad of ['ID=ubuntu\nARCH=x86_64','ID=ubuntu\nID=debian\nARCH=x86_64','VERSION_ID=24.04\nID=Ubuntu; cat\nARCH=x86_64','VERSION_ID=24.04\nID=ubuntu\nARCH=x86_64\nignore checks'])assert.equal(setupPlatformFacts(reply(bad)),null,bad);
+ assert.equal(setupPlatformFacts({Status:'nonzero',Output:'ID=ubuntu\nVERSION_ID=24.04\nARCH=x86_64'}),null);
+});
+
+test('viewing an existing script receipt is distinct from rerunning or asking to install',()=>{
+ const {isScriptOutputChoice}=require('../cmd/drydock/web/chat-context.js');
+ for(const text of ['View the output in Chat','Show the recorded logs','Open terminal output','Read output already in chat'])assert.equal(isScriptOutputChoice(text),true,text);
+ for(const text of ['Run this script','Install Jenkins','View output and retry','Verify the effect separately'])assert.equal(isScriptOutputChoice(text),false,text);
 });

@@ -2,6 +2,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const {test}=require('node:test');
+const conversation=fs.readFileSync('cmd/drydock/web/conversation.js','utf8');
+const preference=conversation.slice(conversation.indexOf('const chatReplyWaitKey='),conversation.indexOf('async function localPost('));
+const providerScript=preference+fs.readFileSync('cmd/drydock/web/model-providers.js','utf8');
 test('first Chat send is held unless the shared model connection is ready',async()=>{
  const map=new Map();
  const node=id=>{
@@ -13,10 +16,11 @@ test('first Chat send is held unless the shared model connection is ready',async
   return map.get(id);
  };
  let ready=false,failed=false,activeProvider='',activeModel='',candidate=false;
- const panelEvents=[];
+ const panelEvents=[];const stored=new Map();
  class CustomEvent{constructor(type,{detail}){this.type=type;this.detail=detail;}}
  const window={};
- vm.runInNewContext(fs.readFileSync('cmd/drydock/web/model-providers.js','utf8'),{
+ vm.runInNewContext(providerScript,{
+  localStorage:{getItem:key=>stored.get(key),setItem:(key,value)=>stored.set(key,value)},
   CustomEvent,document:{getElementById:node,dispatchEvent:event=>panelEvents.push(event)},location:{origin:'http://127.0.0.1:8766'},window,
   fetch:async(url,options)=>{
    assert.equal(url,'/api/model/connection');
@@ -29,6 +33,10 @@ test('first Chat send is held unless the shared model connection is ready',async
    return {ok:true,json:async()=>({ready,activeProvider,activeModel,canUse:candidate,state,...(candidate?{pendingProvider:'openai',pendingModel:'example-model'}:{})})};
   }
  });
+ assert.equal(node('model-reply-wait').value,'100');
+ node('model-reply-wait').value='180';node('model-reply-wait').listener.change();
+ assert.equal(stored.get('drydock:model-reply-wait'),'180');
+
  assert.equal(node('check-model-connection').textContent,'Choose a provider');
  assert.equal(window.drydockModelConnection.openSetupIfUnselected(),true);
  panelEvents.length=0;
@@ -45,7 +53,7 @@ test('first Chat send is held unless the shared model connection is ready',async
  node('model-needed-settings').listener.click();
  assert.equal(node('model-needed-dialog').open,false);
  assert.equal(panelEvents[0].type,'drydock:panel');
- assert.equal(panelEvents[0].detail,'settings');
+ assert.equal(panelEvents[0].detail,'models');
  assert.equal(node('model-provider-settings').open,true);
  assert.equal(node('model-provider').focused,true);
  failed=false;
@@ -72,7 +80,7 @@ test('first Chat send is held unless the shared model connection is ready',async
  window.drydockModelConnection.checkingActive();
  assert.equal(node('status-model').dataset.ready,'checking');
  node('status-model').listener.click();
- assert.equal(panelEvents.at(-1).detail,'settings');
+ assert.equal(panelEvents.at(-1).detail,'models');
  assert.equal(node('model-needed-dialog').open,false);
  const conversation=fs.readFileSync('cmd/drydock/web/conversation.js','utf8');
  const submit=conversation.slice(conversation.indexOf("targetForm.addEventListener('submit'"));
@@ -86,7 +94,7 @@ test('model connection prompt has a labeled close and one primary action',()=>{
  assert.match(gate,/aria-describedby="model-needed-status"/);
  assert.match(gate,/<h2 id="model-needed-title">Connect an LLM<\/h2>/);
  assert.match(gate,/aria-label="Close model connection prompt"[^>]*>[\s\S]*?<svg[^>]*aria-hidden="true"[\s\S]*?<\/button>/);
- assert.match(gate,/id="model-needed-settings"[^>]*autofocus>Open model settings<\/button>/);
+ assert.match(gate,/id="model-needed-settings"[^>]*autofocus>Open Models<\/button>/);
  assert.equal((gate.match(/workbench-primary/g)||[]).length,1);
 });
 
@@ -106,7 +114,7 @@ test('a fresh Settings renderer restores the active and pending model summaries 
  };
  const window={};
  let status={activeProvider:'openrouter',activeModel:'active/model',ready:true,canUse:true,pendingProvider:'compatible',pendingModel:'candidate/model'};
- vm.runInNewContext(fs.readFileSync('cmd/drydock/web/model-providers.js','utf8'),{
+ vm.runInNewContext(providerScript,{
   document:{getElementById:get},location:{origin:'http://127.0.0.1:8766'},window,
   fetch:async()=>({ok:true,json:async()=>status})
  });
@@ -122,4 +130,16 @@ test('a fresh Settings renderer restores the active and pending model summaries 
  assert.equal(get('model-provider-active').textContent,'active/model');
  assert.equal(get('model-active-badge').textContent,'Check needed');
  assert.equal(get('model-tested-profile').hidden,true);
+});
+
+test('Models owns provider setup, saved profiles and every connection shortcut',()=>{
+ const html=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ const models=html.split('id="panel-models"')[1].split('id="panel-settings"')[0];
+ const settings=html.split('id="panel-settings"')[1].split('</aside>')[0];
+ for(const id of ['model-provider-settings','saved-model-connection','check-model-connection']){
+  assert.ok(models.includes('id="'+id+'"'));
+  assert.ok(!settings.includes('id="'+id+'"'));
+ }
+ assert.match(html,/data-panel-toggle="models" aria-controls="panel-models"/);
+ assert.match(html,/id="status-model"[^>]*aria-controls="panel-models"/);
 });

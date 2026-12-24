@@ -30,7 +30,7 @@ func TestPulumiStackCheckBindsProfileAndReturnsOnlySummary(t *testing.T) {
 			strings.Contains(script, "--show-secrets") || strings.Contains(script, "stack export") || strings.Contains(script, "stack select") {
 			t.Fatal("unexpected stack probe")
 		}
-		return commandOutput{"completed", "reachable"}, nil
+		return commandOutput{Status: "completed", Output: "reachable"}, nil
 	}, make(chan struct{}, 1))
 	send := func(target, profile, directory, stack string) *httptest.ResponseRecorder {
 		body := fmt.Sprintf(`{"target":%q,"profile":%q,"auth":"agent","directory":%q,"stack":%q}`, target, profile, directory, stack)

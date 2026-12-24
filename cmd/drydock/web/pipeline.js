@@ -24,6 +24,7 @@
   }catch(_){return {};}
  }
  function confirmedIntegrationIDs(){
+  if(typeof modelPlanEnabled==='function'&&modelPlanEnabled())return [...new Set(modelProjectChoices().map(c=>c.choice.toLowerCase().replaceAll(' ','-')))];
   const key=planKey(),choices=planChoices(key),facts=planFacts(key,choices);
   const names={
    infrastructure:{pulumi:'pulumi',opentofu:'opentofu',terraform:'terraform',ansible:'ansible'},
@@ -246,8 +247,39 @@
   if(!proposal)showMessage(thread,'user',message);
   preserveAnsweredStep();
   const summary=Object.entries(answers).map(([id,value])=>factLabels[id]+': '+prettyFact(id,value)).join(' · ');
+  if(typeof activeConversation==='function'&&typeof projectConversation!=='undefined')projectConversation.remember(activeConversation(),message,'Saved planning choice: '+summary+'. Nothing ran.');
   targetReview=null;
   render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide(undefined,false,summary);return true;
+ }
+ function activeBuildOptionLabels(workflow){
+  if(workflow?.focus!=='build'||(workflow.eligibleDecisions||[]).some(field=>field!=='build'))return [];
+  return textByStep.find(step=>step.id==='build').choices.map(([,label])=>label);
+ }
+ function explicitPlanningTool(message,step){
+  if(!step||message.includes('?'))return null;
+  const raw=message.trim().toLowerCase().replace(/[.!]+$/,'');
+  const direct=raw.replace(/^(?:yes[,]?\s+)?(?:(?:please|i want to|i'd like to|let's|let’s)\s+)?(?:use|choose|pick|go with|i prefer|i choose)\s+/,'');
+  if(step.id==='build'&&/^(?:self[- ]hosted jenkins|jenkins(?: as)? self[- ]hosted)$/.test(direct))
+   return step.choices.find(([id])=>id==='jenkins')||null;
+  if(step.id==='delivery'){
+   const alias=/^(?:docker(?:\s*&\s*|\s+and\s+|\s+)compose|compose)$/.test(direct)?'docker':
+    /^(?:(?:a )?native(?: service| deployment| install)?|run natively)$/.test(direct)?'native':
+    /^(?:k8s|a kubernetes cluster)$/.test(direct)?'kubernetes':'';
+   if(alias)return step.choices.find(([id])=>id===alias)||null;
+  }
+  return step.choices.find(([id,label])=>[raw,direct].some(text=>text===id||text===label.toLowerCase()))||null;
+ }
+ function acceptExplicitPlanningChoice(message){
+  if(!project.repoFresh||!project.probe?.reachable||project.pending||maybeCredential.test(message))return false;
+  const key=planKey();if(!key||!sequence(key))return false;
+  const choices=planChoices(key),focus=decisionFocus(key,choices);
+  const field=focus==='iac'?'infrastructure':focus;
+  const step=textByStep.find(step=>step.id===field);
+  const option=explicitPlanningTool(message,step);
+  if(option&&!(focus==='iac'&&option[0]==='existing'))return composeDeployment(message,{choices:{[field]:option[0]},receipt:step.title+': '+option[1]});
+  const facts=planningReplyAnswer(message,focus);
+  if(focus!=='jenkins-credential'&&facts&&Object.keys(facts).length===1&&facts[focus])return acceptPlanningAnswer(message);
+  return false;
  }
  function offerPlanningAnswer(card,hint,message,{exactOffered=false}={}){
   if(!hint||!card?.isConnected||!project.repoFresh||!project.probe?.reachable||project.pending||maybeCredential.test(message))return false;
@@ -255,21 +287,14 @@
   const field=focus==='iac'?'infrastructure':focus;
   const toolStep=textByStep.find(step=>step.id===field), value=hint.value;
   const label=toolStep?.choices.find(([id])=>id===value)?.[1]||prettyFact(field,value);
-  if(!field||field!==hint.field||!label||!sequence(key)||!message.includes(hint.evidence)||!hint.evidence||
+  if(!field||field!==hint.field||field==='jenkins-credential'||!label||!sequence(key)||!message.includes(hint.evidence)||!hint.evidence||
    (field==='jenkins-checkout'&&value==='public'&&(project.facts?.LocalCheckout||archiveID.test(project.repo))))return false;
-  // The model supplied and interpreted the option; the user typed it.
-  // Record only the validated active planning decision. Do not execute.
-  if(exactOffered){
-   const saved=toolStep?composeDeployment(message,{choices:{[field]:value},edit:true,alreadyEchoed:true}):acceptPlanningAnswer(message,{key,field,value});
-   if(saved)return 'accepted';
-  }
-  const context=JSON.stringify(chatContext());
-  const button=action(card,'Confirm '+(factLabels[field]||toolStep?.title)+': '+label,()=>{
-   if(button.disabled||context!==JSON.stringify(chatContext()))return;
-   const saved=toolStep?composeDeployment(message,{choices:{[field]:value},edit:true,alreadyEchoed:true}):acceptPlanningAnswer(message,{key,field,value});
-   if(saved)button.disabled=true;
-  });
-  return true;
+  const explicit=toolStep?explicitPlanningTool(message,toolStep)?.[0]===value:planningReplyAnswer(message,field)?.[field]===value;
+  // Only the user’s actual words can settle a planning choice. Ambiguous
+  // replies stay conversational instead of manufacturing a confirmation card.
+  if(!exactOffered&&!explicit)return false;
+  const saved=toolStep?composeDeployment(message,{choices:{[field]:value},alreadyEchoed:true,receipt:toolStep.title+': '+label}):acceptPlanningAnswer(message,{key,field,value});
+  return saved?'accepted':false;
  }
  function pendingDecision(choices){return ['infrastructure','build','delivery'].find(stage=>!choices[stage]);}
  function recordedSequenceNotes(key){
@@ -381,11 +406,12 @@
   }
   targetReview=null;
   if(!intent.alreadyEchoed)showMessage(thread,'user',input);
+  if(intent.receipt&&typeof activeConversation==='function'&&typeof projectConversation!=='undefined')projectConversation.remember(activeConversation(),input,'Saved planning choice: '+intent.receipt+'. Nothing ran.');
   preserveAnsweredStep();
   // Explicitly asking to plan with this connection acknowledges the read-only review.
   renderTools();render();
   document.dispatchEvent(new Event('drydock:workflow-changed'));
-  writeGuide();
+  writeGuide(undefined,false,intent.receipt||'');
   return true;
  }
  function draftArtifacts(choices){
@@ -408,8 +434,8 @@
   return draft&&draft.card.isConnected&&draft.signature===draftPlanSignature()&&
    (!path||path===draft.path)&&!visibleServerDrafts().has(draft.path)&&(!draft.taskFile||draft.taskFile.current())?draft:null;
  }
- const draftsReady=()=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
-  !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&!sequenceTask()&&canWriteServerDrafts();
+ const draftsReady=({requireReview=true}={})=>!!sequence()&&!!project.repoFresh&&!!project.probe?.reachable&&!project.pending&&
+  !targetNeedsReview()&&!decisionFocus(planKey(),planChoices(planKey()))&&(!requireReview||!sequenceTask())&&canWriteServerDrafts();
  const workflowMode=document.getElementById('workflow-mode');
  let autoRun=null;
  workflowMode.addEventListener('change',()=>{
@@ -480,6 +506,45 @@
    lane.deployment.busy=false;submit.disabled=false;
   }
  }
+ async function prepareDockerDrafts(message){
+  if(lane.deployment.busy)return true;
+  showMessage(thread,'user',message);
+  const key=planKey(),choices=planChoices(key);
+  if(!key||choices.delivery!=='docker'||!draftsReady({requireReview:false})){
+   showMessage(thread,'assistant','Verify the server and finish the current deployment decisions before preparing the Docker files. Nothing was saved.');
+   return true;
+  }
+  if(window.drydockDeploymentHandoff&&!window.drydockDeploymentHandoff.beforeDraft('dockerfile'))return true;
+  const files=draftArtifacts(choices).filter(([kind,,path])=>['dockerfile','compose'].includes(kind)&&!visibleServerDrafts().has(path));
+  if(!files.length){
+   showMessage(thread,'assistant','Both Docker files are already saved. To review staging them with the source on the server, say “Stage Docker files”.');return true;
+  }
+  const signature=draftPlanSignature(key);
+  const card=showMessage(thread,'assistant','Preparing the Docker deployment files from your reviewed source…');
+  const status=card.querySelector('.message-text'),submit=targetForm.querySelector('[type=submit]');
+  const current=()=>card.isConnected&&signature===draftPlanSignature()&&draftsReady({requireReview:false});
+  lane.deployment.busy=true;submit.disabled=true;
+  const drafts=[];
+  try{
+   for(const [draftKind,label,path] of files){
+    if(!current()||visibleServerDrafts().has(path))throw Error('The plan or files changed.');
+    status.textContent='Preparing '+label+'…';
+    const result=await localPost('/api/conversation',{mode:'deployment',draftKind,...currentRepoReview(),...projectSourceContext(),
+     target:project.target,phase:'prepare',memory:chatContext().memory,messages:[{role:'user',content:'Prepare '+path+' for this reviewed application. Match runtime, paths and commands to the available source evidence; when a required detail is unknown, mark it TODO rather than guessing.'}]});
+    if(!current()||result.path!==path||typeof result.content!=='string'||!result.content.trim()||result.content.length>5200||maybeCredential.test(draftCredentialText(result.content,maybeCredential)))throw Error('The generated file did not pass draft validation.');
+    drafts.push({Path:path,Content:result.content});
+   }
+   if(!current())throw Error('The plan changed.');
+   writeAgentDraftBundle(drafts);
+   renderDraftTree();
+   const unresolved=drafts.some(file=>/\b(?:TODO(?:_[a-z0-9_]+)?|FIXME|CHANGEME|REPLACE_ME)\b/i.test(file.Content));
+   status.textContent=unresolved?'Saved the Docker drafts. They still contain placeholders, so staging is blocked until those are resolved.':'Saved the Docker files. Next: say “Stage Docker files” to review placement on the server. Nothing was built or deployed.';
+   for(const file of drafts)add('p',file.Path,card,'muted');
+   action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
+  }catch(error){status.textContent=(error.message||'Could not prepare the Docker drafts.')+' No new files were saved.';}
+  finally{lane.deployment.busy=false;submit.disabled=false;followChatEnd(thread);}
+  return true;
+ }
  function prepareNextDraft(message='',taskFile=null){
   if(lane.deployment.busy)return false;
   const key=planKey(), choices=planChoices(key);
@@ -490,16 +555,17 @@
     'One planning decision is still open. Review the plan to continue.':
     sequenceTask()?'Your choices are saved. Confirm the plan to preview the first deployment file.':
     'The project source and target must be ready before previewing a draft.');
-   action(card,'Review deployment plan',()=>{writeGuide();const overview=activeCard?.querySelector('details.chat-option-disclosure');if(overview)overview.open=true;});return true;
+   action(card,'Review deployment plan',()=>openDeploymentGuide());return true;
   }
-  pendingDeploymentGuidance?.abort();
   const next=taskFile?['task-file',taskFile.title,taskFile.path]:
    draftArtifacts(choices).find(([, ,path])=>!visibleServerDrafts().has(path));
   if(taskFile&&(!validServerDraftPath(taskFile.path)||visibleServerDrafts().has(taskFile.path)))return false;
   if(!next){
-   const card=showMessage(thread,'assistant','No additional supported files to draft for this plan. Existing drafts were not overwritten.');
+   const card=showMessage(thread,'assistant','The planned local drafts are saved. No build or release ran. Next, say “Check deployment readiness” to verify the server prerequisites.');
    action(card,'Open Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));return true;
   }
+  if(window.drydockDeploymentHandoff&&!window.drydockDeploymentHandoff.beforeDraft(next[0]))return true;
+  pendingDeploymentGuidance?.abort();
   const [draftKind,label,path]=next;
   const existing=currentDraftPreview(path);
   if(existing){existing.card.scrollIntoView({block:'nearest'});return true;}
@@ -537,8 +603,8 @@
       if(taskFile)action(card,'Open task map',()=>document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'})));
       else{
       const upcoming=draftArtifacts(planChoices(planKey())).find(([, ,nextPath])=>!visibleServerDrafts().has(nextPath));
-      if(upcoming)add('p','Next: preview '+upcoming[1]+' ('+upcoming[2]+') for review. It won’t run or deploy anything.',card,'muted');
-      action(card,'Prepare next draft',()=>{if(signature()===scope)prepareNextDraft();});
+      if(upcoming)add('p','Next: say “Prepare next draft” for '+upcoming[1]+'.',card,'muted');
+      else add('p','All planned local drafts are saved. Next: say “Check deployment readiness”. Nothing was built or deployed.',card,'muted');
      }
      }catch(_){status.textContent='The draft could not be saved. Nothing was applied.';}
     });
@@ -612,14 +678,16 @@
    jenkinsCredentialCard(card,key,choices);
   }else if(focus){
    void deploymentGuidance(card,'sequence','Ask the active setup decision and wait for the answer.');
+  }else if(task&&choices.delivery==='docker'&&project.target!=='local'){
+   add('p','The decisions are saved. Say “Prepare Docker files” to check the server and prepare both files in one task. Nothing will be built or deployed.',card,'message-text');
   }else if(task){
    const note=recordedSequenceNotes(key)[task.id];
    if(note)add('p','Saved answer: '+note,card,'muted');
    add('p',task.title+' · '+task.detail,card);
    if(draftArtifacts(choices).length)action(card,'Review plan for drafting',()=>{
     if(planKey()!==key||!sequence(key)||decisionFocus(key,planChoices(key))||targetNeedsReview())return;
-    overview.open=true;
-    overview.querySelector('.confirm-draft-review')?.focus();
+    openDeploymentGuide();
+    document.querySelector('#deployment-guide .confirm-draft-review')?.focus();
    });
    action(card,'Mark reviewed',()=>{
     if(planKey()!==key||sequenceTask()?.id!==task.id)return;
@@ -640,62 +708,62 @@
     followChatEnd(thread);
    });
   }else{
-   add('p','Planning reviewed. This preview does not run releases.',card,'muted');
-   if(draftArtifacts(choices).length)action(card,'Prepare next draft',()=>prepareNextDraft());
-
+   const remaining=draftArtifacts(choices).some(([, ,path])=>!visibleServerDrafts().has(path));
+   add('p',remaining?'Planning is reviewed. Tell Drydock which files to prepare next.':'The local drafts are saved. Ask Drydock to check deployment readiness next; nothing has run.',card,'muted');
+   if(remaining&&choices.delivery!=='docker')action(card,'Prepare next draft',()=>prepareNextDraft());
   }
-  // The roadmap stays available without flooding the conversation.
-  const overview=add('details','',card,'chat-option-disclosure');
-  add('summary','View deployment plan',overview);
-  add('p',projectSourceLabel()+' · '+targetNames[project.target]+' · Nothing applied',overview,'muted');
+  card.scrollIntoView({block:'nearest'});
+ }
+ function openDeploymentGuide(){
+  renderDeploymentGuide();
+  window.drydockMapView?.show('plan');
+  document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'map'}));
+  document.getElementById('deployment-guide-title')?.focus({preventScroll:true});
+ }
+ function planTaskLabel(title){return title.trim().toLowerCase().replace(/^(?:choose|select|confirm)\s+/,'');}
+ function renderDeploymentGuide(){
+  const overview=document.getElementById('deployment-guide');
+  if(!overview)return;
+  const key=planKey(),choices=planChoices(key),saved=key?sequence(key):null;
+  overview.replaceChildren();
+  const title=add('h3','Deployment guide',overview);title.id='deployment-guide-title';title.tabIndex=-1;
+  const modelChoices=typeof modelProjectChoices==='function'?modelProjectChoices():[];
+  if((!saved&&!modelChoices.length)||!project.repo){
+   add('p','Start planning in Chat to see the model’s guidance and your saved choices here.',overview,'muted');return;
+  }
+  const focus=decisionFocus(key,choices);
+  add('p',projectSourceLabel()+' · '+targetNames[project.target],overview,'muted');
   const selected=textByStep.flatMap(s=>s.choices.filter(([id])=>id===choices[s.id]).map(([,label])=>label));
   if(selected.length)add('p','Your choices: '+selected.join(' · '),overview);
   for(const [id,value] of Object.entries(planFacts(key,choices)))add('p',factLabels[id]+': '+prettyFact(id,value),overview);
-  const list=add('ol','',overview,'repo-signals plan-dependency-list');
-  for(const item of tasks){
-   const row=add('li','',list);
-   add('strong',item.title,row);
-   add('span',saved.reviewed.includes(item.id)?' · Reviewed':item===task&&!missing?' · Next':' · Planned',row,'muted');
+  if(modelChoices.length){
+   add('h3','Choices confirmed in Chat',overview);
+   const list=add('ol','',overview,'repo-signals plan-dependency-list');
+   for(const choice of modelChoices) add('li',choice.task+' · '+choice.choice,list);
   }
-  const files=draftArtifacts(choices);
+  const confirmedTasks=new Set(modelChoices.map(c=>planTaskLabel(c.task)));
+  const tasks=modelTaskNodes(key,choices,focus).filter(item=>!confirmedTasks.has(planTaskLabel(item.title)));
+  if(tasks.length){
+   add('h3','Model guidance',overview);
+   const list=add('ol','',overview,'repo-signals plan-dependency-list');
+   for(const item of tasks){
+    const row=add('li','',list);
+    add('strong',item.title,row);
+    add('span',' · '+(item.status==='confirmed'?(item.evidence||'Choice recorded'):item.value),row,'muted');
+   }
+  }else if(!modelChoices.length)add('p','Ask the model in Chat for the next step. No tasks have been recorded from the model yet.',overview,'muted');
+  const files=[...visibleServerDrafts().keys()];
   if(files.length){
-   add('h3','Drafting order',overview);
-   const steps=add('ol','',overview,'repo-signals plan-dependency-list');
-   for(const [,label,path] of files){
-    const row=add('li','',steps);
-    add('strong',label,row);add('span',' · '+(visibleServerDrafts().has(path)?'Saved locally':'After plan review and your go-ahead'),row,'muted');
-   }
+   add('h3','Saved deployment drafts',overview);
+   const list=add('ul','',overview,'repo-signals');
+   for(const path of files)add('li',path,list);
+   action(overview,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
   }
-  if(task&&!focus&&files.length){
-   const signature=draftPlanSignature(key);
-   action(overview,'Run readiness checks',()=>{
-    if(signature!==draftPlanSignature(key)){writeGuide();return;}
-    const ids=['system','disk','runtimes',...(choices.delivery==='docker'?['docker-version']:[])];
-    void validateFromChat('Run readiness checks for the current plan',ids,{finish:card=>{
-     action(thread.lastElementChild||card,'Review the plan before starting the next task',()=>writeGuide());
-    }});
-   });
-   action(overview,'Confirm plan and preview first draft',()=>{
-    if(planKey()!==key||decisionFocus(key,planChoices(key))||targetNeedsReview()||
-      signature!==draftPlanSignature(key)||!project.repoFresh||!project.probe?.reachable||project.pending){
-     add('p','The plan changed. Reopen it to review the current choices.',overview,'muted');return;
-    }
-    try{writeSequence(key,tasks.map(item=>item.id));}catch(_){return;}
-    render();card.remove();prepareNextDraft();
-   }).classList.add('confirm-draft-review');
-  }
-  if(!focus)action(overview,'Start Auto workflow',()=>{
-   if(workflowMode.value!=='auto'){
-    add('p','Choose Auto beside Send to run checks and create new local drafts without a pause.',overview,'muted');
-    if(window.focusDrydockMode)window.focusDrydockMode();else workflowMode.focus();return;
-   }
-   void runAutoWorkflow();
-  });
-  if(project.target==='local'&&!project.facts?.LocalCheckout&&project.facts?.Signals?.includes('HTML entry point (index.html)'))
-   action(overview,'Preview static site locally',()=>offerLocalStaticPreview());
-  action(overview,'Deployment files',()=>document.dispatchEvent(new CustomEvent('drydock:files-view',{detail:'deploy'})));
-  card.scrollIntoView({block:'nearest'});
+
  }
+ for(const eventName of ['drydock:workflow-changed','drydock:plan-memory-changed','drydock:target','drydock:repo','drydock:source-cleared','drydock:workspace-ready','drydock:workspace-reset','drydock:draft','drydock:drafts-changed','drydock:panel'])
+  document.addEventListener(eventName,renderDeploymentGuide);
+ renderDeploymentGuide();
  function targetNeedsReview(){return !!(targetReview&&targetReview===project.probe&&project.probe?.reachable&&!project.pending);}
  function nextLabel(at){
   const key=planKey(),choices=planChoices(key);
@@ -730,6 +798,16 @@
    add('span',value,line);
   };
   const facts=planFacts(key,choices);
+  if(typeof modelPlanEnabled==='function'&&modelPlanEnabled()){
+   const rows=modelProjectChoices();
+   const clear=document.getElementById('project-clear-memory');
+   if(clear)clear.hidden=rows.length===0&&!planNote(key);
+   if(rows.length)for(const c of rows)row(c.task,c.choice);
+   else add('p','No choices confirmed in Chat yet.',memorySummary,'muted');
+   row('Next','Continue with the model in Chat.');
+   memoryForm.hidden=!key;
+   return;
+  }
   const saved=Object.keys(choices).length+Object.keys(facts).length>0||!!planNote(key);
   const clear=document.getElementById('project-clear-memory');
   if(clear)clear.hidden=!saved;
@@ -810,6 +888,7 @@
  };
  function showGate(feature,stage){writeGuide(stage);}
  function wouldBlock(feature){
+  if(typeof modelPlanEnabled==='function'&&modelPlanEnabled()&&['files','tools','integrations'].includes(feature))return false;
   if(feature==='files'&&sequence()&&pendingDecision(planChoices(planKey())))return true;
   return Object.hasOwn(requiredStage,feature)&&rank(current())<rank(requiredStage[feature]);
  }
@@ -982,6 +1061,14 @@
    ...(key?{memory:{decisions:planChoices(key),note:planNote(key),brief:modelMemoryBrief(key,planChoices(key),phase)},task:pendingDecision(planChoices(key))?'':sequenceTask()?.title||''}:{})};
  }
  function taskMapSnapshot(){
+  if(typeof modelPlanEnabled==='function'&&modelPlanEnabled()){
+   const key=planKey(), saved=[...visibleServerDrafts().keys()];
+   const choices=modelProjectChoices().map((c,i)=>({id:'model-choice-'+i,title:c.task,value:c.choice,evidence:c.evidence,status:'confirmed'}));
+   const files=saved.map((path,i)=>({id:'model-file-'+i,title:path.split('/').at(-1),path,value:'Local draft',needs:['decisions'],status:'saved'}));
+   return {key,project:projectSourceLabel(),target:targetNames[project.target],repoFresh:true,isVerified:true,phase:'prepare',
+    tools:choices,memory:[],milestones:[],files,readyFiles:saved,focus:'',question:'',planReady:false,
+    modelMemory:choices.map(c=>c.title+': '+c.value).join('\n').slice(0,2400),note:planNote(key),revision:planningSourceRevision()};
+  }
   const key=project.repo?planKey():null, choices=planChoices(key), seq=sequence(key);
   const facts=planFacts(key,choices), focus=seq?decisionFocus(key,choices):'';
   const isVerified=!!project.probe?.reachable&&!project.pending;
@@ -1010,8 +1097,8 @@
    milestones:[...modelTaskNodes(key,choices,focus),...milestones],files,focus,question:(focus&&(projectConversation.question(JSON.stringify([key,focus]))||savedPlanningQuestion(key,focus,choices)))||(focus&&(factLabels[focus]|| (focus==='iac'?'Infrastructure tool':textByStep.find(step=>step.id===focus)?.title)))||'',planReady,readyFiles:[...draftSet.keys()],
    note:planNote(key),revision:planningSourceRevision()};
  }
- window.drydockWorkflow={confirmedIntegrationIDs,taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,acceptServerReuseChoice,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
- nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));writeGuide();});
+ window.drydockWorkflow={targetConfirmedForPlanning:()=>!targetNeedsReview(),confirmedIntegrationIDs,taskMapSnapshot,runAutoWorkflow,block,wouldBlock,chooseDelivery,render,chatContext,acceptTypedChoice,acceptServerReuseChoice,acceptExplicitPlanningChoice,activeBuildOptionLabels,composeDeployment,handlePlanBatch,acceptPlanningAnswer,offerPlanningAnswer,rememberPlanningQuestion,recordModelTask,lastPlanningQuestion:()=>{const key=planKey(),choices=planChoices(key);return savedPlanningQuestion(key,decisionFocus(key,choices),choices);},prepareDockerDrafts,prepareNextDraft,prepareTaskDraft:task=>{focusChat();return prepareNextDraft('',task);},captureTaskAnswer,saveTaskAnswer,memoryScope:()=>rank(current())>=rank('infrastructure')?planKey():null};
+ nextButton.addEventListener('click',()=>{document.dispatchEvent(new Event('drydock:close-setup'));document.dispatchEvent(new Event('drydock:continue-deployment'));});
  function focusChat(){selectWorkspaceTab('chat');}
  function promptForRepo(){
   focusChat();activeCard?.remove();
@@ -1212,7 +1299,13 @@
  render();
  document.dispatchEvent(new Event('drydock:workflow-changed'));
  document.addEventListener('drydock:aws-security',showAWSSecurity);
- document.addEventListener('drydock:continue-deployment',()=>writeGuide());
+ document.addEventListener('drydock:continue-deployment',()=>{
+  if(typeof modelPlanEnabled==='function'&&modelPlanEnabled()){
+   if(!lane.deployment.busy)void talk('deployment','Continue planning this project. Use the saved choices and give me one useful next step.',thread,{echo:false});
+   return;
+  }
+  writeGuide();
+ });
  document.addEventListener('drydock:review-connected-target',()=>{
   if(!project.probe?.reachable||project.pending)return;
   targetReview=project.probe;render();document.dispatchEvent(new Event('drydock:workflow-changed'));writeGuide();

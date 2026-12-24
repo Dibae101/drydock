@@ -23,9 +23,10 @@ type targetCommand struct {
 
 var targetCommands = []targetCommand{
 	{"system", "Operating system and architecture", "uname -srm", "uname -srm"},
+
 	{"disk", "Workspace disk usage", "df -h .", "df -h ."},
 	{"uptime", "System uptime", "uptime", "uptime"},
-	{"runtimes", "Find installed tools", "Check the selected target's PATH", `for tool in docker python3 node go java jenkins git Rscript cc make; do
+	{"runtimes", "Find installed tools", "Check the selected target's PATH", `for tool in docker python3 node go java git dotnet Rscript cc make; do
  if command -v "$tool" >/dev/null 2>&1; then printf '%s: found\n' "$tool"; else printf '%s: not found\n' "$tool"; fi
 done`},
 	{"docker-version", "Docker and Compose versions", "docker --version; docker compose version", `if command -v docker >/dev/null 2>&1; then
@@ -34,6 +35,11 @@ done`},
 else
  printf '%s\n' 'Docker CLI not found.'
 fi`},
+	{"jenkins-service", "Jenkins service status", "systemctl is-active jenkins", `if command -v systemctl >/dev/null 2>&1; then
+ if systemctl is-active --quiet jenkins; then printf '%s\n' 'Jenkins system service: active'; else printf '%s\n' 'Jenkins system service: not verified'; fi
+else
+ printf '%s\n' 'Jenkins system service: not verified'
+fi`},
 	{"docker-service", "Docker service status (Linux)", "systemctl is-active docker", `if command -v systemctl >/dev/null 2>&1; then
  systemctl is-active docker
 else
@@ -41,10 +47,19 @@ else
 fi`},
 }
 
+const setupPlatformScript = `LC_ALL=C
+test -r /etc/os-release || exit 1
+awk -F= '$1 == "ID" || $1 == "VERSION_ID" { gsub(/^"|"$/, "", $2); if ($2 ~ /^[a-zA-Z0-9._-]+$/) print $1 "=" $2 }' /etc/os-release
+printf 'ARCH='
+uname -m`
+
 type commandOutput struct {
-	Status string
-	Output string
+	Status   string
+	Output   string
+	ExitCode *int `json:",omitempty"`
 }
+
+type exactScriptExitKey struct{}
 
 type boundedTerminalWriter struct {
 	text      []byte
@@ -159,6 +174,28 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	reply := commandOutput{Status: "completed", Output: bounded.finish()}
+	if exact, _ := ctx.Value(exactScriptExitKey{}).(bool); exact {
+		if ctx.Err() != nil {
+			return commandOutput{}, ctx.Err()
+		}
+		if err == nil {
+			code := 0
+			reply.ExitCode = &code
+			return reply, nil
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code := exit.ExitCode()
+			if code > 0 && code < 255 {
+				reply.Status = "nonzero"
+				reply.ExitCode = &code
+				return reply, nil
+			}
+		}
+		// SSH exit 255 can mean transport loss, so never call it script failure.
+		return commandOutput{}, err
+	}
+
 	if err == nil {
 		return reply, nil
 	}
@@ -205,6 +242,9 @@ func registerTerminal(mux *http.ServeMux, execute func(context.Context, string, 
 				script = item.script
 				break
 			}
+		}
+		if in.ID == "setup-platform" && isSSHTarget(in.Target) {
+			script = setupPlatformScript
 		}
 		if script == "" {
 			http.Error(w, "Choose a read-only command from the list.", http.StatusBadRequest)

@@ -62,7 +62,7 @@ func registerDockerPreflight(mux *http.ServeMux, run dockerPreflightRunner) {
 		if !decodeLocalJSON(w, r, &in) {
 			return
 		}
-		if in.Target != "aws" && in.Target != "azure" {
+		if !isSSHTarget(in.Target) {
 			http.Error(w, "The Ubuntu package probe needs a selected SSH target.", 400)
 			return
 		}

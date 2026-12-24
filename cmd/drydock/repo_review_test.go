@@ -89,6 +89,8 @@ func TestSourceDiscoveryHandlesSingleFileAndNestedServices(t *testing.T) {
 	}{
 		{"resize_images.py", 10},
 		{"services/payments/pom.xml", 9},
+		{"API/API.csproj", 11},
+		{"global.json", 11},
 		{"services/payments/src/main/java/example/Payments.java", 10},
 		{"worker/src/entry.gleam", 10},
 		{".private/process.py", 0},
@@ -100,5 +102,31 @@ func TestSourceDiscoveryHandlesSingleFileAndNestedServices(t *testing.T) {
 		if rank := reviewSourceRank(tc.path); rank != tc.rank {
 			t.Errorf("%s rank %d, want %d", tc.path, rank, tc.rank)
 		}
+	}
+}
+
+func TestRequestedPublicCommitNeverFallsBackToHead(t *testing.T) {
+	pin := strings.Repeat("a", 40)
+	client := &http.Client{Transport: reviewTransport(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/repos/sample/project/commits/" + pin:
+			body = fmt.Sprintf("{\"sha\":%q}", pin)
+		case "/repos/sample/project/git/trees/" + pin:
+			body = `{"tree":[{"path":"README.md","type":"blob","mode":"100644"}]}`
+		case "/repos/sample/project/contents/README.md":
+			if r.URL.Query().Get("ref") != pin {
+				t.Error("source did not use exact pin")
+			}
+			body = `{"type":"file","encoding":"base64","size":5,"content":"aGVsbG8="}`
+		default:
+			t.Errorf("unexpected lookup, possibly default branch: %s", r.URL.Path)
+			return nil, fmt.Errorf("unexpected GitHub query")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	got, files, err := publicRepoExcerptsAt(httptest.NewRequest("GET", "http://127.0.0.1", nil), client, "sample/project", pin)
+	if err != nil || got != pin || len(files) != 1 {
+		t.Fatalf("%s %v %v", got, files, err)
 	}
 }

@@ -29,10 +29,11 @@ function preview(replies=[],readiness=async ids=>({results:ids.map(id=>({id,stat
   appendCodeBlock(card,content){card.preview=content;},
   async localPost(path,body){requests.push([path,body]);const i=replies.shift();if(i instanceof Error)throw i;if(typeof i==='function')return i(body);return i||{path:body.draftKind==='compose'?'deploy/compose.yml':'deploy/Dockerfile',content:'# review-only test fixture\n'};},
   writeServerDraft(path,text){if(files.has(path))throw Error('exists');files.set(path,text);},
+  writeAgentDraftBundle(drafts){for(const file of drafts)if(files.has(file.Path))throw Error('exists');for(const file of drafts)files.set(file.Path,file.Content);},
   renderDraftTree(){rendered++;},
  });
  vm.runInContext(flow,context);
- return {run:()=>vm.runInContext('prepareNextDraft()',context),auto:()=>vm.runInContext('runAutoWorkflow()',context),mode,files,cards,requests,form,project,
+ return {bundle:()=>vm.runInContext("prepareDockerDrafts('Prepare Docker files')",context),run:()=>vm.runInContext('prepareNextDraft()',context),auto:()=>vm.runInContext('runAutoWorkflow()',context),mode,files,cards,requests,form,project,
   button(label){const b=cards.at(-1).buttons.get(label);assert.ok(b,label);return b;},
   setReview(value){reviewed=value;},setPending(value){pending=value;},setChoice(value){choice=value;},setKey(value){key=value;},
   rendered:()=>rendered,
@@ -54,7 +55,7 @@ test('failure unlocks the composer and retry previews without saving; save and n
  p.button('Retry draft preview').run(); await settle();
  assert.equal(p.files.size,0);
  p.button('Save local draft').run(); assert.equal(p.files.size,1);
- p.button('Prepare next draft').run();await settle();
+ p.run('Prepare next draft');await settle();
  assert.deepEqual(p.requests.map(([path,body])=>[path,body.draftKind]),[
   ['/api/conversation','dockerfile'],['/api/conversation','dockerfile'],['/api/conversation','compose']
  ]);
@@ -108,4 +109,15 @@ test('Auto stops at a failed check and never saves when the exact target changes
  await other.auto();
  assert.equal(other.requests.length,1);
  assert.equal(other.files.size,0);
+});
+
+test('one Docker task saves both validated drafts without overwriting or approving a release',async()=>{
+ const p=preview();
+ await p.bundle();
+ assert.deepEqual([...p.files.keys()],['deploy/Dockerfile','deploy/compose.yml']);
+ assert.match(p.cards.at(-1).status.textContent,/Nothing was built or deployed/);
+ const failing=preview([null,new Error('model did not answer')]);
+ await failing.bundle();
+ assert.equal(failing.files.size,0);
+ assert.match(failing.cards.at(-1).status.textContent,/No new files were saved/);
 });
