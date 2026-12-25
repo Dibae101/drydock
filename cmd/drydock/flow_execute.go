@@ -56,6 +56,9 @@ func (p *flowProject) dispatch(in flowInput) error {
 	if p.Config.Goal != "analyze" && (p.Target == nil || !p.Target.Reachable) {
 		return errors.New("Choose a verified target first.")
 	}
+	if !cleanup && p.Config.Goal != "analyze" && p.connectionStatus() == "disconnected" {
+		return errOffline
+	}
 	if p.Snapshot == "" && p.Config.Goal != "setup" {
 		return errors.New("Add a repository or ZIP first.")
 	}

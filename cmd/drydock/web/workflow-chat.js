@@ -5,6 +5,7 @@ function workflowIntent(message){
  const raw=message.trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
  if(!raw||raw.includes('://')||/[\r\n]/.test(message))return null;
  let s=raw.replace(/^(?:hey )?drydock[, ]+/,'').replace(/^(?:can|could|would) you /,'').replace(/^please /,'').replace(/ please$/,'').replace(/^\//,'');
+ if(/^(?:is (?:my |the )?(?:ssh |linux )?(?:server|target) (?:still )?(?:online|up|connected|reachable|running|down)|(?:check|verify|recheck|test) (?:my |the )?(?:server|ssh|target) (?:connection|status)|server status)$/.test(s))return {view:'connections'};
  const checks={
   'disk space':'disk','disk usage':'disk','disk':'disk','df -h .':'disk','df -h':'disk',
   'system info':'system','operating system':'system','uname -srm':'system','uptime':'uptime',

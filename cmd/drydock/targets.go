@@ -241,7 +241,7 @@ func registerTargets(mux *http.ServeMux) {
 			http.Error(w, "choose local, server, aws or azure", 400)
 			return
 		}
-		// Explicit web UI click, with a same-origin header; no cross-site probes.
+		// Require the workspace header for manual checks and bound refreshes.
 		if r.Header.Get("X-Drydock-Check") != "readiness" {
 			http.Error(w, "readiness action required", 403)
 			return
@@ -257,6 +257,16 @@ func registerTargets(mux *http.ServeMux) {
 			scope, auth := r.URL.Query().Get("profile"), r.URL.Query().Get("auth")
 			if scope != "" && (!profileScopePattern.MatchString(scope) || auth != "agent" && auth != "key") {
 				http.Error(w, "invalid SSH profile check", http.StatusBadRequest)
+				return
+			}
+			if r.URL.Query().Get("mode") == "connection" {
+				if scope == "" {
+					http.Error(w, "a saved SSH profile is required", http.StatusBadRequest)
+					return
+				}
+				s.SSHScope, s.SSHAuth = scope, auth
+				detail := pingSSH(ctx, &s)
+				jsonReply(w, sshObservation{CheckedAt: time.Now().UTC(), Reachable: detail == "", Detail: detail})
 				return
 			}
 			configured, err := sshCheck(ctx, &s, scope, auth)

@@ -1,17 +1,10 @@
 /* Shared affordances. Keep native summary/select activation and keyboard behavior. */
-#project-workspace{
- --disclosure-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23536174' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-:root[data-theme=dark] #project-workspace{
- --select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' fill='none' stroke='%23aab9cc' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
 #project-workspace select{
- appearance:none;font:inherit;font-size:13px;color:var(--ink);
- background:var(--panel) var(--select-chevron,var(--disclosure-chevron)) right 9px center/17px no-repeat;
+ appearance:auto;font:inherit;font-size:13px;color:var(--ink);
+ background-color:var(--panel);
  border:1px solid var(--border);border-radius:8px;min-height:36px;max-width:100%;
- padding:5px 32px 5px 9px;cursor:pointer
+ padding:5px 9px;cursor:pointer
 }
-#project-workspace select:dir(rtl){background-position:left 9px center;padding:5px 9px 5px 32px}
 #project-workspace select:hover:not(:disabled){border-color:var(--secondary)}
 #project-workspace select:disabled{opacity:.65;cursor:default}
 #project-workspace select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -24,16 +17,16 @@
 #project-workspace :is(.setup-references,.chat-code)>summary::before{content:none}
 #project-workspace details:not(.side-chat-menu)>summary::after{
  content:"";position:absolute;inset-inline-end:8px;inset-block-start:50%;
- inline-size:17px;block-size:17px;transform:translateY(-50%);
- background:var(--secondary);mask:var(--disclosure-chevron) center/contain no-repeat;
+ inline-size:7px;block-size:7px;transform:translateY(-65%) rotate(45deg);
+ border:solid var(--secondary);border-width:0 1.5px 1.5px 0;
  pointer-events:none
 }
-#project-workspace details[open]:not(.side-chat-menu)>summary::after{transform:translateY(-50%) rotate(180deg)}
+#project-workspace details[open]:not(.side-chat-menu)>summary::after{transform:translateY(-35%) rotate(225deg)}
 #project-workspace details:not(.side-chat-menu)>summary:hover{background-color:var(--hover)}
 #project-workspace details:not(.side-chat-menu)>summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 #project-workspace #panel-project .project-disclosure{min-block-size:40px;padding-block:8px;padding-inline-end:34px}
 #project-workspace .setup-references>summary{min-block-size:42px}
 @media (forced-colors:active){
  #project-workspace select{appearance:auto;background-image:none;padding-inline:9px}
- #project-workspace details:not(.side-chat-menu)>summary::after{background:ButtonText;forced-color-adjust:none}
+ #project-workspace details:not(.side-chat-menu)>summary::after{border-color:ButtonText;forced-color-adjust:none}
 }

@@ -1,6 +1,12 @@
 'use strict';
 
 const workflowIcons={
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
+ collapse:'M8 3h13v13M3 8h13v13H3zM6 14.5h7',
+ trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
+ plus:'M5 12h14m-7-7v14',
+ review:'M5 4h14v16H5zM8 9h8m-8 5h5',
+ projects:'M3 6h7l2 2h9v12H3zM3 10h18',
  terminal:'M4 6l6 6-6 6m9 0h7',
  logs:'M4 5h16M4 12h16M4 19h10',
  progress:'M4 6l2 2 4-4m3 2h7M4 13l2 2 4-4m3 2h7M4 20h16',
@@ -26,7 +32,7 @@ function workflowIcon(parent,name){
 }
 
 function createWorkflowCards(ctx){
- const {$,main,row,button,title,text,small,group,field,date,api,panel,notice,send,get,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat}=ctx;
+ const {$,main,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat}=ctx;
  const names={progress:'Workflow roadmap',logs:'Run history',terminal:'Terminal',settings:'Settings',connections:'Connections',cloud:'Cloud & servers',aws:'Amazon Web Services',azure:'Microsoft Azure',ssh:'Linux server',tools:'Tools & skills',models:'Language model',projects:'Projects',files:'Project files',errors:'Troubleshooting',review:'Pending review',connectors:'Registered operations',help:'What can I ask?'};
  let current=null,checks=[],controllers=new Set(),accounts={},intent=0;
  const bindings=t=>t.target==='local'?{target:t.target}:{target:t.target,auth:t.sshAuth,profile:t.sshScope};
@@ -127,7 +133,11 @@ function createWorkflowCards(ctx){
    if(result.Status!=='completed')throw Error('The check returned '+result.Status+'. Check the target and command output.');
    status.textContent='Completed';status.classList.add('fw-good');
   }catch(e){
-   if(!abort.signal.aborted){status.textContent='Check failed';trouble(receipt,e.message);}
+   if(!abort.signal.aborted){
+    status.textContent='Check failed';
+    if(t.target!=='local')await recheck();
+    if(!abort.signal.aborted)trouble(receipt,health.value.detail||e.message);
+   }
   }finally{
    controllers.delete(abort);
    if(receipt.isConnected&&receipt.getBoundingClientRect().top<thread.getBoundingClientRect().bottom+60)receipt.scrollIntoView({block:'nearest'});
@@ -139,7 +149,8 @@ function createWorkflowCards(ctx){
   const mount=add('div','',body,'fw-shell-space');mount.hidden=true;
   const note=small(body,'Private shell · Only you can type here. Input and output stay out of the conversation and model requests.');
   const start=button(actions,t&&t.target!=='local'?'Open private SSH shell':'Open private local shell',async()=>{
-   await openWorkflowShell(mount,t);
+   if(t)await health.requireConnection();
+   try{await openWorkflowShell(mount,t);}catch(e){if(t)void recheck();throw e;}
    stop.hidden=!manualShellActive;
    if(manualShellActive)note.textContent='Private session · Hiding this card leaves the shell open. End it here when finished.';
   });
@@ -161,6 +172,7 @@ function createWorkflowCards(ctx){
    return;
   }
   fact(body,'Read-only checks',targetLabel(t));
+  connectionLine(body);
   const loading=small(body,'Loading commands…');
   const commands=await read('/api/terminal/commands');
   if(!body.isConnected)return;
@@ -175,10 +187,19 @@ function createWorkflowCards(ctx){
   const run=button(actions,'Run check',async()=>{
    const now=get()?.Target;
    if(!now||JSON.stringify(bindings(now))!==JSON.stringify(bindings(t)))throw Error('The SSH profile or target changed. Open Terminal to refresh.');
+   await health.requireConnection();
+   if(!host.isConnected)return;
    await runCheck(selected(),t,host);
   },'primary');
   const footer=row(body);go(footer,'logs');button(footer,'Change target',chooseTarget);
   shellControls(body,t);
+  if(t.target!=='local'){
+   run.classList.add('fw-remote-action');
+   if(['disconnected','unverified'].includes(health.value.status)){
+    run.setAttribute('aria-disabled','true');
+    run.title='Use Check now to verify SSH before running this action.';
+   }
+  }
   if(check&&selected()?.ID===check)run.click();
  }
  function model(body){
@@ -193,8 +214,9 @@ function createWorkflowCards(ctx){
  function connections(body){
   const t=get()?.Target;
   model(body);
-  fact(body,'Workflow target',targetLabel(t),t?.reachable);
-  if(t)small(body,'Checked '+new Date(t.checkedAt).toLocaleString()+' · '+t.cpu+' CPUs · '+t.ramGiB.toFixed(1)+' GiB RAM · '+t.diskGiB.toFixed(1)+' GiB disk free');
+  fact(body,'Workflow target',targetLabel(t));
+  connectionLine(body);
+  if(t)small(body,'Capacity checked '+new Date(t.checkedAt).toLocaleString()+' · '+t.cpu+' CPUs · '+t.ramGiB.toFixed(1)+' GiB RAM · '+t.diskGiB.toFixed(1)+' GiB disk free');
   for(const id of ['aws','azure'])fact(body,names[id],accounts[id]?.message||'No check in this session',accounts[id]?.ok);
   inventory(body);
   const actions=row(body);go(actions,'cloud');go(actions,'models');go(actions,'connectors');button(actions,'Choose target',chooseTarget);
@@ -279,7 +301,9 @@ function createWorkflowCards(ctx){
    });
    if(item.Check&&work?.Target)targetCheck=button(actions,'Check on target',async()=>{
     if(get()?.ID!==work.ID||get()?.Version!==work.Version)throw Error('The project changed. Refresh the tool and try again.');
-    const r=await api('tool-check',{ID:work.ID,Version:work.Version,Name:item.ID});
+    await health.requireConnection();
+    if(!actions.isConnected)return;
+    const r=await api('tool-check',{ID:work.ID,Version:work.Version,Name:item.ID}).catch(err=>{if(get()?.ID===work.ID)void recheck();throw err;});
     if(get()?.ID!==work.ID||get()?.Version!==work.Version)return;
     summary(item.Label+' · '+targetLabel(work.Target),r.Output);
     if(actions.isConnected){proof.replaceChildren();text(proof,r.Output).scrollIntoView({block:'nearest'});}
@@ -332,7 +356,7 @@ function createWorkflowCards(ctx){
    case 'connectors':inventory(body);button(body,'Manage connectors',()=>panel('connectors'));break;
    case 'models':model(body);text(body,'The model reads shared project evidence and proposes workflow changes. Add or test credentials in the private provider form.');button(body,'Configure provider',()=>panel('models'),'primary');break;
    case 'settings':{
-    model(body);fact(body,'Target',targetLabel(state?.Target));
+    model(body);fact(body,'Target',targetLabel(state?.Target));connectionLine(body,true);
     fact(body,'Scope',state?.Config.Goal||'No project yet');
     if(state)fact(body,'Source sharing',state.SourceShare?'Filtered text enabled':'Private');
     const actions=row(body);
@@ -345,6 +369,7 @@ function createWorkflowCards(ctx){
    }
    case 'ssh':{
     fact(body,'Current target',targetLabel(state?.Target));
+    connectionLine(body);
     text(body,'Use a dedicated Linux account and an SSH agent or a local key file. Keep the private key on this computer.');
     small(body,'Compare the host fingerprint with your provider console or administrator before trusting it. If it changes, stop and verify why. Grant sudo only for the approved setup.');
     const actions=row(body);button(actions,'Connect with SSH',ssh,'primary');link(actions,'OpenSSH guide','https://man.openbsd.org/ssh_config');go(actions,'connections');break;
@@ -363,9 +388,10 @@ function createWorkflowCards(ctx){
     if(state?.Review){title(body,state.Review.Title);text(body,state.Review.Detail);ctx.nextButton(body);}
     else{text(body,'No decision is waiting for approval.');go(body,'progress');}break;
    case 'errors':{
+    connectionLine(body);
     const failed=state?.Steps?.filter(s=>['blocked','failed','unknown','restored'].includes(s.State))||[];
     for(const s of failed){title(body,s.Title);trouble(body,s.Detail);}
-    if(!failed.length){text(body,'No failed or blocked workflow steps are recorded. Check the latest operation for details.');go(body,'logs');}
+    if(!failed.length){text(body,'No failed or blocked workflow steps are recorded.');go(body,'logs');}
     break;
    }
    case 'help':{
@@ -400,6 +426,7 @@ function createWorkflowCards(ctx){
   if(view==='dark'||view==='light'){theme(view);return open('settings',{query:options.query});}
   if(view==='local')return connectLocal();
   if(!Object.hasOwn(names,view))return;
+  if(['connections','ssh','errors'].includes(view))void health.check();
   notice();
   if(current?.request.view==='terminal')detachWorkflowShell();
   intent++;
@@ -408,6 +435,7 @@ function createWorkflowCards(ctx){
   const container=document.createElement('div');container.className='fw-chat-result';
   if(request.query)showMessage(container,'user',request.query,{follow:false});
   const card=add('section','',container,'fw-inspector');
+  card.dataset.view=view;
   const head=row(card,'fw-card-head');
   const label=title(head,names[view]);workflowIcon(label,view==='aws'||view==='azure'?'cloud':view);
   const guide=({azure:'cloud',aws:'cloud',ssh:'target',connectors:'tools'})[view]||view;
@@ -416,8 +444,17 @@ function createWorkflowCards(ctx){
   const body=add('div','',card,'fw-card-content');
   current={container,request,body};
   renderChat();
-  const top=card.getBoundingClientRect().top-thread.getBoundingClientRect().top;
-  thread.scrollTop=Math.min(chatRegionEnd(thread,main),Math.max(0,thread.scrollTop+top-16));
+  function reveal(){
+   if(current?.container!==container)return;
+   const top=card.getBoundingClientRect().top-thread.getBoundingClientRect().top;
+   thread.scrollTop=Math.min(chatRegionEnd(thread,main),Math.max(0,thread.scrollTop+top-16));
+  }
+  reveal();
+  requestAnimationFrame(reveal);
+  // Keep the heading visible if the window resizes while the card is opening.
+  const viewport=new ResizeObserver(reveal);
+  viewport.observe(thread);
+  setTimeout(()=>viewport.disconnect(),500);
  }
  return {open,close,reset,refresh,trouble,stage,theme,history,get context(){return current?{View:current.request.view,ViewTool:current.selectedTool||''}:{};},get active(){return !!current;},get intent(){return intent;}};
 }

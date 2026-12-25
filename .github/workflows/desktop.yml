@@ -19,7 +19,7 @@ jobs:
             arch: arm64
             flag: --mac --arm64
             exe: drydock
-          - runner: macos-15
+          - runner: macos-15-intel
             os: darwin
             arch: amd64
             flag: --mac --x64
@@ -67,6 +67,25 @@ jobs:
         run: |
           npm ci
           npm run package -- ${{ matrix.flag }}
+      - name: Smoke-test the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output=desktop/warehouse-smoke.zip HEAD:examples/warehouse Dockerfile README.md src
+          if [[ "${{ matrix.os }}" == windows ]]; then
+            executable=desktop/dist/win-unpacked/Drydock.exe
+          else
+            executable=$(find desktop/dist -type f -path '*/Drydock.app/Contents/MacOS/Drydock' -print -quit)
+          fi
+          test -f "$executable"
+          node desktop/check-package.cjs "$executable" desktop/warehouse-smoke.zip desktop/package-screens "${{ matrix.arch }}"
+      - name: Save packaged UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-screens-${{ matrix.os }}-${{ matrix.arch }}
+          path: desktop/package-screens/*.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: drydock-${{ matrix.os }}-${{ matrix.arch }}
@@ -86,6 +105,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: desktop-assets
+          pattern: drydock-*
           merge-multiple: true
       - name: Publish preview release
         env:

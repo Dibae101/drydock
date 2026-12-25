@@ -67,6 +67,7 @@ function showSSHKeyLoadingGuide(parent){
  const loadedProfiles=new Set();
  let chatGuide=null;
  let testing=false,profileSequence=0;
+ let liveHealth=null;
  let savedProfiles=new Map(), profileStatus=new Map(), savedViews=new Map();
  const savedStatus=document.createElement('p');
  savedStatus.id='ssh-saved-profile-status';savedStatus.setAttribute('role','status');savedStatus.setAttribute('aria-atomic','true');
@@ -100,7 +101,9 @@ function showSSHKeyLoadingGuide(parent){
   newLabel.textContent=profile?.Saved?'Replace saved profile':'Set up a server';
   updateNext();
   if(!profile&&!status)return;
-  const verified=!!(!testing&&profile?.Saved&&savedViews.get(target)?.Scope===profile.Scope&&project.target===target&&project.probe?.reachable&&!project.pending);
+  const binding=liveHealth?.binding;
+  const live=binding?.Target===target&&binding.Profile===profile?.Scope&&binding.Auth===profile?.Auth?liveHealth:null;
+  const verified=!!(!testing&&profile?.Saved&&!project.pending&&(live?live.status==='connected':savedViews.get(target)?.Scope===profile.Scope&&project.target===target&&project.probe?.reachable));
   savedCard.dataset.connected=String(verified);
   if(profile?.Saved){
    const head=add('div','',savedCard,'ssh-saved-head');
@@ -114,7 +117,7 @@ function showSSHKeyLoadingGuide(parent){
    }
    const address=profile.Host.includes(':')?'['+profile.Host+']':profile.Host;
    add('p',profile.User+'@'+address+':'+profile.Port,savedCard,'ssh-profile-destination');
-   savedStatus.textContent=status||(verified?'Connection verified.':'Not checked in this session.');
+   savedStatus.textContent=(!testing&&live&&(live.detail||(live.status==='checking'?'Checking SSH…':'SSH verified at '+new Date(live.checkedAt).toLocaleTimeString()+'.')))||status||(verified?'Connection verified.':'Not checked in this session.');
    savedCard.append(savedStatus);
    const controls=add('div','',savedCard,'ssh-saved-actions');
    const check=action(controls,testing?'Testing connection…':'Test connection',()=>runConnection(target,profile));
@@ -198,13 +201,13 @@ function showSSHKeyLoadingGuide(parent){
    tell(verification);
    if(status){
     status.classList.add('ssh-connection-result');
-    status.textContent='✓ Connected. '+verification;
+    status.textContent='✓ Checked at '+new Date(report.checkedAt).toLocaleTimeString()+'. '+verification;
    }
    const receipt=recheck?null:showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
    if(receipt)receipt.dataset.origin='notice';
    if(status){
     const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
-    if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';}
+    if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';badge.dataset.target=target;}
    }
    if(inline){
     const next=action(receipt,'Continue with this server',()=>{
@@ -264,7 +267,25 @@ function showSSHKeyLoadingGuide(parent){
   box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
   box.scrollIntoView({block:'nearest'});
  });
- document.addEventListener('drydock:target',()=>renderSavedProfile(platform.value));
+ document.addEventListener('drydock:health',({detail})=>{
+  liveHealth=detail;
+  renderSavedProfile(platform.value);
+ });
+ document.addEventListener('drydock:target',({detail})=>{
+  if(detail.report?.connection){
+   profileStatus.set(detail.target,detail.report.gaps[0]);
+   for(const badge of document.querySelectorAll('.ssh-inline-state[data-verified=true]')){
+    if(badge.dataset.target!==detail.target)continue;
+    badge.textContent=detail.report.connection==='disconnected'?'Disconnected':'Not verified';
+    delete badge.dataset.verified;
+    const receipt=badge.closest('.ssh-inline-guide')?.querySelector('.ssh-connection-result');
+    if(receipt)receipt.textContent=detail.report.gaps[0];
+   }
+  }else if(detail.report?.reachable&&savedViews.get(detail.target)?.Scope===detail.report.sshScope){
+   profileStatus.delete(detail.target);
+  }
+  renderSavedProfile(platform.value);
+ });
  document.addEventListener('drydock:workspace-ready',()=>renderSavedProfile(platform.value));
  // The card reflects only checks done in this session, not a prior connection.
  form.addEventListener('input',inputsChanged);

@@ -238,7 +238,15 @@ func (p *flowProject) contextFor(message string, turn *flowTurn) ([]chatTurn, []
 	}
 	data := map[string]any{"repository": p.Repo, "revision": p.Revision, "settings": p.Config, "decisions": lastFlow(p.Decisions, 14), "components": p.Components[:min(40, len(p.Components))], "possibleInputs": p.Required, "workflow": p.Steps, "status": p.Status, "running": p.Active, "recentConversation": history, "evidence": sent, "sourceFiles": len(p.Files), "sourceTextAllowed": p.SourceShare, "includedSections": len(sent), "eligibleSections": len(parts), "privateOrUnindexedReferences": len(p.References) - sharedFlowRefs(p.References)}
 	if t := p.Target; t != nil {
-		data["machine"] = map[string]any{"os": t.OS, "arch": t.Architecture, "ramGiB": t.RAMGiB, "tools": t.Tools, "checkedAt": t.CheckedAt, "gaps": t.Gaps}
+		machine := map[string]any{"os": t.OS, "arch": t.Architecture, "ramGiB": t.RAMGiB, "tools": t.Tools, "checkedAt": t.CheckedAt, "gaps": t.Gaps}
+		if isSSHTarget(t.Target) {
+			machine["connection"] = p.connectionStatus()
+			if p.live != nil && p.live.target == t {
+				machine["connectionCheckedAt"] = p.live.CheckedAt
+				machine["connectionDetail"] = p.live.Detail
+			}
+		}
+		data["machine"] = machine
 	}
 	var activity []string
 	for _, item := range lastFlow(p.Events, 8) {
@@ -272,7 +280,7 @@ func (p *flowProject) contextFor(message string, turn *flowTurn) ([]chatTurn, []
 		data["availableSource"] = names
 	}
 	encoded, _ := json.Marshal(data)
-	prompt := flowPrompt + " Drydock shows in-chat cards. For a request to see a workspace view, set optional DRYDOCK_PLAN key View to one of " + strings.Join(flowViews, ", ") + ". A card cannot execute or approve anything. Use progress for the visual roadmap, tool placement and milestones, logs for run activity, terminal for read-only checks and connections for model, target and cloud status. Private shells and cloud sessions are local. Do not guess their state. Tool catalog names and project signals are hints, never proof of installation. For the tools card you may provide ViewTool as a single exact toolCatalog ID. Use Tools (array of preferred setup tool IDs) for explicit host package requests only. Preserve current choices and use the dedicated CI, Docker, Monitor, Logs fields for those features. Tool installation support is limited to hostInstallers or explicitly registered operations. Use toolGuidance to identify needed evidence and limit executable task drafts to registeredOperations. If the requested adapter is missing, explain how to connect it. Do not dump internal metadata."
+	prompt := flowPrompt + " Drydock shows in-chat cards. For a request to see a workspace view, set optional DRYDOCK_PLAN key View to one of " + strings.Join(flowViews, ", ") + ". A card cannot execute or approve anything. Use progress for the visual roadmap, tool placement and milestones, logs for run activity, terminal for read-only checks and connections for model, target and cloud status. For SSH use only machine.connection for current connectivity. Capacity, past verified steps and conversation are historical. If disconnected or unverified, suggest checking Connections before server actions. Private shells and cloud sessions are local. Do not guess their state. Tool catalog names and project signals are hints, never proof of installation. For the tools card you may provide ViewTool as a single exact toolCatalog ID. Use Tools (array of preferred setup tool IDs) for explicit host package requests only. Preserve current choices and use the dedicated CI, Docker, Monitor, Logs fields for those features. Tool installation support is limited to hostInstallers or explicitly registered operations. Use toolGuidance to identify needed evidence and limit executable task drafts to registeredOperations. If the requested adapter is missing, explain how to connect it. Do not dump internal metadata."
 	if turn.Skill != "" {
 		prompt += " Use the selected Jenkins skill for relevant guidance. Distinguish controller readiness from a verified build. For a connected Jenkins build use registeredJenkinsBuild.Job exactly, with its version and test requirements. Never invent a job name. Explain any conflict with an explicit project choice. If buildProof exists, explain failed or unknown checks first and do not repeat an uncertain job. Cite the skill and project evidence where relevant."
 	}

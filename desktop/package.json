@@ -1,6 +1,6 @@
 {
   "name": "drydock-desktop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "Drydock local-first DevOps workspace",
   "author": "Drydock",
@@ -57,7 +57,8 @@
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",

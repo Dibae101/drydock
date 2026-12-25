@@ -7,7 +7,7 @@
   const b=add('button',label,parent,'fw-btn '+cls);
   b.type='button';
   b.addEventListener('click',async()=>{
-   if(b.disabled)return;
+   if(b.disabled||b.getAttribute('aria-disabled')==='true')return;
    b.disabled=true;
    try{await fn(b);}catch(err){notice(err.message||'The operation did not finish.')}finally{b.disabled=false;}
   });
@@ -15,6 +15,7 @@
  }
  const switchMode=next=>{localStorage.setItem(mode,next);location.reload();};
  if(localStorage.getItem(mode)==='classic'){
+  watchClassicTarget();
   $('panel-project').prepend(button($('panel-project'),'Open workflow workspace',()=>switchMode('workflow'),'primary'));
   return;
  }
@@ -24,6 +25,7 @@
  const api=(Action,fields={},signal)=>localPost('/api/workflow',{Action,...fields},signal);
  const main=add('div','',thread,'fw-chat');
  const defaultRail=add('div','',$('panel-map'),'fw-rail');
+ const serverPanel=add('div','',$('panel-status'),'fw-server-panel');
  const defaultFiles=add('div','',$('panel-files'),'fw-files');
  const defaultProjects=add('div','',$('panel-project'),'fw-projects');
  const picker=document.querySelector('[data-panel-toggle="map"]');
@@ -79,12 +81,14 @@
  function actionState(next,first=false){
   if(next.ID!==selected||(!first&&state?.Seq>=next.Seq))return;
   const prev=state;state=next;
+  health.select(state.ID,state.Target);
+  if(first||prev?.Target?.checkedAt!==state.Target?.checkedAt)syncStandalone(project.probe);
+  if(prev?.ID===next.ID&&prev?.Active&&!next.Active&&['failed','unknown','blocked'].includes(next.Status))void health.check({invalidate:true});
   render(first||prev?.Version!==state.Version);
   if(state.Config.Warehouse&&(first||prev?.Active!==state.Active||prev?.Status!==state.Status)){
    defaultRail.querySelector('li:is([data-state=running],[data-state=review],[data-state=unknown],[data-state=restored],[data-state=blocked])')?.scrollIntoView({block:'nearest'});
   }
-  if(first)followWorkflowChat();
-  renderTarget();
+  if(first&&!views.active)followWorkflowChat();
   if(prev?.Active&&!state.Active&&state.Review&&!views.active&&window.innerWidth>850)panel('map');
  }
  async function poll(id,signal){
@@ -119,6 +123,10 @@
  }
  async function act(name,params={},expected=state){
   if(!expected||expected.ID!==selected)throw Error('Choose a project first.');
+  if(['review','approve'].includes(name)&&expected.Config.Goal!=='analyze'&&expected.Review?.Kind!=='destroy'){
+   await health.requireConnection(name==='approve');
+   if(selected!==expected.ID)throw Error('The project changed. Check the selected workflow.');
+  }
   const next=await api(name,{ID:expected.ID,Version:expected.Version,...params});
   actionState(next);
   return next;
@@ -166,7 +174,9 @@
   const fromMap=views.context.View==='progress';
   await ensure();
   const base=state;
-  const next=await act('target',{Target:report.target,Profile:report.sshScope||'',Auth:report.sshAuth||''},base);
+  let next;
+  try{next=await act('target',{Target:report.target,Profile:report.sshScope||'',Auth:report.sshAuth||''},base);}
+  catch(err){if(selected===base.ID)void health.check({invalidate:true});throw err;}
   if(selected!==base.ID)return;
   if(fromMap&&!views.active)views.open('progress');
   else if(!fromMap&&window.innerWidth>850)panel('map');
@@ -197,28 +207,108 @@
    targetIntent=false;target(detail.report).catch(e=>notice(e.message));
   }
  });
+ const health=watchTargetHealth({
+  probe:(binding,signal)=>api('connection',binding,signal),
+  change(value,binding){
+   renderTarget();
+   const p=project.probe;
+   if(binding&&['disconnected','unverified'].includes(value.status)&&!project.pending&&p?.sshScope===binding.Profile&&p.sshAuth===binding.Auth&&project.target===binding.Target)
+    showWaterfall(binding.Target,{reachable:false,connection:value.status,gaps:[value.detail]});
+   document.dispatchEvent(new CustomEvent('drydock:health',{detail:{...value,binding}}));
+  }
+ });
+ refreshTargetOnWake(health);
+ // The cloud sidebar can test an SSH profile before the user selects it for
+ // the workflow. Let its monitor hand off to the project when they match.
+ const syncStandalone=watchClassicTarget(t=>state?.Target?.target===t.target&&state.Target.sshScope===t.sshScope&&state.Target.sshAuth===t.sshAuth);
+
+ function recheck(){return health.check({invalidate:true});}
+ function healthText(){
+  const {status}=health.value;
+  return ({connected:'Connected',disconnected:'Disconnected',checking:'Checking SSH…',unverified:'Not verified'})[status]||'';
+ }
+ function connectionLine(parent,compact=false){
+  if(!state?.Target||state.Target.target==='local')return;
+  const box=add('div','',parent,'fw-health'+(compact?' compact':''));
+  const line=row(box);
+  add('span','',line,'fw-health-label');
+  small(line,'');
+  const b=button(line,compact?'Details':'Check now',compact?targetStatus:recheck,'plain');
+  b.classList.add('fw-health-action');
+  if(!compact)small(box,'').classList.add('fw-health-detail');
+  paintHealth(box);
+ }
+ function paintHealth(box){
+  const h=health.value;
+  box.dataset.health=h.status;
+  box.querySelector('.fw-health-label').textContent=healthText();
+  box.querySelector('.fw-sub').textContent=h.checkedAt?date(h.checkedAt):'';
+  const detail=box.querySelector('.fw-health-detail');
+  if(detail){detail.textContent=h.detail;detail.hidden=!h.detail;}
+ }
  function renderTarget(){
-  const t=state?.Target,b=$('status-target');
-  b.dataset.connection=t?'verified':'no-target';
-  b.title=t?'Show workflow target':'Choose target';b.setAttribute('aria-label',b.title);
+  const t=state?.Target,b=$('status-target'),h=health.value;
+  const local=t?.target==='local',ok=local||h.status==='connected';
+  b.dataset.connection=!t?'no-target':ok?'verified':h.status;
+  const label=local?'Local':healthText();
+  for(const control of document.querySelectorAll('.fw-remote-action')){
+   const blocked=['disconnected','unverified'].includes(h.status);
+   control.setAttribute('aria-disabled',String(blocked));
+   control.title=blocked?'Use Check now to verify SSH before running this action.':'';
+  }
+  b.title=t?targetNames[t.target]+' · '+label+(h.detail?' — '+h.detail:''):'Choose target';
+  b.setAttribute('aria-label',b.title);
   $('status-target-text').textContent=t?targetNames[t.target]:'Choose target';
   $('status-connection-text').hidden=!t;
-  $('status-connection-text').textContent=t?'Checked '+date(t.checkedAt):'';
+  if($('status-connection-text').textContent!==label)$('status-connection-text').textContent=label;
+  for(const box of document.querySelectorAll('.fw-health'))paintHealth(box);
+  for(const step of document.querySelectorAll('.fw-map [data-step="infra"]')){
+   if(!t||local)continue;
+   step.dataset.health=h.status;
+   const status=step.querySelector('.fw-map-status');
+   status.textContent=healthText();
+   step.querySelector('.fw-map-pick').setAttribute('aria-label','Infrastructure · '+targetNames[t.target]+' · '+healthText()+'. Show details');
+  }
+  if(serverPanel.dataset.key===[state?.ID,state?.Seq].join(':'))return;
+  serverPanel.dataset.key=[state?.ID,state?.Seq].join(':');
+  serverPanel.replaceChildren();
+  if(t)targetDetails(serverPanel);
+  else{small(serverPanel,'Select a machine to check its connection.');button(serverPanel,'Choose server',chooseTarget,'primary');}
+ }
+ function targetDetails(body){
+  const t=state.Target;
+  title(body,targetNames[t.target]);
+  connectionLine(body);
+  const report=add('div','',body,'fw-capacity');
+  small(report,'Capacity checked '+new Date(t.checkedAt).toLocaleString());
+  text(report,[t.os,t.architecture].filter(Boolean).join(' · '));
+  small(report,t.cpu+' CPUs · '+t.ramGiB.toFixed(1)+' GiB RAM · '+t.diskGiB.toFixed(1)+' GiB disk free');
+  for(const gap of t.gaps||[])small(report,gap);
+  const controls=row(body);
+  if(!labOpen()&&!state.Active)button(controls,'Change target',chooseTarget);
+  if(!state.Active)button(controls,'Check capacity',async()=>{
+   const base=state;
+   try{
+    await act('target',{Target:t.target,Profile:t.sshScope||'',Auth:t.sshAuth||''},base);
+    if(modal.open&&selected===base.ID)targetStatus();
+   }catch(err){if(selected===base.ID)void recheck();throw err;}
+  });
  }
  function targetStatus(){
-  const t=state?.Target;
-  if(!t)return chooseTarget();
-  const body=dialog('Workflow target');
-  text(body,targetNames[t.target]+' · '+t.os+' · '+t.architecture);
-  text(body,t.cpu+' CPUs · '+t.ramGiB.toFixed(1)+' GiB RAM · '+t.diskGiB.toFixed(1)+' GiB disk free');
-  small(body,'Checked '+new Date(t.checkedAt).toLocaleString());
-  for(const gap of t.gaps||[])text(body,gap);
-  const controls=row(body);
-  if(!labOpen())button(controls,'Change target',chooseTarget);
-  button(controls,'Verify again',async()=>{await target(t);targetStatus();},'primary');
+  if(!state?.Target)return chooseTarget();
+  targetDetails(dialog('Workflow target'));
+  void health.check();
  }
  for(const id of ['status-target','show-server-status'])$(id).addEventListener('click',e=>{e.stopImmediatePropagation();targetStatus();},true);
- document.addEventListener('drydock:target',renderTarget);
+ document.addEventListener('drydock:target',({detail})=>{
+  renderTarget();
+  if(!detail.pending&&detail.target===state?.Target?.target&&!detail.report?.connection)void recheck();
+ });
+ document.addEventListener('drydock:panel',({detail})=>{if(detail==='status')void health.check();});
+ document.querySelector('[data-panel-toggle="status"]')?.addEventListener('click',()=>{if(!$('panel-status').hidden)void health.check();});
+ document.addEventListener('drydock:ssh-draft',renderTarget);
+ document.addEventListener('drydock:ssh-profile-forgotten',()=>void recheck());
+ document.addEventListener('drydock:check-failed',()=>void recheck());
  function chooseTarget(){
   const body=dialog('Deployment target');
   workflowInfo(body,'target',views.stage());
@@ -507,7 +597,7 @@
    modal.close();promptInput.value='Is this project ready for a Jenkins build? Explain the remaining checks without starting anything.';newChat();
   });
  }
- const views=createWorkflowCards({$,main,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
+ const views=createWorkflowCards({$,main,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
  window.drydockFlow={useTool:id=>useTool(id).catch(err=>notice(err.message)),jenkinsSkills,open:views.open};
  $('open-azure-check').hidden=false;
  $('open-azure-check').addEventListener('click',()=>views.open('azure'));
@@ -515,14 +605,23 @@
  async function viewFile(name,label){
   const snapshot=state,result=await api('file',{ID:snapshot.ID,File:name});
   if(selected!==snapshot.ID)return;
-  const body=dialog(label||name);
+  const path=label||name;
+  const body=dialog(path.split('/').at(-1));
+  body.classList.add('fw-preview-body');
+  small(body,path);
+  const actions=row(body,'fw-file-actions');
+  button(actions,'Copy path',async b=>{await navigator.clipboard.writeText(path);b.textContent='Copied';});
   if(name.startsWith('deploy/')){
-   if(state.Review)button(body,'Back to review',showReview);
+   if(state.Review)button(actions,'Back to review',showReview);
    small(body,'Revision '+snapshot.Version+' · '+snapshot.Digest.slice(0,12));
-   button(body,'Edit through settings',()=>settings());
-   button(body,'Review changes',inspectChanges);
+   button(actions,'Edit through settings',()=>settings());
+   button(actions,'Review changes',inspectChanges);
   }
-  add('pre',result.Text,body,'fw-source');
+  const code=add('pre','',body,'fw-source');code.tabIndex=0;
+  code.setAttribute('aria-label','File preview');
+  const count=result.Text.split('\n').length;
+  if(count<=10000)add('span',Array.from({length:count},(_,i)=>i+1).join('\n'),code,'fw-gutter').setAttribute('aria-hidden','true');
+  add('code',result.Text,code);
  }
  function showReview(){
   const base=state,review=base.Review;
@@ -537,7 +636,7 @@
   text(body,review.Detail);
   small(body,'Revision '+base.Version+' · '+review.Digest.slice(0,12)+' · expires '+date(review.Expires));
   const list=base.Config.Warehouse?group(body,'Review '+base.Deploy.length+' deployment files'):body;
-  for(const f of base.Deploy)button(list,f.Path,()=>viewFile(f.Path),'file-link');
+  deployTree(list,base);
   const controls=row(body);
   button(controls,'Dismiss',async()=>{await act('dismiss',{Review:review.ID},base);modal.close();});
   button(controls,'Approve '+({release:'release',build:'build',host:'setup','lab-setup':'lab setup',rehearsal:'rehearsal',destroy:'cleanup',plan:'new plan'}[review.Kind]||'step'),async()=>{
@@ -570,74 +669,72 @@
   button(controls,'Restore saved configuration',()=>reconcile('restore'));
   if(report.Config)button(controls,'Adopt edited settings',()=>reconcile('adopt'),'primary');
  }
+ function deployTree(parent,base){
+  const entries=workflowFiles({Deploy:base.Deploy});
+  mountWorkflowTree(parent,entries,{button,viewFile,expanded:['deploy','deploy/environments','deploy/environments/'+base.Config.Environment]});
+ }
  function renderFiles(container){
   const files=container||defaultFiles;
   files.replaceChildren();
-  if(!container)title(files,'Project files');
-  const controls=row(files);
-  button(controls,'Attach reference',()=>attach('reference'));
+  const head=row(files,'fw-explorer-head');
+  if(state){
+   const name=add('span',state.Name,head,'fw-project-name');
+   name.title=state.Name;
+   small(head,(state.Files?.length||0)+' source files');
+  }else title(head,'Project files');
+  const controls=row(files,'fw-file-actions');
+  workflowIcon(button(controls,'Attach',()=>attach('reference')),'attach');
   if(!state?.Snapshot){button(controls,'Import ZIP',()=>attach('source'));button(controls,'GitHub',github);}
   if(!state)return;
-  if(state.Deploy?.length)button(controls,'Review changes',inspectChanges);
-  const {Folder,SourceShare,References,Files,Deploy}=state;
+  if(state.Deploy?.length)workflowIcon(button(controls,'Review changes',inspectChanges),'review');
+  const {Folder,SourceShare,References,Files}=state;
+  const remove=ref=>{
+   const base=state,body=dialog('Remove '+ref.Name+'?');
+   text(body,'This also clears the project conversation that may contain text from the reference.');
+   button(body,'Remove reference',async()=>{await act('remove-reference',{File:ref.ID},base);modal.close();},'danger');
+  };
+  const expanded=[Files?.length?'source':'deploy'];
+  if(References?.length)expanded.push('references');
+  mountWorkflowTree(files,workflowFiles(state),{button,viewFile,remove,expanded,search:true});
+  if(Files?.length)small(files,SourceShare?'Filtered source is available to the model.':'Source stays local. The model can see workflow details.');
   const pathBox=group(files,'Local project folder');
   text(pathBox,Folder);
-  button(pathBox,'Copy path',()=>navigator.clipboard.writeText(Folder));
-  button(pathBox,'Verify files',async()=>{await act('refresh');notice('Verified the saved project files.');});
-  if(state.Repo)button(pathBox,'Refresh from GitHub',()=>send('Refresh https://github.com/'+state.Repo));
-  const refs=group(files,'References · '+(References?.length||0),!!References?.length);
-  for(const ref of References||[]){
-   const box=add('div','',refs,'fw-ref');
-   button(box,ref.Name,()=>viewFile('references/'+ref.ID,ref.Name),'file-link');
-   small(box,ref.Pages+' page(s) · '+ref.Status+' · '+(ref.Share?'Shared with model':'Local only'));
-   button(box,'Remove',()=>{
-    const base=state,body=dialog('Remove '+ref.Name+'?');
-    text(body,'This also clears the project conversation that may contain text from the reference.');
-    button(body,'Remove reference',async()=>{await act('remove-reference',{File:ref.ID},base);modal.close();},'danger');
-   },'plain');
-  }
-  const deploy=group(files,'Deployment · '+(Deploy?.length||0),true);
-  for(const f of Deploy||[])button(deploy,f.Path.replace('deploy/environments/'+state.Config.Environment+'/',''),()=>viewFile(f.Path),'file-link');
-  if(!Files)return;
-  const source=group(files,'Source · '+Files.length,true);
-  small(source,SourceShare?'Filtered text available for model analysis.':'Local code only. Workflow metadata can be shared.');
-  const search=field(source,'Filter files','');search.type='search';
-  const list=add('div','',source);
-  function paint(){
-   list.replaceChildren();
-   const filtered=Files.filter(f=>f.Path.toLowerCase().includes(search.value.toLowerCase()));
-   for(const f of filtered.slice(0,150)){
-    const link=button(list,f.Path,()=>viewFile('source/'+f.Path),'file-link');
-    link.title=f.Excluded?'Excluded from model analysis':f.Hash;
-    if(f.Excluded)link.classList.add('excluded');
-   }
-   if(filtered.length>150)small(list,'Showing the first 150 matches. Refine your search.');
-  }
-  search.addEventListener('input',paint);paint();
+  const actions=row(pathBox,'fw-file-actions');
+  button(actions,'Copy path',async b=>{await navigator.clipboard.writeText(Folder);b.textContent='Copied';});
+  button(actions,'Verify files',async()=>{await act('refresh');notice('Verified the saved project files.');});
+  if(state.Repo)button(actions,'Refresh from GitHub',()=>send('Refresh https://github.com/'+state.Repo));
  }
  function renderProjects(container){
   const projects=container||defaultProjects;
   projects.replaceChildren();
-  const head=row(projects,'between');if(!container)title(head,'Projects');
-  button(head,'New project',startNew,'primary');
+  const head=row(projects,'between fw-project-heading');
+  small(head,'Recent projects');
+  workflowIcon(button(head,'New project',startNew,'primary'),'plus');
+  const list=add('div','',projects,'fw-project-list');
+  if(!items.length)small(list,'Create a project to save your work here.');
   for(const item of items){
-   const b=button(projects,item.Name,()=>openProject(item.ID),'fw-project');
+   const b=button(list,'',()=>openProject(item.ID),'fw-project');
+   workflowIcon(b,'projects');
+   add('span',item.Name,b,'fw-project-name');b.title=item.Name;
    if(item.ID===selected)b.setAttribute('aria-current','true');
-   small(b,item.Status+' · '+new Date(item.Updated).toLocaleDateString());
+   small(b,item.Status+' · '+new Date(item.Updated).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
   }
   if(state){
    const mem=group(projects,'Project memory',true);
+   mem.classList.add('fw-memory');
    if(state.Config.Objective)text(mem,state.Config.Objective);
    for(const d of (state.Decisions||[]).filter(d=>d.Key!=='Objective').slice(-12).reverse()){
-    const line=row(mem,'between');
-    add('strong',d.Key+' · '+d.Value,line);small(line,d.Origin);
+    const line=add('div','',mem,'fw-decision');
+    add('span',d.Key,line);
+    add('span',d.Value==='true'?'Yes':d.Value==='false'?'No':d.Value==='.'?'Project root':d.Value,line);
+    small(line,d.Origin);
    }
    if(!state.Decisions?.length)small(mem,'Saved choices appear here.');
-   button(projects,'Clear conversation',()=>{
+   workflowIcon(button(projects,'Clear conversation',()=>{
     const body=dialog('Clear project conversation?');
     text(body,'Deployment settings, decisions, files and run evidence will remain.');
     button(body,'Clear messages',async()=>{views.reset();await act('clear-chat');modal.close();},'danger');
-   });
+   },'fw-clear'),'trash');
   }
   button(projects,'Open classic workspace',()=>switchMode('classic'),'plain');
  }
@@ -675,17 +772,26 @@
  }
  function renderRail(container,selection=railSelection){
   const rail=container||defaultRail;
+  const scroll=rail.querySelector('.fw-map-scroll')?.scrollTop||0;
+  const planOpen=rail.querySelector('.fw-plan-files')?.open;
   rail.replaceChildren();
   const head=row(rail,'between fw-map-header');
-  title(head,state?.Name||'Deployment');
+  const heading=title(head,state?.Name||'Deployment');heading.title=heading.textContent;
   const options=row(head);
   if(!container)button(options,'In chat',()=>views.open('progress'),'plain').setAttribute('aria-label','Open roadmap in chat');
   button(options,'Settings',()=>settings());
   const meter=row(rail,'fw-map-meter');
-  const steps=drawWorkflowRoadmap(rail,state,{selection,inline:!!container,action:roadmapActions,row,small,button});
+  const content=container||add('div','',rail,'fw-map-scroll');
+  const steps=drawWorkflowRoadmap(content,state,{selection,inline:!!container,action:roadmapActions,row,small,button});
   const done=steps.filter(n=>n.step.State==='verified').length;
   const progress=add('progress','',meter);progress.max=steps.length;progress.value=done;progress.setAttribute('aria-label','Verified workflow tasks');
   small(meter,done+' of '+steps.length+' verified'+(container&&state?.Version?' · Revision '+state.Version:''));
+  if(state?.Deploy?.length){
+   const plan=group(content,'Deployment files · '+state.Deploy.length,!!planOpen);
+   plan.classList.add('fw-plan-files');deployTree(plan,state);
+  }
+  if(!container)content.scrollTop=scroll;
+  connectionLine(rail,true);
   const actions=row(rail,'fw-controls');
   if(steps.find(n=>n.current)?.kind==='infra'&&!state?.Target&&!['paused','stopped'].includes(state?.Status)){
    button(actions,'Choose server',chooseTarget,'primary');
@@ -694,10 +800,6 @@
   if(labOpen()&&!state.Active&&state.Review?.Kind!=='destroy')button(actions,'Clean up lab',()=>act('lab-cleanup'),'danger');
   if(state&&!state.Lab?.Closed&&!['stopped','paused','complete','failed','unknown','restored'].includes(state.Status))button(actions,'Pause',()=>act('pause'));
   if(state&&!state.Lab?.Closed&&state.Status!=='stopped'&&(state.Preview||state.Active||state.Status==='paused'))button(actions,state.Active&&labOpen()?'Stop after step':'Stop',()=>act('stop'),'danger');
-  if(state?.Deploy?.length){
-   const plan=group(rail,'Deployment files · '+state.Deploy.length);
-   for(const f of state.Deploy)button(plan,f.Path.split('/').at(-1),()=>viewFile(f.Path),'file-link');
-  }
  }
  function welcome(){
   const box=add('section','',main,'fw-welcome');
@@ -727,10 +829,11 @@
   add('strong',state.Name,head);
   if(state.Snapshot){
    small(head,state.Revision.slice(0,12)+' · '+state.Files.length+' files');
-   const items=[state.Config.Language,state.Config.Framework,state.Config.Component&&'Root '+state.Config.Component,state.Config.Build&&'Recipe '+state.Config.Build,state.Config.Port&&'Port '+state.Config.Port,state.Config.CI==='jenkins'&&'Jenkins',(state.Required?.length||0)+' possible inputs'];
-   text(box,items.filter(Boolean).join('   ·   '));
+   const items=[state.Config.Language,state.Config.Framework,state.Config.Component&&state.Config.Component!=='.'&&'Folder '+state.Config.Component,state.Config.Build&&'Build · '+state.Config.Build,state.Config.Port&&'Port '+state.Config.Port,state.Config.CI==='jenkins'&&'Jenkins',state.Required?.length&&state.Required.length+' possible inputs'];
+   if(items.some(Boolean))text(box,items.filter(Boolean).join('   ·   '));
    if(state.Findings?.length)small(box,state.Findings.slice(0,5).join(' · '));
   }
+  connectionLine(box,true);
   if(state.Target)small(box,targetNames[state.Target.target]+' · '+state.Target.os+' · '+state.Target.cpu+' CPU · '+state.Target.ramGiB?.toFixed(1)+' GiB RAM');
   const actions=row(box);
   if(state.WarehouseAvailable&&!state.Config.Warehouse)button(actions,'Use warehouse lab',warehouse);
@@ -846,6 +949,7 @@
   }
   if(pending)text(main,pending,'fw-thinking');
   views.refresh();
+  renderTarget();
   if(!message.hidden&&!modal.open)main.append(message);
   for(const hint of main.querySelectorAll('.fw-run .fw-info'))if(hints.has(hint.closest('.fw-run').dataset.key))hint.open=true;
   for(const d of main.querySelectorAll('.fw-run>.fw-group')){
@@ -856,7 +960,7 @@
   else thread.scrollTop=old;
  }
  function render(full=false){
-  projectMenu.textContent=state?.Name||'Projects';
+  projectMenu.textContent=state?.Name||'Projects';projectMenu.title=projectMenu.textContent;
   renderRail();renderChat();
   if(state){const item=items.find(p=>p.ID===state.ID);if(item&&item.Status!==state.Status){item.Status=state.Status;renderProjects();}}
   if(full){renderProjects();renderFiles();}
@@ -871,7 +975,7 @@
  workflowIcon(toggle,'light');workflowIcon(toggle,'dark');
  promptInput.placeholder='Ask Drydock, paste a GitHub link or type “show logs”…';
  async function start(){
-  render(true);renderTarget();
+  render(true);
   void api('skills').then(data=>{if(data.Warning)notice(data.Warning);}).catch(()=>notice('The skill library could not load. Open Tools & skills to retry.'));
   await refreshList();
   const saved=localStorage.getItem(key);

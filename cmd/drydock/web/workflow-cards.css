@@ -86,7 +86,7 @@
  #project-workspace .fw-welcome>img{width:38px;height:38px;border-radius:9px}
 }
 
-#project-workspace .fw-inspector .fw-controls{position:static;background:transparent}
+
 .fw-mode #overview #setup-thread:has(.fw-welcome){padding-block:10px}
 @media(max-height:800px){
  #project-workspace .fw-welcome{padding:6px 0}
@@ -100,7 +100,7 @@
 #project-workspace .fw-chat-result .fw-info.fw-info>summary,#project-workspace .fw-modal .fw-info.fw-info>summary{padding:0!important;min-width:24px!important;min-height:24px!important;max-width:24px!important;max-height:24px!important;border-radius:50%!important;text-align:center;color:var(--accent);background:var(--accent-soft)}
 
 #project-workspace .fw-inspection{display:grid;gap:5px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:11px;padding:12px 16px;font-size:13px}
-#project-workspace .fw-inspector .fw-controls{padding:0;box-shadow:none}
+
 
 #project-workspace .fw-info-topic{display:block;color:var(--accent);font-size:12px;font-weight:600;margin:7px 0 0}
 .fw-mode #project-workspace .workbench-actions button[data-panel-toggle]{color:var(--secondary);opacity:1}

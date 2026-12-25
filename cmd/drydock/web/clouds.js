@@ -120,7 +120,7 @@
    try{
     await checkTarget(target,{quiet:true});
     if(project.target===target&&project.probe?.reachable){
-     note.textContent=target==='local'?'Selected as the deployment target. Read-only readiness checked.':targetNames[target]+' connection verified by a read-only check.';
+     note.textContent=target==='local'?'Selected as the deployment target. Read-only readiness checked.':targetNames[target]+' passed the SSH check at '+new Date(project.probe.checkedAt).toLocaleTimeString()+'.';
      if(target==='local')document.dispatchEvent(new Event('drydock:continue-deployment'));
     }
     else {

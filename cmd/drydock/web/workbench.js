@@ -72,7 +72,16 @@
  });
  const statusText=document.getElementById('status-target-text');
  const connectionText=document.getElementById('status-connection-text');
- function setConnection(){
+ function setConnection(event){
+  if(event?.detail?.report?.connection){
+   const offline=event.detail.report.connection==='disconnected';
+   statusTarget.dataset.connection=event.detail.report.connection;
+   statusTarget.title=event.detail.report.gaps[0];
+   statusText.textContent=targetNames[project.target];
+   connectionText.hidden=false;connectionText.textContent=offline?'Disconnected':'Not verified';
+   statusTarget.setAttribute('aria-label',statusText.textContent+' · '+connectionText.textContent);
+   return;
+  }
   if(sshDraftTarget){
    statusTarget.dataset.connection=project.pending?'checking':'no-target';
    statusTarget.title='Continue SSH setup in Chat';
@@ -546,7 +555,10 @@ function writeDrydockTerminal(id,text,at,command=false){
      notify('output',line);
     });}
     catch(error){
-     if(current())writeDrydockTerminal(log,error.message||'Could not complete this check.');
+     if(current()){
+      writeDrydockTerminal(log,error.message||'Could not complete this check.');
+      document.dispatchEvent(new Event('drydock:check-failed'));
+     }
      notify(signal?.aborted?'cancelled':'failed');
      results.push({id:item.ID,status:'failed',output:'',command:item.Command});
      break;

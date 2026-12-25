@@ -19,7 +19,7 @@
 #project-workspace .fw-map .fw-timeline>li:not(:last-child)::before{
  content:'';position:absolute;left:calc(var(--mark-size)/2 + 4px);width:0;top:37px;bottom:-14px;border-left:2px dashed var(--map-link);pointer-events:none
 }
-#project-workspace .fw-map .fw-timeline>li[data-status=verified]::before{border-style:solid}
+#project-workspace .fw-map .fw-timeline>li[data-status=verified]::before{border-left-style:solid}
 #project-workspace .fw-map button.fw-map-pick{
  position:relative;display:flex;align-items:center;gap:12px;justify-content:flex-start;padding:7px 28px 7px 5px;
  width:100%;background:none;border:0;border-radius:11px;font:inherit;text-align:left;text-transform:none;color:var(--ink);cursor:pointer;
@@ -143,3 +143,53 @@
 #project-workspace .fw-provider-logo img{width:27px;height:27px;object-fit:contain}
 #project-workspace .fw-run .fw-info[open]{order:3}
 #project-workspace .fw-run .fw-logo{object-fit:contain}
+
+/* Give the timeline its own scrolling area. Footer controls never overlay a step. */
+.fw-mode #workspace-sidebar:not([hidden]):has(#panel-map:not([hidden])){
+ display:flex;flex-direction:column;overflow:hidden;padding-bottom:0
+}
+.fw-mode #workspace-sidebar #panel-map:not([hidden]){
+ display:flex;flex-direction:column;min-height:0;flex:1;padding-bottom:0
+}
+#project-workspace .fw-rail{min-height:0;flex:1;padding-bottom:0;gap:8px}
+#project-workspace .fw-map-header{flex-wrap:nowrap}
+#project-workspace .fw-map-header .fw-title{
+ font-size:13.5px;font-weight:530;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#project-workspace .fw-map-header>.fw-row{flex-wrap:nowrap;flex-shrink:0}
+#project-workspace .fw-map-meter{gap:9px;padding-block:1px 5px}
+#project-workspace .fw-map-meter small{font-size:11.5px}
+#project-workspace .fw-map-scroll{
+ flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ padding:0 4px 10px;margin-inline:-4px;scroll-padding-block:6px 12px
+}
+#project-workspace .fw-map-scroll .fw-map-label strong{font-weight:550;font-size:13px}
+#project-workspace .fw-map-scroll .fw-map-name{font-size:12px}
+#project-workspace .fw-map-scroll .fw-map-status{font-weight:500}
+#project-workspace .fw-map-scroll .fw-timeline>li{padding-bottom:9px;scroll-margin-block:6px}
+#project-workspace .fw-map-scroll .fw-map-note{margin-top:6px;gap:6px;padding:10px 12px}
+#project-workspace .fw-map-note-head strong{font-weight:560}
+#project-workspace .fw-map-scroll .fw-map-bullets{font-size:12.5px}
+#project-workspace .fw-plan-files{margin-top:7px}
+#project-workspace .fw-rail>.fw-controls,
+#project-workspace .fw-inspector .fw-controls{
+ flex:none;align-items:stretch;justify-content:flex-start;gap:7px;
+ padding:11px 0 13px;border-top:1px solid var(--border)
+}
+#project-workspace .fw-inspector .fw-controls{padding-bottom:0}
+#project-workspace .fw-controls .fw-btn{min-height:34px;font-size:12.5px;padding:6px 10px;font-weight:500}
+#project-workspace .fw-rail .fw-controls>.fw-btn{flex:1 1 auto}
+#project-workspace .fw-rail .fw-controls>.primary{flex-grow:3}
+#project-workspace .fw-rail .fw-controls:has(>.fw-btn:nth-child(3))>.primary{flex-basis:100%}
+#project-workspace .fw-controls>.fw-sub{flex:1 0 100%;align-self:center}
+#project-workspace .fw-rail>.fw-health{border-top:1px solid var(--border);padding:5px 2px 0}
+#project-workspace .fw-map .fw-timeline>li[data-health=disconnected]{--map-tone:var(--bad);--map-tint:var(--bad-soft);--map-link:var(--border)}
+#project-workspace .fw-map .fw-timeline>li:is([data-health=checking],[data-health=unverified]){--map-tone:var(--warn);--map-tint:var(--warn-soft);--map-link:var(--border)}
+#project-workspace .fw-map li[data-health]:not([data-health=connected]) .fw-map-badge{background:var(--map-tone);color:var(--panel)}
+#project-workspace .fw-map li[data-health]:not([data-health=connected]) .fw-map-badge svg{display:none}
+#project-workspace .fw-map li[data-health]:not([data-health=connected]) .fw-map-badge::after{content:'!';font:700 12px system-ui}
+#project-workspace .fw-map li[data-health=checking] .fw-map-badge::after{content:'…'}
+@media(max-height:480px){
+ .fw-mode #workspace-sidebar:not([hidden]):has(#panel-map:not([hidden])){display:block;overflow:auto}
+ #project-workspace .fw-map-scroll{flex:auto;overflow:visible}
+}

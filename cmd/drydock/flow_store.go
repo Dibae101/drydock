@@ -99,6 +99,8 @@ type flowReview struct {
 }
 type flowProject struct {
 	lastInspection *skillInspection
+	live           *sshObservation
+	checkSequence  uint64
 	sync.Mutex
 	flowData
 	dir        string
@@ -465,6 +467,15 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		flowFail(w, err)
+		return
+	}
+	if in.Action == "connection" {
+		observation, err := p.checkConnection(r.Context(), in, pingSSH)
+		if err != nil {
+			flowFail(w, err)
+			return
+		}
+		conversationJSON(w, observation)
 		return
 	}
 	if in.Action == "tool-check" {
