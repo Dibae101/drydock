@@ -213,18 +213,40 @@
  }
  async function connectLocal(){
   if(modal.open)modal.close();
+  targetIntent=false;
   await target({target:'local'});
  }
  async function ssh(provider){
-  await ensure();targetIntent=true;
+  await ensure();
+  targetIntent={project:selected,provider:['aws','azure'].includes(provider)?provider:'server',intent:views.intent};
   if(modal.open)modal.close();
-  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:['aws','azure'].includes(provider)?provider:'server'}));
+  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:targetIntent.provider}));
  }
- document.addEventListener('drydock:target',({detail})=>{
-  if(!detail.pending&&detail.report?.reachable&&detail.report.sshScope&&targetIntent){
-   targetIntent=false;target(detail.report).catch(e=>notice(e.message));
-  }
- });
+ // Capture the project at the start of an explicit SSH test. Heartbeats
+ // and standalone profile checks must never select a deployment target.
+ function beginSSH(provider){
+  const request=targetIntent;
+  if(!request||request.project!==selected||request.provider!==provider||request.intent!==views.intent)return null;
+  return async report=>{
+   if(request!==targetIntent||request.project!==selected||request.intent!==views.intent)return;
+   if(!report?.reachable||!report.sshScope||report.target!==provider)throw Error('Check the selected SSH profile again.');
+   try{
+    await target(report);
+    if(request===targetIntent&&selected===request.project){
+     targetIntent=false;
+     newChat();
+    }
+   }catch(err){
+    if(selected===request.project)notice(err.message);
+    throw err;
+   }
+  };
+ }
+ async function useSSH(report){
+  await ensure();
+  targetIntent={project:selected,provider:report.target,intent:views.intent};
+  return beginSSH(report.target)(report);
+ }
  const health=watchTargetHealth({
   probe:(binding,signal)=>api('connection',binding,signal),
   change(value,binding){
@@ -352,6 +374,13 @@
    const matches=verifiedDashboards(state).filter(v=>v.tool===dashboard[2].toLowerCase());
    if(matches.length===1)return toolWorkspace.open('custom',dashboard[1].toLowerCase()==='guide me through',false,matches[0].port);
   }
+  const sourceRequest=workflowSourceRequest(msg);
+  if(sourceRequest&&!state?.Snapshot){
+   await ensure();
+   if(sourceRequest==='zip')return attach('source');
+   if(sourceRequest==='github')return github();
+   return chooseSource();
+  }
   const intent=workflowIntent(msg);
   if(intent?.view==='browser')return toolWorkspace.open(intent.tool,intent.guided);
   if(intent?.view==='warehouse'){
@@ -374,6 +403,12 @@
    if(state.Snapshot&&url.replace(/\.git$/i,'').toLowerCase()!=='https://github.com/'+state.Repo.toLowerCase())throw Error('Use New project for another repository. Your current project is unchanged.');
    if(!state.Snapshot||/^refresh\b/i.test(msg)||revision&&revision!==state.Revision)await addRepo(url,revision);
    if(selected!==id)return;
+   const ready=$('status-model').dataset.ready;
+   if(msg.trim()===link&&ready!=='true'){
+    newChat();
+    if(!workflowLocalImport(state,ready))await proceed();
+    return;
+   }
   }
   if(/^(pause|resume|stop)( the)?( workflow)?[.!]?$/i.test(msg)){
    const command=msg.split(/[ .!]/)[0].toLowerCase();await act(command);
@@ -415,7 +450,10 @@
    if(id!==selected)return;
    actionState(next);await refreshList();panel('map');
    if(share)await send('',kind);
-   if(id===selected&&!state.Turns?.at(-1)?.Draft)await proceed();
+   if(id===selected&&!state.Turns?.at(-1)?.Draft){
+    if(kind==='source'&&workflowLocalImport(state,$('status-model').dataset.ready))newChat();
+    else await proceed();
+   }
   }finally{pending='';render();}
  }
  function attach(kind,dropped){
@@ -436,6 +474,15 @@
  thread.addEventListener('drop',e=>{
   const f=e.dataTransfer?.files[0];if(!f)return;e.preventDefault();e.stopImmediatePropagation();attach(/\.zip$/i.test(f.name)?'source':'reference',f);
  },true);
+ function sourceOptions(body){
+  text(body,'Paste a public GitHub link in chat or import a ZIP from this computer. Drydock can inspect the files locally without a model.');
+  const actions=row(body);
+  button(actions,'GitHub repository',github,'primary');
+  button(actions,'Import project ZIP',()=>attach('source'));
+ }
+ function chooseSource(){
+  sourceOptions(dialog('Choose project source'));
+ }
  function github(){
   const body=dialog('Add a public GitHub repository');
   workflowInfo(body,'source',views.stage());
@@ -449,7 +496,9 @@
    const url=input.value.trim();
    if(!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:\/commit\/[a-f0-9]{40})?\/?$/i.test(url)){text(form,'Use a public repository root or full commit URL.','error');return;}
    modal.close();
-   send((intent.value.trim()||'Read this repository and recommend a deployment plan.')+' '+url).catch(err=>notice(err.message));
+   const goal=intent.value.trim();
+   const request=goal||($('status-model').dataset.ready==='true'?'Read this repository and recommend a deployment plan.':'');
+   send([request,url].filter(Boolean).join(' ')).catch(err=>notice(err.message));
   });
   input.focus();
  }
@@ -641,7 +690,7 @@
  }
  const views=createWorkflowCards({$,main,refreshOperations,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
  const toolWorkspace=createToolWorkspace({get:()=>state,button,row,text,small,dialog,modal,views,health,renderChat,newChat});
- window.drydockFlow={useTool:id=>useTool(id).catch(err=>notice(err.message)),jenkinsSkills,open:views.open};
+ window.drydockFlow={beginSSH,useSSH,usesSSH:(provider,profile)=>state?.Target?.target===provider&&state.Target.sshScope===profile.Scope&&state.Target.sshAuth===profile.Auth,useTool:id=>useTool(id).catch(err=>notice(err.message)),jenkinsSkills,open:views.open};
  $('open-azure-check').hidden=false;
  $('open-azure-check').addEventListener('click',()=>views.open('azure'));
 
@@ -795,7 +844,7 @@
   if(['paused','stopped'].includes(state.Status)){
    button(parent,'Resume workflow',async()=>{await act('resume');await proceed();},'primary');return;
   }
-  if(!state.Snapshot&&state.Config.Goal!=='setup'){button(parent,'Add source',github,'primary');return;}
+  if(!state.Snapshot&&state.Config.Goal!=='setup'){button(parent,'Add source',chooseSource,'primary');return;}
   if(!state.Target&&state.Config.Goal!=='analyze'){button(parent,'Choose server',chooseTarget,'primary');return;}
   if(state.Review){
    const task=state.Review.Kind.startsWith('tool-')?state.Config.Tasks?.[Number(state.Review.Kind.slice(5))-1]:null;
@@ -888,7 +937,7 @@
   if(state.WarehouseAvailable&&!state.Config.Warehouse)button(actions,'Use warehouse lab',warehouse);
   if(state.Config.Warehouse)small(box,state.Lab?.Closed?'Disposable environment removed':'Private lab · Terraform supplies credentials · automatic cleanup after the drill');
   if(!state.Target&&state.Config.Goal!=='analyze')button(actions,'Choose server',chooseTarget,'primary');
-  if(!state.Snapshot)button(actions,'Add source',github);
+  if(!state.Snapshot&&!workflowNeedsSource(state))button(actions,'Add source',chooseSource);
   button(actions,'Files',()=>views.open('files'));
   button(actions,'Customize',()=>settings());
   if(state.Target&&(state.Preview||state.Steps?.some(s=>s.State==='verified'&&!['infra','github'].includes(s.ID)))){
@@ -993,6 +1042,21 @@
    cards.sort((a,b)=>a.at.localeCompare(b.at));
    for(const card of cards){
     if(card.turn)turnCard(card.turn);else if(card.lines)operation(card);else if(card.check)main.append(card.check);else small(main,card.note);
+   }
+   if(!pending&&workflowLocalImport(state,$('status-model').dataset.ready)){
+    const box=add('section','',main,'fw-summary fw-import-result');
+    add('strong','Codebase verified',box);
+    text(box,'Drydock indexed '+state.Files.length+(state.Files.length===1?' file':' files')+' locally. Review the build settings or choose tools to continue.');
+    const actions=row(box);
+    button(actions,'Review build settings',()=>settings(),'primary');
+    button(actions,'Choose tools',()=>views.open('tools'));
+   }
+   if(workflowNeedsSource(state)&&!pending){
+    const box=add('section','',main,'fw-summary fw-source-step');
+    const head=row(box,'between');
+    add('strong','Choose project source',head);
+    small(head,'Codebase · Step '+(state.Steps.findIndex(step=>step.ID==='github')+1)+' of '+state.Steps.length);
+    sourceOptions(box);
    }
    if(state.Preview){
     const links=row(main);

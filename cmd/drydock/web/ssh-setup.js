@@ -123,6 +123,17 @@ function showSSHKeyLoadingGuide(parent){
    const check=action(controls,testing?'Testing connection…':'Test connection',()=>runConnection(target,profile));
    check.classList.add('ssh-check-profile');check.disabled=busy;
    if(verified){
+    const workflow=window.drydockFlow;
+    if(workflow&&!workflow.usesSSH(target,profile)){
+     const use=action(controls,'Use this server',async()=>{
+      use.disabled=true;
+      if(guide.open)guide.close();
+      try{await workflow.useSSH({target,sshScope:profile.Scope,sshAuth:profile.Auth,reachable:true});}
+      catch(err){profileStatus.set(target,err.message);}
+      finally{renderSavedProfile(target);}
+     });
+     use.classList.add('workbench-primary');
+    }
     const back=action(controls,'Back to Chat',()=>{if(guide.open)guide.close();document.dispatchEvent(new Event('drydock:close-sidebar'));selectWorkspaceTab('chat');});
     back.classList.add('ssh-back-to-chat');
    }
@@ -161,6 +172,8 @@ function showSSHKeyLoadingGuide(parent){
    if(status)status.textContent=testing||checkingTarget||project.pending?'A connection check is already running. Try again when it finishes.':'No saved profile is available for this connection.';
    return;
   }
+  const workflow=window.drydockFlow;
+  const handoff=workflow?.beginSSH(target);
   const recheck=!save&&!inline&&savedViews.get(target)?.Scope===saved?.Scope&&project.target===target&&project.probe?.reachable;
   const tell=message=>{
    profileStatus.set(target,message);
@@ -203,13 +216,22 @@ function showSSHKeyLoadingGuide(parent){
     status.classList.add('ssh-connection-result');
     status.textContent='✓ Checked at '+new Date(report.checkedAt).toLocaleTimeString()+'. '+verification;
    }
-   const receipt=recheck?null:showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
+   const receipt=workflow||recheck?null:showMessage(thread,'assistant',(target==='server'?'Linux server':targetNames[target]+' Linux server')+' connected. '+verification);
    if(receipt)receipt.dataset.origin='notice';
    if(status){
     const badge=status.closest('.ssh-inline-guide')?.querySelector('.ssh-inline-state');
     if(badge){badge.textContent='✓ Connected';badge.dataset.verified='true';badge.dataset.target=target;}
    }
-   if(inline){
+   // The classic guide owns a different source selection and chat lane.
+   // Only one interface should continue from a successful verification.
+   if(workflow){
+    if(handoff){
+     if(guide.open)guide.close();
+     await handoff(report);
+    }else if(inline&&status){
+     surfaceVerified(status);
+    }
+   }else if(inline){
     const next=action(receipt,'Continue with this server',()=>{
      if(project.target===target&&project.probe?.reachable&&!project.pending)void continueAfterTarget();
     });

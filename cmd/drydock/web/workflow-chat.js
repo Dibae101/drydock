@@ -89,6 +89,19 @@ function workflowPendingDraft(state){
  return turn.Draft;
 }
 // Explain the saved state. This card can open a review but never grant approval.
+function workflowLocalImport(state,modelReady){
+ return modelReady!=='true'&&!!state?.Snapshot&&!!state.Target&&state.Target.target!=='local'&&
+  !state.Active&&!state.Review&&state.Status==='planning'&&state.Steps.find(step=>step.State!=='verified')?.ID==='build';
+}
+function workflowNeedsSource(state){
+ return !!state?.Target&&!state.Snapshot&&!state.Active&&!state.Review&&state.Config.Goal!=='setup'&&
+  !['paused','stopped'].includes(state.Status)&&state.Steps?.some(step=>step.ID==='github'&&step.State==='planned');
+}
+function workflowSourceRequest(message){
+ const match=message.trim().match(/^(?:please )?(?:add|choose|select|open|import|upload|connect) (?:a |the |my )?(?:(?:project )?source|(?:project )?zip(?: file)?|github(?: repo(?:sitory)?)?)[.!]?$/i);
+ if(!match)return '';
+ return /zip/i.test(message)?'zip':/github/i.test(message)?'github':'choose';
+}
 function workflowApprovalPrompt(state,now=Date.now()){
  const review=state?.Review;
  if(!review||state.Active||['paused','stopped'].includes(state.Status))return null;
@@ -185,4 +198,4 @@ function workflowToolDraft(project,id,selected){
 function workflowDriver(project,op){
  return project?.AnsibleOperations?.find(a=>a.Tool===op.Tool&&a.Stage===op.Stage&&a.Action===op.Action);
 }
-if(typeof module!=='undefined')module.exports={workflowApprovalPrompt,workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};
+if(typeof module!=='undefined')module.exports={workflowLocalImport,workflowNeedsSource,workflowSourceRequest,workflowApprovalPrompt,workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};
