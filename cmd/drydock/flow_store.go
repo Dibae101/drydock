@@ -55,6 +55,11 @@ type flowEvent struct {
 	Attempt                int
 }
 type flowTurn struct {
+	ViewTool                      string `json:",omitempty"`
+	fromView, fromTool            string
+	View                          string   `json:",omitempty"`
+	Skills                        []string `json:",omitempty"`
+	Skill                         string   `json:",omitempty"`
 	Automatic                     bool
 	Revision, ContextMode         string
 	Included, Eligible            int
@@ -70,7 +75,8 @@ type flowDecision struct {
 	At                 time.Time
 }
 type flowData struct {
-	Lab                                                                                           *warehouseRun `json:",omitempty"`
+	BuildProof                                                                                    *flowBuildProof `json:",omitempty"`
+	Lab                                                                                           *warehouseRun   `json:",omitempty"`
 	ArchiveHash                                                                                   string
 	SourceShare                                                                                   bool
 	ID, Name, Repo, Revision, Snapshot, SourcePrefix, Image, Preview, Digest, Run, Status, Active string
@@ -92,6 +98,7 @@ type flowReview struct {
 	Expires                         time.Time
 }
 type flowProject struct {
+	lastInspection *skillInspection
 	sync.Mutex
 	flowData
 	dir        string
@@ -104,6 +111,8 @@ type flowProject struct {
 }
 type flowServer struct {
 	sync.Mutex
+	skillMu    sync.Mutex
+	skillSlots chan struct{}
 	root       string
 	projects   map[string]*flowProject
 	complete   textChat
@@ -383,7 +392,7 @@ func (p *flowProject) snapshot() []byte {
 		flowData
 		Folder             string
 		WarehouseAvailable bool
-		Capabilities       []flowTask
+		flowInventory
 	}{p.flowData, p.dir, p.warehouseMatches(), p.server.capabilities(p.ID, p.Target)})
 }
 func (p *flowProject) remember(key, value, origin string) {
@@ -394,13 +403,14 @@ func (p *flowProject) remember(key, value, origin string) {
 }
 
 type flowInput struct {
+	View, ViewTool                                                                                   string
 	Action, ID, Name, Repo, Revision, Message, Turn, File, Review, Kind, Target, Profile, Auth, Hash string
 	Version, After                                                                                   int
 	Config                                                                                           *flowConfig
 }
 
 func registerWorkflows(mux *http.ServeMux, root string, complete textChat, cache *agentEvidenceStore) *flowServer {
-	s := &flowServer{root: root, projects: map[string]*flowProject{}, mux: mux, cache: cache, complete: complete, client: fixedClient(35 * time.Second), execution: make(chan struct{}, 1), modelSlots: make(chan struct{}, 3)}
+	s := &flowServer{root: root, skillSlots: make(chan struct{}, 2), projects: map[string]*flowProject{}, mux: mux, cache: cache, complete: complete, client: fixedClient(35 * time.Second), execution: make(chan struct{}, 1), modelSlots: make(chan struct{}, 3)}
 	mux.HandleFunc("POST /api/workflow", s.handle)
 	mux.HandleFunc("POST /api/workflow/upload", s.upload)
 	return s
@@ -434,6 +444,18 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 		conversationJSON(w, s.list())
 		return
 	}
+	if in.Action == "skills" {
+		view := flowMap{"Entries": skillLibrary()}
+		if err := s.materializeSkills(""); err != nil {
+			view["Warning"] = err.Error()
+		}
+		conversationJSON(w, view)
+		return
+	}
+	if in.Action == "jenkins-skills" {
+		conversationJSON(w, s.skillView())
+		return
+	}
 	var p *flowProject
 	var err error
 	if in.Action == "create" {
@@ -443,6 +465,24 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		flowFail(w, err)
+		return
+	}
+	if in.Action == "tool-check" {
+		report, err := p.targetToolCheck(r.Context(), in, executeBoundTargetCommand)
+		if err != nil {
+			flowFail(w, err)
+			return
+		}
+		conversationJSON(w, report)
+		return
+	}
+	if in.Action == "skill-check" {
+		report, err := p.skillCheck(r.Context(), in)
+		if err != nil {
+			flowFail(w, err)
+			return
+		}
+		conversationJSON(w, report)
 		return
 	}
 	if in.Action == "chat" {
@@ -535,6 +575,7 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 			p.Status = "planning"
 			err = p.save()
 		case "clear-chat":
+			p.lastInspection = nil
 			p.Turns = nil
 			err = p.save()
 		case "remove-reference":

@@ -1,0 +1,12 @@
+{
+  "Tool": "ruby",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "ruby-plan/SKILL.md": "141a9cabe0bdc8a34003eacc681d5301838d302a640ba26c1c94a2377a6e1b3a",
+    "ruby-verify/SKILL.md": "b1abeb1eb498ca48915f95d3a05b99d9cc0f9dc9fc91f1378cace6baa6b1d3b4",
+    "scripts/check.py": "9e3a41a6fa5f7be256b4ce341aaeb59b356c8981acb069d7f094c8daf3b14bb3"
+  }
+}

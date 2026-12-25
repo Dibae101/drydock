@@ -1,0 +1,12 @@
+{
+  "Tool": "aws",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "aws-plan/SKILL.md": "654e454a5123de927b59e6489ef52e49d69a09670d28435992c2887568f2d5e1",
+    "aws-verify/SKILL.md": "237af1fb922f73cdb58b3e9eec8fad1b38b4b15045e9fb33b20c4e3cc5ffa91f",
+    "scripts/check.py": "11f5e7f5a997fee1f83d5845170fffd35fd2120b2a6724b43b1309a78fb49793"
+  }
+}

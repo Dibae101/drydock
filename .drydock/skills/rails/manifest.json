@@ -1,0 +1,12 @@
+{
+  "Tool": "rails",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "rails-plan/SKILL.md": "42c148fddc4f532bfd54eb7161fd029581e09b98f6ef38c63792fed7de3c4ba6",
+    "rails-verify/SKILL.md": "1cf99856583c8ea49e9ca5d507cd43a5e1ecf32eddb233b1a521d26797fc5bad",
+    "scripts/check.py": "8c1973550110626452be1c314bd5b736da973540a35a982b46e8bb3f2fbcf9a0"
+  }
+}

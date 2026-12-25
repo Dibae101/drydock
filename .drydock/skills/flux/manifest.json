@@ -1,0 +1,12 @@
+{
+  "Tool": "flux",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "flux-plan/SKILL.md": "cb946245d4ca11601586711da32746efdcaba64474c9eed27ca8bb7a7f6db1f9",
+    "flux-verify/SKILL.md": "013ff475a22c660ebcafed5df48fd4c1f5d61662b0e0b3fcafd871072fc0442a",
+    "scripts/check.py": "8ed7ba2d3156f98e341f9528a11aa1c81ccde7ac25cc07364316559c2fd76ef6"
+  }
+}

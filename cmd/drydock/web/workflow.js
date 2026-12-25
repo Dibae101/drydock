@@ -23,9 +23,9 @@
  const uid=()=>crypto.randomUUID().replaceAll('-','').slice(0,24);
  const api=(Action,fields={},signal)=>localPost('/api/workflow',{Action,...fields},signal);
  const main=add('div','',thread,'fw-chat');
- const rail=add('div','',$('panel-map'),'fw-rail');
- const files=add('div','',$('panel-files'),'fw-files');
- const projects=add('div','',$('panel-project'),'fw-projects');
+ const defaultRail=add('div','',$('panel-map'),'fw-rail');
+ const defaultFiles=add('div','',$('panel-files'),'fw-files');
+ const defaultProjects=add('div','',$('panel-project'),'fw-projects');
  const picker=document.querySelector('[data-panel-toggle="map"]');
  picker.title='Workflow';
  picker.setAttribute('aria-label','Workflow');
@@ -33,13 +33,14 @@
  $('panel-map').setAttribute('aria-label','Workflow');
  const composer=row(targetForm.querySelector('.composer-actions'),'fw-compose');
  composer.parentNode.prepend(composer);
- const message=add('div','',$('chat-pane'),'fw-notice');
+ const message=add('div','',main,'fw-notice');
  message.hidden=true;message.setAttribute('role','status');
  const menu=row($('workspace-tabs'),'fw-menu');
  const projectMenu=button(menu,'Projects',()=>panel('project'));
  button(menu,'Workflow',()=>panel('map'));
  const modal=add('dialog','',$('project-workspace'),'fw-modal');
  modal.setAttribute('aria-labelledby','fw-modal-title');
+ let railSelection={};
  let state=null,creating=null,controller=null,selected='',items=[],pending='',targetIntent=false;
 
  const text=(parent,v,cls='')=>add('p',v,parent,'fw-copy '+cls);
@@ -50,7 +51,13 @@
 
   message.hidden=!v;
   message.replaceChildren();
-  if(v){add('span',v,message);button(message,'×',()=>notice()).setAttribute('aria-label','Dismiss');}
+  if(v){
+   const success=v.startsWith('Verified ');
+   if(success)add('span',v,message);
+   else views.trouble(message,v);
+   button(message,'×',()=>notice()).setAttribute('aria-label','Dismiss');
+   if(modal.open)modal.append(message);else{main.append(message);followWorkflowChat();}
+  }
  }
  function dialog(name){
   modal.replaceChildren();
@@ -74,11 +81,11 @@
   const prev=state;state=next;
   render(first||prev?.Version!==state.Version);
   if(state.Config.Warehouse&&(first||prev?.Active!==state.Active||prev?.Status!==state.Status)){
-   rail.querySelector('li:is([data-state=running],[data-state=review],[data-state=unknown],[data-state=restored],[data-state=blocked])')?.scrollIntoView({block:'nearest'});
+   defaultRail.querySelector('li:is([data-state=running],[data-state=review],[data-state=unknown],[data-state=restored],[data-state=blocked])')?.scrollIntoView({block:'nearest'});
   }
-  if(first)thread.scrollTop=thread.scrollHeight;
+  if(first)followWorkflowChat();
   renderTarget();
-  if(prev?.Active&&!state.Active&&state.Review)panel('map');
+  if(prev?.Active&&!state.Active&&state.Review&&!views.active&&window.innerWidth>850)panel('map');
  }
  async function poll(id,signal){
   while(!signal.aborted&&selected===id){
@@ -98,10 +105,10 @@
  }
  async function openProject(next){
   if(typeof next==='string')next=await api('state',{ID:next});
-  controller?.abort();controller=new AbortController();
+  views.reset();railSelection={};controller?.abort();controller=new AbortController();
   selected=next.ID;localStorage.setItem(key,selected);
   notice();targetIntent=false;
-  selectWorkspaceTab('chat');actionState(next,true);panel('map');
+  selectWorkspaceTab('chat');actionState(next,true);if(window.innerWidth>850)panel('map');
   void poll(selected,controller.signal);
   await refreshList();
  }
@@ -129,12 +136,18 @@
   });
   name.focus();
  }
- function newChat(){selectWorkspaceTab('chat');promptInput.focus();}
+ function followWorkflowChat(){thread.scrollTop=main.querySelector('.fw-welcome')?0:chatRegionEnd(thread,main);}
+ function newChat(){
+  selectWorkspaceTab('chat');
+  promptInput.focus({preventScroll:true});
+  followWorkflowChat();
+ }
  const labOpen=()=>state?.Lab&&!state.Lab.Closed;
- function eligible(){return (state?.Target||state?.Config.Goal==='analyze')&&(state.Snapshot||state.Config.Goal==='setup')&&!state.Active&&!state.Review&&!['paused','stopped','unknown','restored','complete','cleaned'].includes(state.Status);}
+ function eligible(){return (state?.Target||state?.Config.Goal==='analyze')&&(state.Snapshot||state.Config.Goal==='setup')&&!state.Active&&!state.Review&&!['paused','stopped','unknown','failed','restored','complete','cleaned'].includes(state.Status);}
  async function warehouse(){
   await ensure();
   const base=state,body=dialog('Private warehouse lab');
+  workflowInfo(body,'lab',views.stage());
   text(body,'Try a .NET 10 warehouse API with PostgreSQL on a disposable Ubuntu x86-64 server. Drydock uses a fixed sample, Jenkins, Kubernetes, Terraform, Prometheus and Grafana.');
   text(body,'Review setup, rehearsal and release separately. Release includes a deliberate HTTP 503 rollback drill and automatic cleanup. The sample data is temporary.');
   const share=base.Snapshot?null:checkbox(body,'Share filtered sample source with my connected model',false);
@@ -150,11 +163,13 @@
   if(eligible())await act('review');
  }
  async function target(report){
+  const fromMap=views.context.View==='progress';
   await ensure();
   const base=state;
   const next=await act('target',{Target:report.target,Profile:report.sshScope||'',Auth:report.sshAuth||''},base);
   if(selected!==base.ID)return;
-  panel('map');
+  if(fromMap&&!views.active)views.open('progress');
+  else if(!fromMap&&window.innerWidth>850)panel('map');
   if(next.Version!==base.Version&&next.SourceShare&&next.Capabilities?.length&&!next.Config.Tasks?.length&&canDraftTools(next)){
    await draftTools();
    return;
@@ -172,10 +187,10 @@
   if(modal.open)modal.close();
   await target({target:'local'});
  }
- async function ssh(){
+ async function ssh(provider){
   await ensure();targetIntent=true;
   if(modal.open)modal.close();
-  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:'server'}));
+  document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:['aws','azure'].includes(provider)?provider:'server'}));
  }
  document.addEventListener('drydock:target',({detail})=>{
   if(!detail.pending&&detail.report?.reachable&&detail.report.sshScope&&targetIntent){
@@ -206,10 +221,13 @@
  document.addEventListener('drydock:target',renderTarget);
  function chooseTarget(){
   const body=dialog('Deployment target');
-  text(body,state?.Config.Warehouse?'Use a disposable Ubuntu x86-64 machine with sudo. The lab uses private ports 16443 and 18080.':'Drydock checks the machine before preparing changes. Use a registered runner or connect tool operations for this target.');
-  const actions=row(body);
-  if(!state?.Config.Warehouse)button(actions,'This computer',connectLocal);
-  button(actions,'Linux server via SSH',ssh,'primary');
+  workflowInfo(body,'target',views.stage());
+  text(body,state?.Config.Warehouse?'Use a spare Ubuntu x86-64 server with administrator access.':'Choose where the app should run. Drydock will check the machine first.');
+  const actions=add('div','',body,'fw-choice-list');
+  const option=(label,detail,fn)=>{const b=button(actions,label,fn,'fw-choice');small(b,detail);};
+  if(!state?.Config.Warehouse)option('This computer','Check the machine running Drydock.',connectLocal);
+  option('Linux server via SSH','Connect to an existing server using a key.',()=>{modal.close();views.open('ssh');});
+  option('Cloud access','Check an AWS or Azure account before choosing a machine.',()=>{modal.close();views.open('cloud');});
  }
  async function addRepo(url,revision=''){
   await ensure();
@@ -218,7 +236,14 @@
   finally{pending='';render();}
  }
  async function send(msg){
-  notice();await ensure();
+  notice();
+  if(maybeCredential.test(msg))throw Error('Keep credentials out of chat. Use a local secret alias or a private sign-in form.');
+  const intent=workflowIntent(msg);
+  if(intent)return views.open(intent.view,{...intent,query:msg});
+  const context=views.context;
+  if(views.active)views.close();
+  await ensure();
+  const viewIntent=views.intent;
   if(!state.Config.Warehouse&&/^(?:try|use|start|run) (?:the )?warehouse lab[.!]?$/i.test(msg.trim()))return warehouse();
   const id=selected;
   const link=msg.match(/https:\/\/github\.com\/[^\s<>"']+/i)?.[0]?.replace(/[.,;)\]]+$/,'');
@@ -237,11 +262,15 @@
    return;
   }
   const turn=uid();
-  const next=await act('chat',{Message:msg,Turn:turn});
+  // An explicit send resumes following. Subsequent polling respects readers
+  // who scroll up while the model is working.
+  followWorkflowChat();
+  const next=await act('chat',{Message:msg,Turn:turn,...context});
   if(id!==selected)return;
   const t=next.Turns?.find(v=>v.ID===turn);
   if(t?.Metrics)modelChatUsage.record(t.Metrics);
   if(t?.Draft)return;
+  if(t?.View&&views.intent===viewIntent){views.open(t.View,{tool:t.ViewTool});return;}
   if(!msg.includes('?')&&(url&&importing||/^(please )?(deploy|build|rehearse|install|set up|setup|use|enable|configure|add)\b/i.test(msg))&&next.Version===state.Version)await proceed();
  }
  targetForm.addEventListener('submit',e=>{
@@ -250,7 +279,7 @@
   e.preventDefault();e.stopImmediatePropagation();
   if(!msg)return;
   promptInput.value='';
-  send(msg).catch(err=>{notice(err.message);if(!promptInput.value)promptInput.value=msg;});
+  send(msg).catch(err=>{notice(err.message);if(!promptInput.value&&!maybeCredential.test(msg))promptInput.value=msg;});
  },true);
  async function upload(kind,file,share){
   await ensure();
@@ -270,6 +299,7 @@
  function attach(kind,dropped){
   if(labOpen()){notice('Finish cleanup before changing lab inputs. You can still ask questions in Chat.');return;}
   const source=kind==='source',body=dialog(source?'Import project ZIP':'Attach a reference');
+  workflowInfo(body,source?'source':'files',views.stage());
   const input=add('input','',body);input.type='file';input.accept=source?'.zip':'.pdf,.txt,.md,.json,.yml,.yaml';
   if(dropped){input.hidden=true;text(body,dropped.name);}
   text(body,source?'Choose a ZIP up to 16 MiB. Drydock saves a local copy and indexes the extracted files.':'Choose a searchable PDF, text, Markdown, JSON or YAML file. Keep credentials out of documents.');
@@ -286,6 +316,7 @@
  },true);
  function github(){
   const body=dialog('Add a public GitHub repository');
+  workflowInfo(body,'source',views.stage());
   const form=add('form','',body,'fw-form');
   const input=field(form,'Repository URL','');input.placeholder='https://github.com/owner/repository';input.type='url';input.required=true;
   const intent=field(form,'Goal (optional)','');intent.placeholder='Deploy privately with Jenkins';
@@ -304,7 +335,7 @@
   const box=add('label',label,parent,'fw-field');
   const el=add(options?'select':'input','',box);
   if(options)for(const [v,label] of options)el.add(new Option(label,v));
-  el.value=value||'';el.autocomplete='off';return el;
+  el.value=value??'';el.autocomplete='off';return el;
  }
  function checkbox(parent,label,value){
   const box=add('label','',parent,'fw-check');const el=add('input','',box);
@@ -319,7 +350,8 @@
  }
  function taskEditor(form,base,c){
   const panel=group(form,'Tool workflow · '+(c.Tasks?.length||0)+' tasks',!!c.Tasks?.length);
-  small(panel,'An ordered tool workflow replaces the standard runner steps. Each action needs a registered MCP preview and a separate approval.');
+  small(panel,'These tasks replace the standard steps. Connect each tool and review its changes before it runs.');
+  workflowInfo(panel,'tools',views.stage());
   const available=base.Capabilities||[];
   const list=add('div','',panel,'fw-task-list');
   const rows=[];
@@ -337,8 +369,13 @@
    function refresh(){
     const t=get();
     const linked=available.some(a=>a.Tool===t.Tool&&a.Stage===t.Stage&&a.Action===t.Action);
+    const jenkins=linked&&t.Tool==='jenkins'&&t.Stage==='build';
     result.textContent=linked?'Registered on this target':base.Target?'Needs MCP registration':'Choose a target to check availability';
-    result.classList.toggle('fw-unavailable',!linked);
+    if(jenkins){
+     const p=base.JenkinsBuild;
+     result.textContent=p?p.Job+' · Jenkins '+p.Version+' · '+p.MinTests+' tests minimum'+(p.TestsOnly?' · Tests only':' · Artifact required'):'Configure BuildProof on this Jenkins connector';
+    }
+    result.classList.toggle('fw-unavailable',!linked||jenkins&&!base.JenkinsBuild);
    }
    item.addEventListener('input',refresh);refresh();
    rows.push(get);count();
@@ -363,6 +400,7 @@
    return;
   }
   const body=dialog(draft?'Review suggested changes':'Workflow settings');
+  workflowInfo(body,'settings',views.stage());
   if(draft)for(const k of Object.keys(c))if(k!=='Tasks'&&JSON.stringify(c[k])!==JSON.stringify(base.Config[k]))text(body,k+' · '+(base.Config[k]||'Unset')+' → '+(c[k]||'Unset'));
   text(body,'Save one revision for this project. Changes invalidate outstanding approvals. Review the generated files before running.');
   const form=add('form','',body,'fw-form');
@@ -375,7 +413,7 @@
   const build=suggestField(grid,'Build recipe',c.Build,['dotnet','maven','node','go','python','docker','static']);build.placeholder='Automatic or custom identifier';
   const ci=field(grid,'Continuous integration',c.CI,[['','Automatic'],['registered','Registered / local static'],['jenkins','Jenkins']]);
   const job=field(grid,'Registered builder name',c.Job);
-  const port=field(grid,'Application port',c.Port);port.type='number';port.min=1;port.max=65535;
+  const port=field(grid,'Application port',c.Port||'');port.placeholder='Automatic';port.type='number';port.min=1;port.max=65535;
   const health=field(grid,'Health path',c.Health);health.placeholder='/';
   const opts=row(form);
   const docker=checkbox(opts,'Docker',c.Docker),monitor=checkbox(opts,'Prometheus',c.Monitor),logs=checkbox(opts,'Loki logs',c.Logs);
@@ -384,7 +422,7 @@
   const tasks=taskEditor(form,base,c);
   const bindings=[];
   if(base.Required?.length){
-   title(form,'Environment bindings');
+   title(form,'Environment bindings');workflowInfo(form,'bindings',views.stage());
    small(form,'Possible inputs detected in source. Use aliases only. Secret values must stay in the credential store.');
    const grid=add('div','',form,'fw-grid');
    for(const k of base.Required)bindings.push([k,field(grid,k,c.Bindings?.[k])]);
@@ -403,9 +441,9 @@
  async function useTool(id){
   await ensure();
   if(state.Config.Warehouse)return settings();
-  if(state.Config.Tasks?.length){
+  if(state.Config.Tasks?.length||state.Snapshot&&state.Capabilities?.some(op=>op.Tool===id)){
    newChat();
-   return send('Propose how to include '+id+' in the current tool workflow. Keep the current scope. Draft only.');
+   return send('Propose how to include '+id+' in the current tool workflow using connected operations. Keep the current scope. Draft only.');
   }
   const c={...state.Config};
   if((!state.Snapshot||c.Goal==='analyze')&&id!=='prometheus'&&id!=='loki')c.Goal='setup';
@@ -418,7 +456,61 @@
   await act('settings',{Config:c});panel('map');selectWorkspaceTab('chat');
   if(!state.Target)chooseTarget();else await proceed();
  }
- window.drydockFlow={useTool:id=>useTool(id).catch(err=>notice(err.message))};
+ function showProof(proof){
+  const body=dialog('Jenkins build evidence');
+  const line=row(body);
+  logo(line,'jenkins');
+  add('strong',proof.State==='verified'?'Build verified':proof.State==='failed'?'Build failed verification':'Evidence incomplete',line);
+  small(body,'Verification skill '+proof.Skill+' · '+new Date(proof.At).toLocaleString());
+  const labels={Version:'Controller version',Job:'Job',Result:'Job result',Number:'Build number',Checkout:'Source revision',Passed:'Passing tests',Failed:'Test failures',Artifact:'Artifact digest'};
+  const list=add('div','',body,'fw-proof-list');
+  for(const c of [...proof.Checks].sort((a,b)=>Number(a.Status==='passed')-Number(b.Status==='passed'))){
+   const box=add('div','',list,'fw-proof');
+   box.dataset.state=c.Status;
+   add('strong',labels[c.ID]||c.ID,box);
+   small(box,c.Status==='passed'?'✓ Match':c.Status==='failed'?'Mismatch':'Missing');
+   if(c.Status!=='passed')small(box,'Expected '+c.Expected);
+   text(box,c.Actual?(c.Status==='passed'?'':'Observed ')+c.Actual:'No observation');
+  }
+  const evidence=group(body,'Run details');
+  text(evidence,'Attempt '+proof.Attempt+'\nPlan '+proof.Plan+'\nSource '+proof.Revision);
+  small(evidence,'runs/'+proof.Run+'/skills/'+proof.Step+'-'+proof.Attempt+'.json');
+  button(body,'View Jenkins skills',jenkinsSkills);
+ }
+ async function jenkinsSkills(){
+  const body=dialog('Jenkins skills');
+  const loading=small(body,'Reading reviewed guidance…');
+  let info;
+  try{info=await api('jenkins-skills');}catch(err){loading.textContent=err.message;return;}
+  if(!body.isConnected||!modal.open)return;
+  loading.remove();
+  const m=info.Manifest;
+  small(body,'Version '+m.Version+' · Reviewed '+m.Reviewed+' · '+m.Compatibility);
+  if(info.Warning)text(body,info.Warning,'error');
+  if(state?.BuildProof)button(body,'Show proof for this run',()=>showProof(state.BuildProof));
+  for(const [name,s] of [['Plan the job',info.Planning],['Verify the build',info.Verification],['Official references',info.References]]){
+   const section=group(body,name,name==='Plan the job');
+   const content=s.replace(/^---[\s\S]*?\n---\n/,'').trim();
+   for(const para of content.split(/\n\n+/)){
+    if(para.startsWith('#')){title(section,para.replace(/^#+ /,''));continue;}
+    const p=text(section,'');
+    let offset=0;
+    for(const hit of para.matchAll(/\[([^\]]+)\]\((https:\/\/(?:www\.jenkins\.io|plugins\.jenkins\.io)\/[^)]+)\)/g)){
+     p.append(para.slice(offset,hit.index));
+     const a=add('a',hit[1],p);a.href=hit[2];a.target='_blank';a.rel='noreferrer noopener';
+     offset=hit.index+hit[0].length;
+    }
+    p.append(para.slice(offset));
+   }
+  }
+  button(body,'Ask about this project',()=>{
+   modal.close();promptInput.value='Is this project ready for a Jenkins build? Explain the remaining checks without starting anything.';newChat();
+  });
+ }
+ const views=createWorkflowCards({$,main,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
+ window.drydockFlow={useTool:id=>useTool(id).catch(err=>notice(err.message)),jenkinsSkills,open:views.open};
+ $('open-azure-check').hidden=false;
+ $('open-azure-check').addEventListener('click',()=>views.open('azure'));
 
  async function viewFile(name,label){
   const snapshot=state,result=await api('file',{ID:snapshot.ID,File:name});
@@ -441,6 +533,7 @@
    return;
   }
   const body=dialog(review.Title);
+  workflowInfo(body,workflowReviewGuide(state),views.stage());
   text(body,review.Detail);
   small(body,'Revision '+base.Version+' · '+review.Digest.slice(0,12)+' · expires '+date(review.Expires));
   const list=base.Config.Warehouse?group(body,'Review '+base.Deploy.length+' deployment files'):body;
@@ -477,9 +570,10 @@
   button(controls,'Restore saved configuration',()=>reconcile('restore'));
   if(report.Config)button(controls,'Adopt edited settings',()=>reconcile('adopt'),'primary');
  }
- function renderFiles(){
+ function renderFiles(container){
+  const files=container||defaultFiles;
   files.replaceChildren();
-  title(files,'Project files');
+  if(!container)title(files,'Project files');
   const controls=row(files);
   button(controls,'Attach reference',()=>attach('reference'));
   if(!state?.Snapshot){button(controls,'Import ZIP',()=>attach('source'));button(controls,'GitHub',github);}
@@ -521,9 +615,10 @@
   }
   search.addEventListener('input',paint);paint();
  }
- function renderProjects(){
+ function renderProjects(container){
+  const projects=container||defaultProjects;
   projects.replaceChildren();
-  const head=row(projects,'between');title(head,'Projects');
+  const head=row(projects,'between');if(!container)title(head,'Projects');
   button(head,'New project',startNew,'primary');
   for(const item of items){
    const b=button(projects,item.Name,()=>openProject(item.ID),'fw-project');
@@ -541,13 +636,13 @@
    button(projects,'Clear conversation',()=>{
     const body=dialog('Clear project conversation?');
     text(body,'Deployment settings, decisions, files and run evidence will remain.');
-    button(body,'Clear messages',async()=>{await act('clear-chat');modal.close();},'danger');
+    button(body,'Clear messages',async()=>{views.reset();await act('clear-chat');modal.close();},'danger');
    });
   }
   button(projects,'Open classic workspace',()=>switchMode('classic'),'plain');
  }
  function nextButton(parent){
-  if(!state){button(parent,'Add repository',github,'primary');return;}
+  if(!state){button(parent,'Add repository',github,'primary');button(parent,'Import ZIP',()=>attach('source'));return;}
   if(state.Active){small(parent,(state.Status==='stopped'?'Stopping after ':'Working on ')+(state.Steps.find(s=>s.ID===state.Active)?.Title||state.Active)+'…');return;}
   if(state.Lab?.Closed){small(parent,state.Status==='complete'?'Lab verified and removed':'Lab removed');return;}
   if(labOpen()&&!state.Review&&!state.Lab.RehearsalPlan&&state.Steps.some(s=>s.ID==='plan'&&['unknown','blocked'].includes(s.State))){
@@ -563,47 +658,41 @@
    button(parent,'Review '+(task?.Action||{'lab-setup':'lab setup',destroy:'cleanup'}[state.Review.Kind]||state.Review.Kind),showReview,'primary');return;
   }
   if(state.Status==='complete'){small(parent,'Workflow complete');return;}
-  if(['restored','unknown'].includes(state.Status)){small(parent,labOpen()?'Review cleanup for '+state.Lab.ID:'Inspect the target before saving a fresh revision.');return;}
+  if(['restored','unknown','failed'].includes(state.Status)){small(parent,labOpen()?'Review cleanup for '+state.Lab.ID:'Inspect the target before saving a fresh revision.');return;}
   button(parent,state.Status==='blocked'?'Recheck step':'Review workflow',()=>act('review'),'primary');
  }
- function renderRail(){
+ function roadmapActions(content,node,tool){
+  const {step,kind,current}=node;
+  if(state?.BuildProof?.Step===step.ID)button(content,'Show proof',()=>showProof(state.BuildProof),'plain');
+  if(tool?.key==='jenkins'&&!state?.Config.Warehouse)button(content,'Jenkins skills',jenkinsSkills,'plain');
+  if(kind==='infra'&&state?.Target&&!labOpen()&&!state.Active)button(content,'Change target',chooseTarget,'plain');
+  if(kind==='github'&&state?.Snapshot)button(content,'Browse files',()=>views.open('files'),'plain');
+  if(kind==='github'&&current&&!state?.Snapshot)button(content,'Import ZIP',()=>attach('source'),'plain');
+  if(!state?.Config.Warehouse&&step.ID==='release'&&step.State==='blocked')button(content,'Repeat rehearsal',async()=>{await act('retry-rehearsal');await proceed();},'plain');
+  if(current&&!state?.Config.Warehouse&&['host','build'].includes(kind)&&!state?.Active&&!state?.Review&&!['paused','stopped','failed','unknown','restored'].includes(state?.Status))button(content,'Choose tools',()=>views.open('tools'),'plain');
+  if(node.access&&!state?.Active&&node.task)button(content,'Connections',()=>views.open('connectors'),'plain');
+  if(!node.done&&['failed','unknown','restored','blocked'].includes(node.status))button(content,'Troubleshoot',()=>views.open('errors'),'plain');
+ }
+ function renderRail(container,selection=railSelection){
+  const rail=container||defaultRail;
   rail.replaceChildren();
-  const head=row(rail,'between');
+  const head=row(rail,'between fw-map-header');
   title(head,state?.Name||'Deployment');
-  button(head,'Settings',()=>settings());
-  const steps=state?.Steps||[
-   {Title:'Infrastructure',Detail:'Check the selected target'},
-   {Title:'Project source',Detail:'Read code and requirements'},
-   {Title:'Continuous integration',Detail:'Prepare the build'},
-   {Title:'Rehearsal',Detail:'Test in isolation'},
-   {Title:'Continuous delivery',Detail:'Deploy, verify and recover'}
-  ];
-  const done=steps.filter(s=>s.State==='verified').length;
-  small(rail,done+' of '+steps.length+' verified'+(state?.Version?'  ·  Revision '+state.Version:''));
-  const progress=add('progress','',rail);progress.max=steps.length;progress.value=done;progress.setAttribute('aria-label','Verified workflow tasks');
-  const list=add('ol','',rail,'fw-timeline');
-  for(const [i,step] of steps.entries()){
-   const li=add('li','',list);
-   li.dataset.state=step.State||'planned';
-   add('span',step.State==='verified'?'✓':String(i+1).padStart(2,'0'),li,'fw-dot');
-   const content=add('div','',li);
-   const line=row(content);logo(line,step.Tool);add('strong',step.Title,line);
-   if(step.State&&!['verified','planned'].includes(step.State))small(line,step.State);
-   const task=step.ID?.startsWith('tool-')?state.Config.Tasks?.[Number(step.ID.slice(5))-1]:null;
-   const linked=task&&state.Capabilities?.some(a=>a.Tool===task.Tool&&a.Stage===task.Stage&&a.Action===task.Action);
-   const detail=task&&step.State==='planned'?task.Action+' · '+(linked?'Registered':state.Target?'Needs MCP registration':'Awaiting target'):step.Detail;
-   const info=small(content,detail.replace(/sha256:([a-f0-9]{12})[a-f0-9]{52}/g,'sha256:$1…'));
-   info.title=step.Detail;
-   if(step.ID==='infra'&&state?.Target&&!labOpen())button(content,'Change target',chooseTarget,'plain');
-   if(step.ID==='github'&&state?.Snapshot)button(content,'Browse files',()=>panel('files'),'plain');
-   if(!state?.Config.Warehouse&&step.ID==='release'&&step.State==='blocked')button(content,'Repeat rehearsal',async()=>{await act('retry-rehearsal');await proceed();},'plain');
-   if(!state?.Config.Warehouse&&(step.ID==='host'||step.ID==='build'&&step.Tool))button(content,'Choose tools',()=>panel('tools'),'plain');
-  }
+  const options=row(head);
+  if(!container)button(options,'In chat',()=>views.open('progress'),'plain').setAttribute('aria-label','Open roadmap in chat');
+  button(options,'Settings',()=>settings());
+  const meter=row(rail,'fw-map-meter');
+  const steps=drawWorkflowRoadmap(rail,state,{selection,inline:!!container,action:roadmapActions,row,small,button});
+  const done=steps.filter(n=>n.step.State==='verified').length;
+  const progress=add('progress','',meter);progress.max=steps.length;progress.value=done;progress.setAttribute('aria-label','Verified workflow tasks');
+  small(meter,done+' of '+steps.length+' verified'+(container&&state?.Version?' · Revision '+state.Version:''));
   const actions=row(rail,'fw-controls');
-  nextButton(actions);
+  if(steps.find(n=>n.current)?.kind==='infra'&&!state?.Target&&!['paused','stopped'].includes(state?.Status)){
+   button(actions,'Choose server',chooseTarget,'primary');
+  }else nextButton(actions);
   if(canDraftTools(state))button(actions,'Draft with tools',draftTools);
   if(labOpen()&&!state.Active&&state.Review?.Kind!=='destroy')button(actions,'Clean up lab',()=>act('lab-cleanup'),'danger');
-  if(state&&!state.Lab?.Closed&&!['stopped','paused','complete'].includes(state.Status))button(actions,'Pause',()=>act('pause'));
+  if(state&&!state.Lab?.Closed&&!['stopped','paused','complete','failed','unknown','restored'].includes(state.Status))button(actions,'Pause',()=>act('pause'));
   if(state&&!state.Lab?.Closed&&state.Status!=='stopped'&&(state.Preview||state.Active||state.Status==='paused'))button(actions,state.Active&&labOpen()?'Stop after step':'Stop',()=>act('stop'),'danger');
   if(state?.Deploy?.length){
    const plan=group(rail,'Deployment files · '+state.Deploy.length);
@@ -614,23 +703,23 @@
   const box=add('section','',main,'fw-welcome');
   const mark=add('img','',box);mark.src='/drydock.svg';mark.alt='';
   add('h1','What are we shipping?',box);
-  text(box,'Paste a GitHub link in Chat or start with files on this computer.');
+  text(box,'Describe your goal or paste a GitHub link. I’ll check the project and plan the next step.');
   const actions=add('div','',box,'fw-starters');
   for(const [name,desc,fn] of [
    ['GitHub repository','Analyze a public project',github],
    ['Project ZIP','Import local source',()=>attach('source')],
    ['Select a server','Local computer or Linux SSH',chooseTarget],
-   ['Set up Jenkins','Check the host and prepare setup',()=>useTool('jenkins')]
+   ['Cloud access','Check AWS or Azure',()=>views.open('cloud')]
   ]){
    const b=button(actions,name,fn,'fw-starter');
-   if(name.includes('Jenkins'))logo(b,'jenkins');small(b,desc);
+   workflowIcon(b,({'GitHub repository':'github','Project ZIP':'files','Select a server':'ssh','Cloud access':'cloud'})[name]);small(b,desc);
   }
   const links=row(box);
-  button(links,'Try warehouse lab',warehouse);
-  button(links,'Projects',()=>panel('project'),'plain');
+  button(links,'Try warehouse lab',warehouse,'plain');
+  button(links,'Set up Jenkins',()=>useTool('jenkins'),'plain');
   button(links,'Connect model',()=>panel('models'),'plain');
-  button(links,'Explore tools',()=>panel('tools'),'plain');
-  small(box,'Public repository text is filtered before model analysis. Keep secrets out of Chat.');
+  button(links,'Explore skills',()=>views.open('tools'),'plain');
+  small(box,'Review changes before they run. Keep keys and passwords out of chat.');
  }
  function sourceSummary(){
   const box=add('section','',main,'fw-summary');
@@ -648,7 +737,7 @@
   if(state.Config.Warehouse)small(box,state.Lab?.Closed?'Disposable environment removed':'Private lab · Terraform supplies credentials · automatic cleanup after the drill');
   if(!state.Target&&state.Config.Goal!=='analyze')button(actions,'Choose server',chooseTarget,'primary');
   if(!state.Snapshot)button(actions,'Add source',github);
-  button(actions,'Files',()=>panel('files'));
+  button(actions,'Files',()=>views.open('files'));
   button(actions,'Customize',()=>settings());
   if(state.Preview&&/^http:\/\/127\.0\.0\.1:\d+\/drydock-static-preview\/[a-f0-9]{32}\/$/.test(state.Preview)){
    const a=add('a','Open preview ↗',actions,'fw-btn primary');
@@ -660,13 +749,16 @@
   if(!t.Automatic)showMessage(card,'user',t.User,{follow:false});
   const reply=showMessage(card,'assistant',t.Reply||(t.Status==='thinking'?'Reading project evidence…':'Response interrupted.'),{follow:false});
   if(t.Status==='thinking')reply.classList.add('fw-thinking');
-  const actions=row(card);
+  const actions=row(card,'fw-reply-actions');
   if(t.Metrics||t.Sources?.length){
    const detail=group(card,(t.Sources?.length||0)+' sources · '+(t.InputBytes/1024).toFixed(1)+' KiB context'+(t.Metrics?' · '+(t.Metrics.elapsedMs/1000).toFixed(1)+'s':''));
+   actions.before(detail);
    small(detail,t.ContextMode+' · '+t.Included+' of '+t.Eligible+' text sections'+(t.Revision?' · '+t.Revision.slice(0,12):''));
    const counts=t.Metrics?.tokens;
    if(counts)small(detail,'Input '+(counts.input??'—')+' · Output '+(counts.output??'—')+' tokens');
    for(const s of t.Sources||[])small(detail,s);
+   if(t.Skill)button(detail,t.Skill,jenkinsSkills,'plain');
+   for(const tool of t.Skills||[])button(detail,tool+' skill',()=>views.open('tools',{tool}),'plain');
   }
   if(t.Revision!==state.Revision){small(card,'Earlier source revision · '+(t.Revision.slice(0,12)||'before import'));return;}
   if(t.Status==='unavailable'||t.Status==='interrupted'){
@@ -674,20 +766,35 @@
   }
   if(t===state.Turns.at(-1)&&t.Draft&&state.Version===t.Version)button(actions,'Review suggested changes',()=>settings(t.Draft),'primary');
   if(t===state.Turns.at(-1)&&t.Status==='answered'&&t.Version===state.Version){
-   for(const s of t.Suggestions?.length?t.Suggestions:['What should I do next?','Explain the current plan'])button(actions,s,()=>{promptInput.value=s;newChat();},'plain');
+   for(const s of t.Suggestions?.length?t.Suggestions:['What should I do next?','Explain the current plan']){
+    const choice=button(actions,s,()=>{promptInput.value=s;newChat();},'fw-suggestion');
+    small(choice,workflowSuggestionHelp(s));
+   }
   }
  }
  function operation(card){
   const section=add('section','',main,'fw-run');section.dataset.key=card.key;
   const head=row(section);
   const step=state.Steps.find(s=>s.ID===card.step);
-  logo(head,card.tool);
+  const mark=card.tool&&roadmapMark(card.tool,state.Target);
+  if(mark){const img=add('img','',head,'fw-logo');img.src=mark;img.alt=card.tool;}
   add('strong',step?.Title||card.step,head);
   small(head,'Attempt '+card.attempt+' · '+date(card.at));
+  const stage=step?.ID.startsWith('tool-')?state.Config.Tasks?.[Number(step.ID.slice(5))-1]?.Stage:step?.ID;
+  const key=({setup:'host',deploy:'release',rehearse:'rehearsal'})[stage]||stage;
+  const guide=Object.hasOwn(roadmapStages,key)?roadmapStages[key]:null;
+  workflowInfo(head,'logs',step?.Title||card.step,guide);
   const last=card.lines.at(-1);
   text(section,last.Text);
+  if(state.Run===card.run&&state.BuildProof?.Step===card.step&&step?.Attempt===card.attempt)button(section,'Show proof',()=>showProof(state.BuildProof),'plain');
   const command=card.lines.findLast(entry=>entry.Kind==='command');
-  if(command&&last!==command)small(section,'› '+command.Text);
+  if(command&&last!==command)add('code','$ '+command.Text,section,'fw-preview');
+  const latest=state.Run===card.run&&step?.Attempt===card.attempt;
+  if(latest&&['failed','unknown','blocked','restored'].includes(step.State))views.trouble(section,step.Detail);
+  if(latest&&state.Active===card.step){
+   const tail=card.lines.filter(e=>e.Kind==='output'&&e!==last).slice(-3);
+   if(tail.length)add('pre',tail.map(e=>e.Text).join('\n'),section,'fw-preview');
+  }
   if(card.lines.length>1){
    const log=group(section,'Activity · '+card.lines.length+' updates');
    const out=add('div','',log,'fw-output');
@@ -699,17 +806,18 @@
   if(state.Run===card.run&&state.Active===card.step&&step?.Attempt===card.attempt)section.classList.add('fw-thinking');
  }
  function renderChat(){
-  const follow=thread.scrollHeight-thread.scrollTop-thread.clientHeight<90;
-  const opened=new Map([...main.querySelectorAll('.fw-run details[open]')].map(x=>{
+  const follow=Math.abs(thread.scrollTop-chatRegionEnd(thread,main))<90;
+  const hints=new Set([...main.querySelectorAll('.fw-run .fw-info[open]')].map(x=>x.closest('.fw-run').dataset.key));
+  const opened=new Map([...main.querySelectorAll('.fw-run>.fw-group[open]')].map(x=>{
    const out=x.lastElementChild;
    return [x.parentElement.dataset.key,out.scrollHeight-out.scrollTop-out.clientHeight<32?Infinity:out.scrollTop];
   }));
   const old=thread.scrollTop;
   main.replaceChildren();
-  if(!state||!state.Version&&!state.Turns?.length)welcome();
+  if(!state||!state.Version&&!state.Turns?.length){if(!views.active)welcome();}
   else{
    sourceSummary();
-   const cards=(state.Turns||[]).map(t=>({at:t.At,turn:t}));
+   const cards=[...(state.Turns||[]).map(t=>({at:t.At,turn:t})),...views.history()];
    let active=null;
    for(const e of state.Events||[]){
     if(e.Kind==='step'){
@@ -722,7 +830,7 @@
    }
    cards.sort((a,b)=>a.at.localeCompare(b.at));
    for(const card of cards){
-    if(card.turn)turnCard(card.turn);else if(card.lines)operation(card);else small(main,card.note);
+    if(card.turn)turnCard(card.turn);else if(card.lines)operation(card);else if(card.check)main.append(card.check);else small(main,card.note);
    }
    if(state.Preview){
     const links=row(main);
@@ -732,16 +840,20 @@
    }
    if(state.Review){
     const box=add('div','',main,'fw-summary');
-    add('strong',state.Review.Title,box);text(box,state.Review.Detail);
-    const controls=row(box);nextButton(controls);button(controls,'View files',()=>panel('files'));
+    const head=row(box);add('strong',state.Review.Title,head);workflowInfo(head,workflowReviewGuide(state),views.stage());text(box,state.Review.Detail);
+    const controls=row(box);nextButton(controls);button(controls,'View files',()=>views.open('files'));
    }
   }
   if(pending)text(main,pending,'fw-thinking');
-  for(const d of main.querySelectorAll('.fw-run details')){
+  views.refresh();
+  if(!message.hidden&&!modal.open)main.append(message);
+  for(const hint of main.querySelectorAll('.fw-run .fw-info'))if(hints.has(hint.closest('.fw-run').dataset.key))hint.open=true;
+  for(const d of main.querySelectorAll('.fw-run>.fw-group')){
    const key=d.parentElement.dataset.key;
    if(opened.has(key)){d.open=true;d.lastElementChild.scrollTop=Math.min(opened.get(key),d.lastElementChild.scrollHeight);}
   }
-  thread.scrollTop=follow?thread.scrollHeight:old;
+  if(follow)followWorkflowChat();
+  else thread.scrollTop=old;
  }
  function render(full=false){
   projectMenu.textContent=state?.Name||'Projects';
@@ -749,14 +861,22 @@
   if(state){const item=items.find(p=>p.ID===state.ID);if(item&&item.Status!==state.Status){item.Status=state.Status;renderProjects();}}
   if(full){renderProjects();renderFiles();}
  }
- button(composer,'＋ Attach',()=>attach('reference'));
- button(composer,'Settings',()=>settings());
+ workflowIcon(button(composer,'Attach',()=>attach('reference')),'attach');
+ for(const [view,label] of [['progress','Roadmap'],['logs','Logs'],['terminal','Terminal'],['connections','Connections'],['settings','Settings']]){
+  const btn=button(composer,label,()=>views.open(view),'fw-shortcut fw-shortcut-'+view);btn.title=label;btn.setAttribute('aria-label',label);
+  workflowIcon(btn,view);
+ }
+ const toggle=button(menu,'',()=>views.theme(document.documentElement.dataset.theme==='dark'?'light':'dark'),'fw-theme');
+ toggle.setAttribute('aria-label','Switch light or dark theme');toggle.title='Switch theme';
+ workflowIcon(toggle,'light');workflowIcon(toggle,'dark');
+ promptInput.placeholder='Ask Drydock, paste a GitHub link or type “show logs”…';
  async function start(){
   render(true);renderTarget();
+  void api('skills').then(data=>{if(data.Warning)notice(data.Warning);}).catch(()=>notice('The skill library could not load. Open Tools & skills to retry.'));
   await refreshList();
   const saved=localStorage.getItem(key);
   if(saved&&items.some(p=>p.ID===saved))await openProject(saved);
-  else if(window.innerWidth>850)panel('map');
+  else panel(null);
  }
  start().catch(err=>notice(err.message));
 })();

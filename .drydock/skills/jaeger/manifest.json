@@ -1,0 +1,12 @@
+{
+  "Tool": "jaeger",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "jaeger-plan/SKILL.md": "fb67a3bf0120f8233de01d25bda8f8ff3f3c9c05dc75e59cbb38363b3ce54d24",
+    "jaeger-verify/SKILL.md": "6ae9fe410d56112f6f6fb74a4ff4e9f2361d8ee519fba12852e25efb4b5e147c",
+    "scripts/check.py": "528021b3e1cd96b0a4f31b325f54f03c995a1deba8194ac1a3edce1ca7f0ef13"
+  }
+}

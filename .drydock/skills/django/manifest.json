@@ -1,0 +1,12 @@
+{
+  "Tool": "django",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "django-plan/SKILL.md": "494271052ecd5912aa27f3648713734a11e701b8ea0ed99c9ffb9f677f0da5b2",
+    "django-verify/SKILL.md": "5e874dff105eea4c0b81c5f06a757f449e23b4a24fbb579acfe17566077580ed",
+    "scripts/check.py": "b8c4c5955095733439ebad8b795e7b8673ae6996ae20d52b0573829f0045bd86"
+  }
+}

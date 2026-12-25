@@ -1,0 +1,12 @@
+{
+  "Tool": "phoenix",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "phoenix-plan/SKILL.md": "675fc6174b650bc49971170c386b7dc24b55c8ca2ed94fb57772d2580473faec",
+    "phoenix-verify/SKILL.md": "f32e11c4ee33af47305c6ed305db10b81862f9a4accd054302ecd3ca9e68ee35",
+    "scripts/check.py": "039c94e21170940840977170906ad39f7ebc341da6b6c4a71508b96f574e440b"
+  }
+}

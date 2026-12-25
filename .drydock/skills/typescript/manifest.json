@@ -1,0 +1,12 @@
+{
+  "Tool": "typescript",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "0360fd92a4176b19a62fcd9e86ac1fc31698e9733bf990425d7c12c5c0a81d50",
+    "typescript-plan/SKILL.md": "7646ac2bacac1a73952785597b028b4b063088a898c66133ec803aeba58b088f",
+    "typescript-verify/SKILL.md": "a654e4102288ddc90a23a126f8f8f803cf976dd056457c207a04cbb0cb432187"
+  }
+}

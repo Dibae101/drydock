@@ -1,0 +1,12 @@
+{
+  "Tool": "buildkite",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "buildkite-plan/SKILL.md": "dbd0876f6bc3fd1ea9404b6c821000fbbb3b6f2a35956932c1b030c119123728",
+    "buildkite-verify/SKILL.md": "f34553cb4cec8d9a4a767058648e77b2c9fcd6b86e6d4d4f3317ac6d6cc68f5a",
+    "scripts/check.py": "36293e0eae6cab35a7cafdda04d94ad9f8ff30e04803105af948a7d4b6e03c74"
+  }
+}

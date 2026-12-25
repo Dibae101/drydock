@@ -15,8 +15,9 @@ import (
 
 // Tickets are process-local and consumed before dispatch. A restart leaves
 // durable evidence, never reusable authorization.
-type flowTicket struct{ token, missing, binding string }
+type flowTicket struct{ token, missing, binding, attempt string }
 type flowOutcome struct {
+	proof                *flowBuildProof
 	state, detail, image string
 	review               *flowReview
 	ticket               *flowTicket
@@ -83,7 +84,7 @@ func (p *flowProject) dispatch(in flowInput) error {
 		if s.ID == "infra" || s.ID == "github" || s.State == "verified" {
 			continue
 		}
-		if s.State == "unknown" || s.State == "restored" {
+		if s.State == "unknown" || s.State == "restored" || s.State == "failed" {
 			return errors.New("Reconcile the previous attempt with the target, then save a new revision before retrying.")
 		}
 		id = s.ID
@@ -183,6 +184,9 @@ func (p *flowProject) dispatch(in flowInput) error {
 		if result.image != "" {
 			p.Image = result.image
 		}
+		if result.proof != nil {
+			p.BuildProof = result.proof
+		}
 		if w.Config.Warehouse && w.Lab != nil {
 			p.Lab = w.Lab
 			if id == "destroy" && result.state == "verified" {
@@ -199,7 +203,7 @@ func (p *flowProject) dispatch(in flowInput) error {
 		}
 		advance := !control && result.state == "verified"
 		finishedLab := w.Config.Warehouse && id == "destroy" && p.Lab != nil && p.Lab.Closed
-		explain := !control && (finishedLab || result.state == "blocked" || result.state == "restored" || result.state == "unknown" || ticket != nil && result.state == "verified") && len(p.Turns) > 0 && p.Turns[len(p.Turns)-1].Status == "answered"
+		explain := !control && (finishedLab || result.state == "blocked" || result.state == "failed" || result.state == "restored" || result.state == "unknown" || ticket != nil && result.state == "verified") && len(p.Turns) > 0 && p.Turns[len(p.Turns)-1].Status == "answered"
 		if e := p.save(); e != nil {
 			advance = false
 			explain = false

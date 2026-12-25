@@ -1,0 +1,12 @@
+{
+  "Tool": "prometheus",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "prometheus-plan/SKILL.md": "2706345b26cfd4cb696f5546bf1413a6325d908e269881fd7848226befa7187b",
+    "prometheus-verify/SKILL.md": "dff261ce4c3fd58fda30e55075ac9d5e86f97248ad32bc89732d740c333dac2c",
+    "scripts/check.py": "9724c091a144510d0227d6b43d588565b53aba4a38050e0c7f2c6b84e3693d43"
+  }
+}

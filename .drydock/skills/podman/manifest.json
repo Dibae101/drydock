@@ -1,0 +1,12 @@
+{
+  "Tool": "podman",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "podman-plan/SKILL.md": "07e58d446076034a672a730f43c091ddae64a47f6234558a346b6c274769b1da",
+    "podman-verify/SKILL.md": "9bfbdcb2b2211bb81376c144e64c61c5cb586dbaa12a4da8e62903565f555952",
+    "scripts/check.py": "edadb4846bbf679241e58bf1a2950496cc366b4932a9cc6f3b5258192a28d73d"
+  }
+}

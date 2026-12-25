@@ -1,0 +1,12 @@
+{
+  "Tool": "gitlab-runner",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "gitlab-runner-plan/SKILL.md": "6071779d3060b8a855ece4f86d6c350464af3b605fe2834eda14ac1148c62cea",
+    "gitlab-runner-verify/SKILL.md": "348d98b9332db88aa930aa21299338b09675666a2f1f763bc3d8b9724f02d2b8",
+    "scripts/check.py": "797b24681913979c4ee3df2f50484847419fed31e37fa378e7098e937c0f0d8e"
+  }
+}

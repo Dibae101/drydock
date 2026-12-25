@@ -1,0 +1,12 @@
+{
+  "Tool": "helm",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "helm-plan/SKILL.md": "09d62a5bb4c575a9c8f8da063f0d5c9c728fffee1849fd41ec83be5aa4496cc3",
+    "helm-verify/SKILL.md": "995706d338f25b7e8f7572af06d6a9c9bd050d956783d439d1fe0671501e2b10",
+    "scripts/check.py": "49fa8c4d20dccf8deb8eea8271356a5122061394b2610ca064beb50f79bf233e"
+  }
+}

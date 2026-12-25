@@ -1,0 +1,12 @@
+{
+  "Tool": "packer",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "packer-plan/SKILL.md": "93279b74d21d3126afaaca05d6004d9ceba5d1a70f0b21fc79eee7ca3bd5a107",
+    "packer-verify/SKILL.md": "fab828e5ed6fea18d07811a54309236a06274c769a4172f4cc77fb7facc2ca02",
+    "scripts/check.py": "f7b57f8d37b9d819f876072ea179bfea1838dbb38cbfff107f95b16aa188afbe"
+  }
+}

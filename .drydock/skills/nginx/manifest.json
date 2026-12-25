@@ -1,0 +1,12 @@
+{
+  "Tool": "nginx",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "nginx-plan/SKILL.md": "f6f1b1894969e3a303269a10acf933455862185d5c610de1ae63b2455d98a661",
+    "nginx-verify/SKILL.md": "cb1097a5efa09623592cce673c1daf28d6282be31d7e173c8b962d523eb4dac3",
+    "scripts/check.py": "bc87b51bc58b8e7cfd61c76921724e1c684b4cd6ddb59a67652a5cbfa13ff973"
+  }
+}

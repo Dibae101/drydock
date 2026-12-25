@@ -3,6 +3,8 @@
 .DS_Store
 
 /DevOps-Agent-Build-Guide.md
+/workflow-docs/DevOps-Agent-Build-Guide.md
+/workflow-docs/drydock-universal-workflows.md
 
 /desktop/node_modules/
 /desktop/dist/

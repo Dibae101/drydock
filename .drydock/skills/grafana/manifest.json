@@ -1,0 +1,12 @@
+{
+  "Tool": "grafana",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "grafana-plan/SKILL.md": "3fb32aa9fbd849b6c67792efd00994b3f226d9a725058e943fdc92d12940c1b1",
+    "grafana-verify/SKILL.md": "8236cb8245d4674d5139bd6f1c19624aa14fcc06591e99c886b8a5a0a2ad76db",
+    "scripts/check.py": "9fbfa61fb3de9ff03ea5a951ffee783c713417e2171227570a2006e1297f7800"
+  }
+}

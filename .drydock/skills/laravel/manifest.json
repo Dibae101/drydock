@@ -1,0 +1,12 @@
+{
+  "Tool": "laravel",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "laravel-plan/SKILL.md": "a63c46cdf62c1b328ce13d932b8471a8b6cbc85583cfa8cc901fc909b921ee9c",
+    "laravel-verify/SKILL.md": "6a3ae865172ab22b0111cca5ddca60dd0a3ffa8b9ac5d8a781a6cd7cc0c6150a",
+    "scripts/check.py": "ef58db670803f4fb1abbab83861aebb01f42927755aa5be8c3cf20a5e8b0c202"
+  }
+}

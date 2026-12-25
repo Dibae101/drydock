@@ -1,0 +1,12 @@
+{
+  "Tool": "pulumi",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "pulumi-plan/SKILL.md": "f463f795a632bfa32970ee0527ab3c81b61a7def00f39d0b4be5f4fc768ab61b",
+    "pulumi-verify/SKILL.md": "132191dfe74e0e578cfc1618cc83464951c28eeeb8395a2cf258a2c799f39458",
+    "scripts/check.py": "abac47f45bc09153a29fd340f15ad15aa620de8fdb62c33f890bdb68e2442bf4"
+  }
+}

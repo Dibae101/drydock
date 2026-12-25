@@ -1,0 +1,12 @@
+{
+  "Tool": "postgres",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "postgres-plan/SKILL.md": "c633fc56b4676f5d6e476a8f58a44b6dc3a0a33cce7cae14fbeeb6cd13dbf343",
+    "postgres-verify/SKILL.md": "842ab3830d3f59ee5a48ce4f04cbe043df66da98eaeef50cca798cc7da3d4b11",
+    "scripts/check.py": "0434341da9acb7c43483ac0578e64ffc5b18a5fb654d04c3dcfaaad2017eb1ee"
+  }
+}

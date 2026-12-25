@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -212,20 +213,12 @@ func registerIntegrationCheck(mux *http.ServeMux, run integrationCommand, slots 
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		script := fmt.Sprintf("if command -v '%s' >/dev/null 2>&1; then printf 'found\\n'; else printf 'missing\\n'; fi", item.executable)
-		result, err := run(ctx, in.Target, script, in.Profile, in.Auth)
-		if err != nil || result.Status != "completed" {
-			http.Error(w, "Tool availability could not be checked on this target.", 502)
+		result, err := probeIntegration(ctx, run, item, in.integrationCheckTarget)
+		if err != nil {
+			http.Error(w, err.Error(), 502)
 			return
 		}
-		switch strings.TrimSpace(result.Output) {
-		case "found":
-			conversationJSON(w, commandOutput{Status: "found", Output: item.Label + " was found on the selected target. Setup and authentication were not checked."})
-		case "missing":
-			conversationJSON(w, commandOutput{Status: "missing", Output: item.Label + " was not found on the selected target's PATH."})
-		default:
-			http.Error(w, "No trustworthy tool availability result.", 502)
-		}
+		conversationJSON(w, result)
 	})
 }
 func integrationRead(r *http.Request) bool {
@@ -233,4 +226,25 @@ func integrationRead(r *http.Request) bool {
 }
 func validIntegrationTarget(target string) bool {
 	return target == "local" || target == "aws" || target == "azure"
+}
+
+// Share the same fixed executable check between the catalog and project chat.
+// The caller supplies an existing target binding and a validated catalog item.
+func probeIntegration(ctx context.Context, run integrationCommand, item integration, in integrationCheckTarget) (commandOutput, error) {
+	if !workspaceExecutable.MatchString(item.executable) || !validIntegrationCheckTarget(in) {
+		return commandOutput{}, errors.New("Choose a registered executable and verified target.")
+	}
+	script := fmt.Sprintf("if command -v '%s' >/dev/null 2>&1; then printf 'found\\n'; else printf 'missing\\n'; fi", item.executable)
+	result, err := run(ctx, in.Target, script, in.Profile, in.Auth)
+	if err != nil || result.Status != "completed" {
+		return commandOutput{}, errors.New("Tool availability could not be checked on this target.")
+	}
+	switch strings.TrimSpace(result.Output) {
+	case "found":
+		return commandOutput{Status: "found", Output: item.Label + " was found on the selected target. Setup and authentication were not checked."}, nil
+	case "missing":
+		return commandOutput{Status: "missing", Output: item.Label + " was not found on the selected target's PATH."}, nil
+	default:
+		return commandOutput{}, errors.New("No trustworthy tool availability result.")
+	}
 }

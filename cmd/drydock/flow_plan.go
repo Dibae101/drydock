@@ -161,6 +161,7 @@ func (p *flowProject) configure(c flowConfig, origin string) error {
 	p.labSession = false
 	p.Version++
 	p.Image = ""
+	p.BuildProof = nil
 	p.Config = c
 	p.pending = nil
 	p.Review = nil

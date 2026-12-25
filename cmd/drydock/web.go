@@ -51,6 +51,7 @@ func webHandler(historyDir string) http.Handler {
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
 	registerSSHProfileForget(mux)
 	registerAWSAccount(mux)
+	registerAzureAccount(mux, azureCLI)
 	registerTerminal(mux, executeBoundTargetCommand)
 	registerJenkinsRelease(mux, validateRegisteredRelease, executeBoundTargetCommand)
 	serveIntegrations(mux)

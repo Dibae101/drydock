@@ -1,0 +1,12 @@
+{
+  "Tool": "docker",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "docker-plan/SKILL.md": "24e150b78741ceb43d82faab80f071232029c9af0d6114c68caf73bb64c39961",
+    "docker-verify/SKILL.md": "54d0b2765371dc7fca82a00a51cc2179e8b886e68a750c51cec81bd37898c4fd",
+    "scripts/check.py": "545fb409929c01b2838085378f38a99211e42fdbad25b81654528ea20c346ddb"
+  }
+}

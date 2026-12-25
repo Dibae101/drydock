@@ -1,0 +1,12 @@
+{
+  "Tool": "buildah",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "buildah-plan/SKILL.md": "24c3084240a5e75893d73835d2ea786ea462474a74154ca7e1341cd6f6556167",
+    "buildah-verify/SKILL.md": "e9962e7b8826d0a0b6d398482a6f5ceacf6669cf475701ae4d19ef969bcd5f73",
+    "scripts/check.py": "7765edac532814e5d15a4ce4541c98c7a964c514082b700845f1e307f4d35a42"
+  }
+}

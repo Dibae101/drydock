@@ -1,0 +1,12 @@
+{
+  "Tool": "python3",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "python3-plan/SKILL.md": "3b29775aa1a16853b1ebdedba74dad6d6ef509e05c63227733f77e1195256987",
+    "python3-verify/SKILL.md": "dd1bf3d162f096c55a95c1b53c39c9346e74653f849e1b80c03e6d7c6b6e43f5",
+    "scripts/check.py": "15884a7f759ff1a286d7bdc39830885caefa14bef6db5e639fe604131f81dfbb"
+  }
+}

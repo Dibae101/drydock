@@ -1,0 +1,12 @@
+{
+  "Tool": "syft",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "e8891d9d3d955265903141163d2ce94a339b847f5caa8a466622f974e1e18275",
+    "syft-plan/SKILL.md": "3a8a3e5a7abf4df43228d55c1b8efa283fa0581c42ec5168c889fd10e2c4a758",
+    "syft-verify/SKILL.md": "926a01e658f2c6141b20aae6fabb34d674000ba6ac7b196bd80109e0c1327f00"
+  }
+}

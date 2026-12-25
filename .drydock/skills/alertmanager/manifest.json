@@ -1,0 +1,12 @@
+{
+  "Tool": "alertmanager",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "alertmanager-plan/SKILL.md": "20e37f5887fe010931284b8c960ea9674a2b900b07d30813568b4fd98719f565",
+    "alertmanager-verify/SKILL.md": "d676b46dd8f2032e67b886662b001c9e61bea72f1004c23c8af0850148eb3923",
+    "scripts/check.py": "2b6814da8d15f84a683e9f4f14e1587c7de983f2fecfa5386d490e0e30d5524d"
+  }
+}

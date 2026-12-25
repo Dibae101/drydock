@@ -1,0 +1,12 @@
+{
+  "Tool": "argocd",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "argocd-plan/SKILL.md": "f10440b090a6dd2eccabd057ae10a6ea991fc3dcefed2092c02be64e97d64bec",
+    "argocd-verify/SKILL.md": "897660457192911d07fa86572d7d36ced9276399444501513c83e7fa371eda63",
+    "scripts/check.py": "7264b410ce1a10ccd7eae1965ac107497fc492a1aa72e211849b88a59d5f4928"
+  }
+}

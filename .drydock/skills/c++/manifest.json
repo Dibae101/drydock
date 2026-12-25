@@ -1,0 +1,12 @@
+{
+  "Tool": "c++",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "c++-plan/SKILL.md": "54d6dbacfdf5a82f8245dd430391f80dadadae2407a5e881a927ab9eb2301025",
+    "c++-verify/SKILL.md": "c788593d9f94896e7a7ede96be8dcfa1f3a59a34ee9e8a6c41b511f6bb5b8169",
+    "scripts/check.py": "f58a0add4f20f1765d7357878c1b7a299d96ecf140ba7b93b299695085445cab"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "Tool": "spring",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "1a3dc7d0ef05799b9be242ec017f8935fc0cc7c9151cb298f3290fc11046350e",
+    "spring-plan/SKILL.md": "9da08aab3bc1e4fd975b61967a1ae7fed12d78972c7fc919754bd38bfdb2a0eb",
+    "spring-verify/SKILL.md": "3bee1d0c7385e12e7124b72f43d1262fb90331cc75a81d81860bc29147d57d14"
+  }
+}

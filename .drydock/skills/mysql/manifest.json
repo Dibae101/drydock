@@ -1,0 +1,12 @@
+{
+  "Tool": "mysql",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "mysql-plan/SKILL.md": "dbfb9a05f5443d33039829377ef4b2f6edac09bb579f4ed3b342ea7773b174ac",
+    "mysql-verify/SKILL.md": "e5fa59a2b73748d9d3cbfba0450a1ddfa6dae98fba150d46929adcb0f28a6a07",
+    "scripts/check.py": "24313b41f06ab8ab1044b7c49d2f63521ea95c3460cbb1cb9f79afdee4a3c69a"
+  }
+}

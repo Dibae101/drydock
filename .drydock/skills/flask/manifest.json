@@ -1,0 +1,12 @@
+{
+  "Tool": "flask",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "flask-plan/SKILL.md": "1f4a881c8628ce7684a79eddf7fc4ac100380f5f080e41ee23892641fd774975",
+    "flask-verify/SKILL.md": "7872303aaea6fb2efc787c2af813d5916ffa9c20efea00d17f01df455aa5ec54",
+    "scripts/check.py": "7369eacfae5c0ae3532d1fbc0368a5ac6b79486bf60de51f859bc185bc5478c5"
+  }
+}

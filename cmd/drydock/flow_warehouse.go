@@ -77,6 +77,9 @@ func (p *flowProject) selectWarehouse(in flowInput) error {
 	if in.Version != p.Version || p.Active != "" || p.labOpen() || p.Preview != "" {
 		return errChanged
 	}
+	if p.Target != nil && !isSSHTarget(p.Target.Target) {
+		return errors.New("Select an Ubuntu SSH server for the private lab.")
+	}
 	if p.Snapshot == "" {
 		var buf bytes.Buffer
 		z := zip.NewWriter(&buf)
@@ -103,9 +106,6 @@ func (p *flowProject) selectWarehouse(in flowInput) error {
 	}
 	if !p.warehouseMatches() {
 		return errors.New("This lab accepts only the seven original warehouse files. Open a new project to try it.")
-	}
-	if p.Target != nil && !isSSHTarget(p.Target.Target) {
-		return errors.New("Select an Ubuntu SSH server for the private lab.")
 	}
 	return p.configure(warehouseConfig(), "warehouse")
 }

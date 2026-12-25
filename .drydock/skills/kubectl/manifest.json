@@ -1,0 +1,12 @@
+{
+  "Tool": "kubectl",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "kubectl-plan/SKILL.md": "9adb06d565c92e2c7200ad53e8290c3d4a8c2760d1284228e5d7f934e9244321",
+    "kubectl-verify/SKILL.md": "beefc21b46788493e06c37b660a6f2da132313e9d1affeff53106cb06e030bcc",
+    "scripts/check.py": "02280ead61fcec8a57f7d05e17315f54cd189ee1b59366dcf58dfc274d1cba82"
+  }
+}

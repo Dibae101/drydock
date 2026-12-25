@@ -1,0 +1,12 @@
+{
+  "Tool": "terraform",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "67e80e302a32291bfa687c50fa4bb0ddb3277e5065836dc2fea98ffabe96a941",
+    "terraform-plan/SKILL.md": "4f06f5f6e3e364b06f70284777d450231f14869a8af01e2cf810bc30c20b4feb",
+    "terraform-verify/SKILL.md": "1fd442e88b9e206c42796e4f7bd15e73af6bb3339660fab6f6454f5d9c3c781e"
+  }
+}

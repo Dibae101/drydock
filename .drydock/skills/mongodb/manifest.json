@@ -1,0 +1,12 @@
+{
+  "Tool": "mongodb",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "mongodb-plan/SKILL.md": "325fb4db5a18c4dfa3a9b6854d90dfba4f7982e3bd06bca99ab16be582730b10",
+    "mongodb-verify/SKILL.md": "76918d573f819f053b0ffc3a3c5d411da557f332d3e065fe07061f1dbd7ceacc",
+    "scripts/check.py": "8b64d7b258b3045434b8b87a56a743097a801f2d7c6cd4ccf396d87e477ed671"
+  }
+}

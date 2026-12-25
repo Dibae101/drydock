@@ -1,0 +1,12 @@
+{
+  "Tool": "loki",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "loki-plan/SKILL.md": "c1ca90e0ac5179d376229fde77e09b3f3bfe4e18bab6ac5e0357b8b346ad6785",
+    "loki-verify/SKILL.md": "fde76b59ff6648f1a1fe55c242b880add9b28e2d025fb732a0d7c132126f9f74",
+    "scripts/check.py": "d500382d729801d36f174e1a684b6168b2b030ba9cf7a4e7be2cb8fe8a1281eb"
+  }
+}

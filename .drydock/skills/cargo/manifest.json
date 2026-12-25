@@ -1,0 +1,12 @@
+{
+  "Tool": "cargo",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "cargo-plan/SKILL.md": "ab750bae8a5fa52181de4f63690a1164e5b420d53990999ea75f0451afab6d3e",
+    "cargo-verify/SKILL.md": "76e177c5e371ab69d9238bbc006923622ce4cbc1f0337a9350294a34657120c3",
+    "scripts/check.py": "ac7099e1d1044d23daed11d39409b3942c2da99305c27d9f7cca6620c15e4c3a"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "Tool": "react",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "react-plan/SKILL.md": "8576c8fc169c58aa0bbeb51d7ce930c7bf9efa6c1e89b3e003cea4236bc03288",
+    "react-verify/SKILL.md": "39e618a57c48856d0bcdcb35a47c65d9b4001adb8298bee710d7c49aacd58961",
+    "scripts/check.py": "f541bb64debe8cd1b416b6ba5dcabda462c6eee7cf4d5ee06b5548eb38a17d0a"
+  }
+}

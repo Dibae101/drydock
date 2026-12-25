@@ -20,6 +20,7 @@ import (
 // Only operator registrations can set endpoints and method names. Existing
 // registrations without Actions remain strictly read-only.
 type flowBridge struct {
+	BuildProof                                *jenkinsPolicy `json:",omitempty"`
 	Project, Profile, Tool, Endpoint, Service string
 	Actions                                   []flowActionBinding `json:",omitempty"`
 }
@@ -68,21 +69,33 @@ type flowObservation struct {
 	Count                    int
 }
 
-func (w *flowWork) callMCP(ctx context.Context, reg flowBridge, name string, args flowMap, readOnly bool, result any) error {
+type flowMCPTool struct {
+	Name                      string
+	Annotations               struct{ ReadOnlyHint bool }
+	InputSchema, OutputSchema json.RawMessage
+}
+type flowMCPSession struct {
+	tools map[string]flowMCPTool
+	call  func(string, int, flowMap, any) error
+}
+
+func (w *flowWork) openMCP(ctx context.Context, reg flowBridge, sessionInfo *flowMCPSession) error {
 	failure := errors.New("MCP bridge did not confirm the requested operation.")
 	const protocol = "2025-06-18"
-	timeout := 6 * time.Second
-	if !readOnly {
-		timeout = 10 * time.Minute
-	}
-	client := fixedClient(timeout)
+	client := fixedClient(10 * time.Minute)
 	session := ""
 	call := func(method string, id int, params flowMap, out any) error {
 		envelope := flowMap{"jsonrpc": "2.0", "method": method, "params": params}
 		if id > 0 {
 			envelope["id"] = id
 		}
-		req, e := http.NewRequestWithContext(ctx, "POST", reg.Endpoint, bytes.NewReader(prettyFlow(envelope)))
+		requestCtx := ctx
+		if method != "tools/call" || sessionInfo.tools[fmt.Sprint(params["name"])].Annotations.ReadOnlyHint {
+			var cancel context.CancelFunc
+			requestCtx, cancel = context.WithTimeout(ctx, 6*time.Second)
+			defer cancel()
+		}
+		req, e := http.NewRequestWithContext(requestCtx, "POST", reg.Endpoint, bytes.NewReader(prettyFlow(envelope)))
 		if e != nil {
 			return failure
 		}
@@ -129,30 +142,42 @@ func (w *flowWork) callMCP(ctx context.Context, reg flowBridge, name string, arg
 	if call("notifications/initialized", 0, flowMap{}, nil) != nil {
 		return failure
 	}
-	var catalog struct {
-		Tools []struct {
-			Name        string
-			Annotations struct{ ReadOnlyHint bool }
-		}
-	}
+	var catalog struct{ Tools []flowMCPTool }
 	if call("tools/list", 2, flowMap{}, &catalog) != nil {
 		return failure
 	}
+	sessionInfo.tools = make(map[string]flowMCPTool)
 	for _, tool := range catalog.Tools {
-		if tool.Name != name || readOnly && !tool.Annotations.ReadOnlyHint {
-			continue
-		}
-		var value struct {
-			IsError           bool
-			StructuredContent json.RawMessage
-		}
-		w.log("command", reg.Tool, "MCP · "+name+" · "+reg.Service)
-		if call("tools/call", 3, flowMap{"name": name, "arguments": args}, &value) != nil || value.IsError || json.Unmarshal(value.StructuredContent, result) != nil {
+		if _, duplicate := sessionInfo.tools[tool.Name]; duplicate {
 			return failure
 		}
-		return nil
+		sessionInfo.tools[tool.Name] = tool
 	}
-	return failure
+	sessionInfo.call = call
+	return nil
+}
+func (w *flowWork) callMCP(ctx context.Context, reg flowBridge, name string, args flowMap, readOnly bool, result any) error {
+	var session flowMCPSession
+	if err := w.openMCP(ctx, reg, &session); err != nil {
+		return err
+	}
+	return w.invokeMCP(session, reg, name, args, readOnly, result)
+}
+func (w *flowWork) invokeMCP(session flowMCPSession, reg flowBridge, name string, args flowMap, readOnly bool, result any) error {
+	failure := errors.New("MCP bridge did not confirm the requested operation.")
+	tool, ok := session.tools[name]
+	if !ok || readOnly && !tool.Annotations.ReadOnlyHint {
+		return failure
+	}
+	var value struct {
+		IsError           bool
+		StructuredContent json.RawMessage
+	}
+	w.log("command", reg.Tool, "MCP · "+name+" · "+reg.Service)
+	if session.call("tools/call", 3, flowMap{"name": name, "arguments": args}, &value) != nil || value.IsError || json.Unmarshal(value.StructuredContent, result) != nil {
+		return failure
+	}
+	return nil
 }
 func (w *flowWork) readMCP(ctx context.Context, reg flowBridge) (flowObservation, error) {
 	var observation flowObservation

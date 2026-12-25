@@ -1,0 +1,12 @@
+{
+  "Tool": "caddy",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "caddy-plan/SKILL.md": "1fa7a972a1c178077d4c4e9d2034b8a288de111184e6e36f30e1931d50c339ad",
+    "caddy-verify/SKILL.md": "aa221dcce254661cd0ada0883c884899680b62a409838a671bc0abae20c164b8",
+    "scripts/check.py": "16424138966ddffc5297b23fb6a1d6ca70efacbeb2850c80f86c657b3d64a591"
+  }
+}

@@ -333,6 +333,7 @@
    const guided=add('div','',detail);
    if(window.drydockFlow){
     button(actions,'Use in workflow',()=>window.drydockFlow.useTool(tool.ID));
+    button(actions,'Skills',()=>window.drydockFlow.open('tools',{tool:tool.ID}));
     if(tool.Mode==='guided'&&tool.ID!=='jenkins')add('small','Checks availability. Installation depends on a supported adapter.',guided);
     cards.set(tool,{detail,toggle,check:null,plan:null,guided,review:null});
     continue;

@@ -1,0 +1,12 @@
+{
+  "Tool": "cloudwatch",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "cloudwatch-plan/SKILL.md": "57640a5ba57bd1c049a24cbf54ae3a10b6d75c7ae7c3c7eabb970e063183abc8",
+    "cloudwatch-verify/SKILL.md": "55b2492d14a1dee6043573df5d69facf0222f0a9ce96d834c96f328673a9268b",
+    "scripts/check.py": "7efa9a698cdf9029c75e9ecd5ab194df134b92c17ec1e8ada526a81b695adbfc"
+  }
+}

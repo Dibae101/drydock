@@ -23,7 +23,7 @@ var setupGuides = map[string]setupGuide{
 			{"3. Optional: confirm the account locally", "aws sts get-caller-identity --profile YOUR_PROFILE"},
 		},
 		[]setupSource{{"AWS CLI IAM Identity Center setup", "https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html"}, {"AWS identity check", "https://docs.aws.amazon.com/STS/latest/APIReference/API_GetCallerIdentity.html"}}},
-	"azure": {"Azure and AKS", "Sign in through Microsoft Entra and check the intended subscription. For AKS, use non-admin user credentials and a separate kubeconfig for the intended cluster. Drydock’s Azure account and AKS checks are not connected yet.",
+	"azure": {"Azure and AKS", "Sign in through Microsoft Entra and check the intended subscription. For AKS, use non-admin user credentials and a separate kubeconfig for the intended cluster. In workflow chat, ask to open Azure and verify a subscription through your local Azure CLI session. AKS access requires a separate check.",
 		[]setupStep{
 			{"1. Sign in to the intended tenant", "az login --tenant YOUR_TENANT_ID"},
 			{"2. Inspect the intended subscription", "az account show --subscription YOUR_SUBSCRIPTION_ID"},

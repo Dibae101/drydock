@@ -1,0 +1,12 @@
+{
+  "Tool": "fastapi",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "fastapi-plan/SKILL.md": "cb29ceb365431a3720a3512d3a135d4c66912521e236735086e075ccdb13a3ac",
+    "fastapi-verify/SKILL.md": "d2c74978d4299d61291c30469a0e999c1c415bc3758d55b0e1f379f9eae71b2a",
+    "scripts/check.py": "99a666d6b3d508397058f7e13fd58714a54d444d4e35345548b1e2d0330052ee"
+  }
+}

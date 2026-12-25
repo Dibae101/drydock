@@ -1,0 +1,12 @@
+{
+  "Tool": "nomad",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "nomad-plan/SKILL.md": "4dbcadfcfdce1a5b94c3f1e073ac3432fef07a40c1baf980f7e0ba9dba32ac08",
+    "nomad-verify/SKILL.md": "e414936b4471f46b43033016f64b7a54e80bf98f8a04c0976480625cf3457436",
+    "scripts/check.py": "0b53a303f53ebb2000799c62040681c2f27b4c741c05109d12d5a5f8a08e70e7"
+  }
+}

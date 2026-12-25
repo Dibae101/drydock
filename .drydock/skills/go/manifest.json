@@ -1,0 +1,12 @@
+{
+  "Tool": "go",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "go-plan/SKILL.md": "c314a4c04715db3ce0ae1e0c65d5d5aeae8686984067448835b2f7a9e1685bcb",
+    "go-verify/SKILL.md": "02fcc6a1114a075a69f5cca75cb90b9cc269afdf2370c4264126056f8c9a9584",
+    "scripts/check.py": "e36ac104a44553149aa4f15f1f9e1314da86835edc766b077d1bf9bafa86a832"
+  }
+}

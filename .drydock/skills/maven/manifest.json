@@ -1,0 +1,12 @@
+{
+  "Tool": "maven",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "maven-plan/SKILL.md": "f32ceb251ea9d2ac17d112217fd2e838bcafc28e99eb068e08d0f23197e2b209",
+    "maven-verify/SKILL.md": "7b8be0aa0f29890311dde988985262ffaf7f34dccccb794de69e2ec62a790450",
+    "scripts/check.py": "e5a43a5b4771f5d16a5dfb97182cd04353cb863c35c83de7f443f9d2df70a6d8"
+  }
+}

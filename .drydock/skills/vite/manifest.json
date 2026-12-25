@@ -1,0 +1,12 @@
+{
+  "Tool": "vite",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "8ce5a189a30b6dcb69b0273fa56a30a5e2e6003ff179cf3a86f1a1789fec3693",
+    "vite-plan/SKILL.md": "720a1d47709ac10e5d10b5ccfbb26b986754944a5905cfc5dd958439650277f9",
+    "vite-verify/SKILL.md": "e638c6afe45d47baf74bc6cce2e883afc39e915a76fe1360f0c26958d91086c5"
+  }
+}

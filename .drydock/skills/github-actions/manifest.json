@@ -1,0 +1,12 @@
+{
+  "Tool": "github-actions",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "github-actions-plan/SKILL.md": "ffa46946a13ccf68089a93f9ef898936944716e4dae40d0ce481fb7f1c00859c",
+    "github-actions-verify/SKILL.md": "4d64e2652fbe3cd1dd30df29d7b99467bd046d2f4083d157949b1832f8b4428f",
+    "scripts/check.py": "74c2e0ab398a887dcc4e826445d456b4b1374496d6bd58e09c4abe4f55f37ab5"
+  }
+}

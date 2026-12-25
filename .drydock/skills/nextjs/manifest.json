@@ -1,0 +1,12 @@
+{
+  "Tool": "nextjs",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "nextjs-plan/SKILL.md": "5b61a953ee16baecd3e17edf4746464aecef56177071bba01619c3acf89bc423",
+    "nextjs-verify/SKILL.md": "81f06d1b1ddabd7544664c1dee64f85802404a6e94cbabd61d043c5d9652794e",
+    "scripts/check.py": "a7d517ef66c2a0bd0b4c79fc1dd34dc2fb4b54c52ff0b91a0606e3440ea34e1f"
+  }
+}

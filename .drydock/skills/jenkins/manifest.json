@@ -1,0 +1,13 @@
+{
+  "Tool": "jenkins",
+  "Version": "1.0.0",
+  "Schema": "jenkins/v1",
+  "Reviewed": "2026-12-24",
+  "Compatibility": "Jenkins 2.x · build with a pinned controller version",
+  "Files": {
+    "jenkins-plan/SKILL.md": "c7acd5d65ce8cfabf5abf3cc97bd8a461e40d8499eeb9de1dd2f9789d727ebe3",
+    "jenkins-verify/SKILL.md": "60b860fedd39de5afaebd778ec9ef19a7f28a197e54609a1430e70c0de6c0df3",
+    "references/jenkins.md": "ee54af848566b2410d30610272b04d50ee4a859c501bcdcd98e47b1edae7243e",
+    "scripts/check.py": "f219b8e53587a88ba2174c5642dea1fa1df62a3c54c097627cee5d1e7f895999"
+  }
+}

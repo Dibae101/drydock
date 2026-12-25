@@ -1,0 +1,12 @@
+{
+  "Tool": "cc",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "cc-plan/SKILL.md": "4b56a6c6dba0fca61766329b5dad8567c14584c96794e88c8116172ae29ea3a9",
+    "cc-verify/SKILL.md": "77dbde7cb2327ac187eb21fea1d293227b2edf57e0ed782004afc1141bef0f13",
+    "scripts/check.py": "f5b3b332670435a71a6d9530e52808822ad3d6136dd090ae1ad73e7baf6e87f3"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "Tool": "shellcheck",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "10910a8e1df04972de6d1a6d7d21c815feb5f14bc779b7831d709e4c028aa645",
+    "shellcheck-plan/SKILL.md": "b79690fe64adc879b448d48128686fc54dccbfb7c3eeffc520858a14c0065abc",
+    "shellcheck-verify/SKILL.md": "3d2c0a275f7623a853a2f1c7ab88f5a940ccdc1321ff8cc6b1b21f8ff67d4db3"
+  }
+}

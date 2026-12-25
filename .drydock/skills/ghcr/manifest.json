@@ -1,0 +1,12 @@
+{
+  "Tool": "ghcr",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "ghcr-plan/SKILL.md": "4e31460a8c18855738d1ef69876e70acc77cd3cb637a20154fd93e738dcedcbc",
+    "ghcr-verify/SKILL.md": "b91934f6a13e195348f571daaf353c2f6fafe1f61d2b2a325878decb43c72b49",
+    "scripts/check.py": "3d8cbc1e290ebd7fba84b52d1b7f6e08bc685d255c2874f7706b937991ca13c7"
+  }
+}

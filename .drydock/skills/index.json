@@ -1,0 +1,400 @@
+[
+  {
+    "Tool": "jenkins",
+    "Version": "1.0.0",
+    "Schema": "jenkins/v1",
+    "Reviewed": "2026-12-24",
+    "Compatibility": "Jenkins 2.x · build with a pinned controller version",
+    "Files": {
+      "jenkins-plan/SKILL.md": "c7acd5d65ce8cfabf5abf3cc97bd8a461e40d8499eeb9de1dd2f9789d727ebe3",
+      "jenkins-verify/SKILL.md": "60b860fedd39de5afaebd778ec9ef19a7f28a197e54609a1430e70c0de6c0df3",
+      "references/jenkins.md": "ee54af848566b2410d30610272b04d50ee4a859c501bcdcd98e47b1edae7243e",
+      "scripts/check.py": "f219b8e53587a88ba2174c5642dea1fa1df62a3c54c097627cee5d1e7f895999"
+    }
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "docker",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "pulumi",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "opentofu",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "ansible",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "gitlab-runner",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "gitlab",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "github-actions",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "git",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "gh",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "python3",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "node",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "go",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "java",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "Rscript",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "cargo",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "cc",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "c++",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "dotnet",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "make",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "cmake",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "terraform",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "packer",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "kubectl",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "helm",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "kustomize",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "argocd",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "flux",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "nomad",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "tekton",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "buildkite",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "buildah",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "podman",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "skopeo",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "ghcr",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "harbor",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "prometheus",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "grafana",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "otel",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "loki",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "alertmanager",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "jaeger",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "cloudwatch",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "azure-monitor",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "trivy",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "syft",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "caddy",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "nginx",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "ruby",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "php",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "shellcheck",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "elixir",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "phoenix",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "kotlin",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "javascript",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "vue",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "angular",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "laravel",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "mysql",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "mongodb",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "elasticsearch",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "postgres",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "redis",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "maven",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "gradle",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "django",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "fastapi",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "flask",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "spring",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "react",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "nextjs",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "vite",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "aspnet",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "rails",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "typescript",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "aws",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "azure",
+    "Version": "1.0.0"
+  },
+  {
+    "Schema": "preflight/v1",
+    "Tool": "ssh",
+    "Version": "1.0.0"
+  }
+]

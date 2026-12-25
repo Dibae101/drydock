@@ -1,0 +1,12 @@
+{
+  "Tool": "Rscript",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "Rscript-plan/SKILL.md": "31ddfd0417b27547e20acab8ded7a0b50fe8cfd094eba3227c09bb1b567f2214",
+    "Rscript-verify/SKILL.md": "1f1d39e05a479ea64bd4da0f22d2402406aae2ac2cc3ddb15427b9202270677b",
+    "scripts/check.py": "4bfa627663a2098290f31327662c09d1757395881cb7ced8878aea0dfff8e4c7"
+  }
+}

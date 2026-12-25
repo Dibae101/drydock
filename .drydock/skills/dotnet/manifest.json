@@ -1,0 +1,12 @@
+{
+  "Tool": "dotnet",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "dotnet-plan/SKILL.md": "651ca700aa7549192a93a0ad41b174c3973df3ba3c88a04abb04f9835ab3dd5a",
+    "dotnet-verify/SKILL.md": "f5e2fb078ea369b60d2852341f5866fd426968ced5324d50404b56002b716b2e",
+    "scripts/check.py": "2df6c72b51666fb5bdd833332fc31b391e8fe4361a09a8efebb4172cd6b91a5f"
+  }
+}

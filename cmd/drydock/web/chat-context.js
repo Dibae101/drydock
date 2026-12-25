@@ -77,7 +77,14 @@ function chatAtEnd(pane,gap=28){
 function followChatEnd(pane,follow=true){
  if(follow)pane.scrollTop=pane.scrollHeight;
 }
-if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatMarkdownParts,acceptsServerReuse,chatRevealOffset,chatAtEnd,followChatEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
+// Workflow turns and connection cards share a scrollport. Following the
+// workflow means following its last reply, not the connection cards below it.
+function chatRegionEnd(pane,region,gap=20){
+ const bottom=pane.getBoundingClientRect().top+pane.clientTop+pane.clientHeight;
+ const end=pane.scrollTop+region.getBoundingClientRect().bottom-bottom+gap;
+ return Math.max(0,Math.min(pane.scrollHeight-pane.clientHeight,end));
+}
+if(typeof module!=='undefined')module.exports={chatRevealRegionOffset,draftCredentialText,sideChatIntent,createChatStepControls,createProjectConversation,chatEmphasisParts,chatMarkdownParts,acceptsServerReuse,chatRevealOffset,chatAtEnd,followChatEnd,chatRegionEnd,splitDeploymentReply,projectSourceResume,planningReplyAnswer,wantsPlanningOptions,sshSetupTurn,draftChatRequest};
 
 // Plain text in, plain text out; markup never reaches innerHTML.
 function splitDeploymentReply(input){

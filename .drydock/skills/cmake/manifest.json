@@ -1,0 +1,12 @@
+{
+  "Tool": "cmake",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "cmake-plan/SKILL.md": "80fed7a38fbce231c1dcf1604904d86ee79bc16498cc10c9183f74ed97716017",
+    "cmake-verify/SKILL.md": "a665ba2e4d3253bdd0392a226ccf122abd3477e3b5b5f495f8e49574755e1b66",
+    "scripts/check.py": "1e551d5491c27d7c1d94a72d55f4e8b73b33e8caa19477df481fa2f1f82260e7"
+  }
+}

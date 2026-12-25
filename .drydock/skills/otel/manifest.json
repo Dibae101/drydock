@@ -1,0 +1,12 @@
+{
+  "Tool": "otel",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "otel-plan/SKILL.md": "70eef5163cdd1133f3e87469c2b9c8e44d52b71a8b50e9db1c267512e22468dc",
+    "otel-verify/SKILL.md": "af29a72a66205b57ad96b76fdba4f526ba8fcf78fed44a5ef4ac82393356b746",
+    "scripts/check.py": "b44c982ddeb350315d0c32f3cd7fe009388f7434c930a5e67da10c8b31b3ae0a"
+  }
+}

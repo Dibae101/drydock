@@ -1,0 +1,12 @@
+{
+  "Tool": "kotlin",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "kotlin-plan/SKILL.md": "6f2bc703202d2c723aaa7f3f9aa427f3c1dc35abfca5b1e76b6ac92216d15f15",
+    "kotlin-verify/SKILL.md": "ab573fde551fc76baa2b5e58329a25edb571905adcc2ff6d411ecbfae1bded9d",
+    "scripts/check.py": "527a9556f2eb6c7b1007a77c106e9eff010722ee545394fab9e1edd27ba09c11"
+  }
+}

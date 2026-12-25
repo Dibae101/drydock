@@ -1,0 +1,12 @@
+{
+  "Tool": "skopeo",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "08e457a455565583c20a48221a8f572c818d786f09b288326c7907a7d0a1a309",
+    "skopeo-plan/SKILL.md": "dfb07f04a22c6f06a2ea872c45b3b2bee53b5d55f0d7bb4ed7d1034ece29599f",
+    "skopeo-verify/SKILL.md": "cee6472e1bf954b8293dea14d90bcbd60c45d40e5f3dde912866397d12b46af1"
+  }
+}

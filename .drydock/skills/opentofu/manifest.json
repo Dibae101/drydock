@@ -1,0 +1,12 @@
+{
+  "Tool": "opentofu",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "opentofu-plan/SKILL.md": "6307bdc6ca6e64400fc4d2966218cb7ddded12e115904b746f1342b03d771320",
+    "opentofu-verify/SKILL.md": "8bbceecd30c8a412e853a527fead166d22740b7b98dd612d3f3ef19b1df3c986",
+    "scripts/check.py": "83a868cb80633dcf5920266353e92fe8d622e8956c61324b739a6146cac72826"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "Tool": "php",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "php-plan/SKILL.md": "5c23c2dff73e17cce2f43750359afecb41bbb677bf92c04d5598a0f8371622e3",
+    "php-verify/SKILL.md": "a834dfdc8162475f79abc5ac30c8fb2e8d7aa34034502565a3180484e22e4d24",
+    "scripts/check.py": "03a27d39c4ebc2df0dc73f8707bec30a34d145b42a56583bf39ee15436bb4260"
+  }
+}

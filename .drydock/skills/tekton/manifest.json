@@ -1,0 +1,12 @@
+{
+  "Tool": "tekton",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "222c4f22ffe9fe716ac6e5686c74586ca5dfe223c1054a248fcacb83bc7f8f13",
+    "tekton-plan/SKILL.md": "be8904c14696bc4ce6f67e1887c4150ae82b09a9b9473caa2c59fbeedaee30ef",
+    "tekton-verify/SKILL.md": "db832e7124710717a7613005f0dc0b0de496ddb69a96659d339cd831a9a13a75"
+  }
+}

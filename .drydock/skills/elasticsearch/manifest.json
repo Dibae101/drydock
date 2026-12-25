@@ -1,0 +1,12 @@
+{
+  "Tool": "elasticsearch",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "elasticsearch-plan/SKILL.md": "5f85191cd91bf93fc4a63500058e599d07b7f4ce58f39ef884aa31db9a6757be",
+    "elasticsearch-verify/SKILL.md": "616d5b3b5b95c12cdd5a6bf0f3b5eef3a6784a8423db83c29e5c3bce2bd6be56",
+    "scripts/check.py": "1291d3aa6255741a4a9d0f67e653ab78d0d8746f21ccfa6b2fe8c8a0f22a79f5"
+  }
+}

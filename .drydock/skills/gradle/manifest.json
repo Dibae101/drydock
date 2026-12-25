@@ -1,0 +1,12 @@
+{
+  "Tool": "gradle",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "gradle-plan/SKILL.md": "4f179437def711973823a8ae881f9f53feaa5523258350540b14204abed92994",
+    "gradle-verify/SKILL.md": "6453b65bf238495614b79f41888e99cd0cb5dc2fe5219a214070ce39f015c54b",
+    "scripts/check.py": "b070061352daa2a97e9edd972bc60b221924408084d17c50d7298fc7654c0cad"
+  }
+}

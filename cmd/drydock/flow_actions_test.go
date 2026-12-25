@@ -100,6 +100,7 @@ func prepareTaskFixture(t *testing.T, model textChat, mode string) (*flowServer,
 func taskBridge(t *testing.T, s *flowServer, p *flowProject, tasks []flowTask, mode string, build func(flowTaskRequest) string) *atomic.Int32 {
 	t.Helper()
 	writes := new(atomic.Int32)
+	var lists atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var call struct {
 			ID     int
@@ -124,7 +125,14 @@ func taskBridge(t *testing.T, s *flowServer, p *flowProject, tasks []flowTask, m
 			w.WriteHeader(202)
 			return
 		case "tools/list":
-			result = flowMap{"tools": []flowMap{{"name": "preview", "annotations": flowMap{"readOnlyHint": mode != "unsafe"}}, {"name": "apply"}}}
+			methods := []flowMap{{"name": "preview", "annotations": flowMap{"readOnlyHint": mode != "unsafe"}}, {"name": "apply"}}
+			if mode == "schema" && lists.Add(1) > 1 {
+				methods[1]["inputSchema"] = flowMap{"type": "object", "required": []string{"new"}}
+			}
+			if mode == "preview-only" {
+				methods = methods[:1]
+			}
+			result = flowMap{"tools": methods}
 		case "tools/call":
 			req := call.Params.Arguments.Request
 			v := flowTaskResult{Request: req, Plan: digestString(string(prettyFlow(req))), State: "preview", Summary: "Check the pinned test artifact", At: time.Now().UTC()}
@@ -147,6 +155,29 @@ func taskBridge(t *testing.T, s *flowServer, p *flowProject, tasks []flowTask, m
 					} else {
 						v.Artifact = "sha256:" + strings.Repeat("a", 64)
 					}
+					if req.Task.Tool == "jenkins" {
+						passed, failed := 8, 0
+						v.Jenkins = &jenkinsObservation{Version: "2.580.3", Job: "cart/ci", Number: 42, Result: "SUCCESS", Checkout: req.Revision, Passed: &passed, Failed: &failed, Artifact: v.Artifact}
+						switch mode {
+						case "mismatch":
+							v.Jenkins.Checkout = strings.Repeat("b", len(req.Revision))
+						case "no test report":
+							v.Jenkins.Passed = nil
+						case "test failures":
+							failed = 1
+						case "wrong artifact":
+							v.Jenkins.Artifact = "sha256:" + strings.Repeat("d", 64)
+						case "no evidence":
+							v.Jenkins = nil
+						case "test-only":
+							v.Artifact = ""
+							v.Jenkins.Artifact = ""
+						case "stale":
+							v.At = v.At.Add(-time.Hour)
+						case "replay":
+							v.Request.Attempt = flowID()
+						}
+					}
 				}
 				if mode == "changed" {
 					v.Request.Revision = "wrong"
@@ -167,7 +198,11 @@ func taskBridge(t *testing.T, s *flowServer, p *flowProject, tasks []flowTask, m
 	t.Cleanup(server.Close)
 	var registry []flowBridge
 	for _, task := range tasks {
-		registry = append(registry, flowBridge{Project: p.ID, Profile: "local", Service: "cart", Tool: task.Tool, Endpoint: server.URL, Actions: []flowActionBinding{{task.Stage, task.Action, "preview", "apply"}}})
+		reg := flowBridge{Project: p.ID, Profile: "local", Service: "cart", Tool: task.Tool, Endpoint: server.URL, Actions: []flowActionBinding{{task.Stage, task.Action, "preview", "apply"}}}
+		if task.Tool == "jenkins" && mode != "unconfigured" {
+			reg.BuildProof = &jenkinsPolicy{Schema: jenkinsProofSchema, Job: "cart/ci", Version: "2.580.3", MinTests: 8, TestsOnly: mode == "test-only"}
+		}
+		registry = append(registry, reg)
 	}
 	if e := os.WriteFile(filepath.Join(filepath.Dir(s.root), "workflow-connectors.json"), prettyFlow(registry), 0600); e != nil {
 		t.Fatal(e)
@@ -176,7 +211,7 @@ func taskBridge(t *testing.T, s *flowServer, p *flowProject, tasks []flowTask, m
 }
 
 func TestFlowCustomToolExecution(t *testing.T) {
-	for _, mode := range []string{"ok", "unsafe", "changed", "restore", "disconnected", "rebound"} {
+	for _, mode := range []string{"ok", "unsafe", "changed", "restore", "disconnected", "rebound", "schema", "preview-only"} {
 		t.Run(mode, func(t *testing.T) {
 			s, p, writes := prepareTaskFixture(t, nil, mode)
 			c := p.Config
@@ -186,11 +221,11 @@ func TestFlowCustomToolExecution(t *testing.T) {
 			c.Component = "apps/cart"
 			c.Tasks = slices.Clone(testToolPlan)
 			if mode == "disconnected" {
-				c.Tasks[0].Tool = "unavailable"
+				c.Tasks[4].Tool = "unavailable"
 			}
 			d := flowCall(t, s, flowInput{Action: "settings", ID: p.ID, Version: p.Version, Config: &c})
 			flowCall(t, s, flowInput{Action: "review", ID: d.ID, Version: d.Version})
-			if mode == "unsafe" || mode == "disconnected" {
+			if mode == "unsafe" || mode == "disconnected" || mode == "preview-only" {
 				flowWait(t, p, "blocked")
 				if writes.Load() != 0 {
 					t.Fatal("unexpected write")
@@ -213,7 +248,7 @@ func TestFlowCustomToolExecution(t *testing.T) {
 					}
 				}
 				flowCall(t, s, flowInput{Action: "approve", ID: d.ID, Version: d.Version, Review: d.Review.ID})
-				if mode == "rebound" {
+				if mode == "rebound" || mode == "schema" {
 					flowWait(t, p, "blocked")
 					if writes.Load() != 0 {
 						t.Fatal("changed registry used")

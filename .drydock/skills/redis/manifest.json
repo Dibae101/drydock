@@ -1,0 +1,12 @@
+{
+  "Tool": "redis",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "redis-plan/SKILL.md": "92f36f17d9b415166f6b7ac602ad9e6bbe4861c8b682fc570e656a7812ed38bc",
+    "redis-verify/SKILL.md": "d9c6fbde845ac58d441847527b3d6925ffaf577abdae6ab8c191cba3fcbe4856",
+    "scripts/check.py": "7b6fceb2a03db2f934de734c651f9e3c704d3b2ebf4ab2842853d886071182ff"
+  }
+}

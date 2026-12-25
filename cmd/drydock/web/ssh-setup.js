@@ -259,8 +259,8 @@ function showSSHKeyLoadingGuide(parent){
  document.addEventListener('drydock:open-ssh-setup',({detail})=>{
   document.dispatchEvent(new CustomEvent('drydock:panel',{detail:'cloud'}));
   const id=Object.hasOwn(guides,detail)?detail:'server';
-  if(id==='server')select(id);
-  else document.querySelector('[data-cloud-provider="'+id+'"]')?.click();
+  if(id!=='server')document.querySelector('[data-cloud-provider="'+id+'"]')?.click();
+  select(id);
   box.open=true;(savedCard.querySelector('button')||(host.disabled?auth:host)).focus({preventScroll:true});
   box.scrollIntoView({block:'nearest'});
  });

@@ -254,3 +254,15 @@ func TestWarehouseReplanKeepsBuiltImage(t *testing.T) {
 		t.Fatal("expected fresh saved plan and review")
 	}
 }
+
+func TestWarehouseRejectsLocalBeforeImport(t *testing.T) {
+	_, p := workflowFixture(t, nil)
+	p.Target = &targetCheck{Target: "local", Reachable: true}
+	before := p.Version
+	if err := p.selectWarehouse(flowInput{Version: before}); err == nil {
+		t.Fatal("local lab accepted")
+	}
+	if p.Version != before || p.Snapshot != "" || len(p.Files) > 0 || p.Config.Warehouse {
+		t.Fatal("unsupported target changed project")
+	}
+}

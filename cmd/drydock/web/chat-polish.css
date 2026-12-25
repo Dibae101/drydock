@@ -215,8 +215,11 @@
 
 #overview #setup-thread > .bubble:has(~ .bubble) .chat-suggestion-dropdown{display:none}
 #overview #setup-thread > .bubble:has(~ .bubble) .model-reply-options{display:none}
-#overview #setup-thread .model-reply-options{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;}
-#overview #setup-thread .model-reply-options>button.rail-action{min-height:26px;padding:3px 8px;font-size:12px;}
+#overview #setup-thread .model-reply-options{display:flex;align-items:stretch;flex-wrap:wrap;gap:6px;margin:8px 0 0;}
+#overview #setup-thread .model-reply-options>button.rail-action{
+ min-height:34px;max-width:100%;margin:0;padding:5px 10px;font-size:13px;
+ text-align:start;white-space:normal;overflow-wrap:anywhere;
+}
 #overview #setup-thread .model-next-task-label{margin:5px 0 0;font-size:11px;}
 #overview #setup-thread .model-options-label{flex:0 0 100%;font-size:11px;color:var(--secondary);}
 #overview #setup-thread .deployment-next-question{margin-block-start:6px;color:var(--action-link);font-weight:700;}

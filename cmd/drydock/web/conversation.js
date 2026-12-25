@@ -571,6 +571,13 @@ if(typeof document!=='undefined')document.addEventListener('drydock:model-activa
  if(echo)showMessage(where,'user',displayMessage);
  const wait=showMessage(where,'assistant','Drydock is thinking…');
  wait.dataset.chatWaiting='true';
+ // Waiting state hides old controls and can change the transcript height.
+ followChatEnd(where);
+ const reportInspection=(text)=>{
+  const following=chatAtEnd(where);
+  add('p',text,wait,'muted');
+  followChatEnd(where,following);
+ };
  let follow=false;
  try{
   const workflow=mode==='deployment'?window.drydockWorkflow?.chatContext():null;
@@ -625,8 +632,8 @@ if(typeof document!=='undefined')document.addEventListener('drydock:model-activa
      result=await continueModelInspection({result,selected:result.inspectionTools||[],current,
       inspect:async id=>(await localPost('/api/integrations/check',{Target:request.target,Profile:probe.sshScope,Auth:probe.sshAuth,ID:id})).Status,
       ask:readings=>localPost('/api/conversation',{...request,projectInspections:readings}),
-      onStart:tool=>{milestoneRun?.start(tool);add('p','Checking '+tool+' on the verified server…',wait,'muted');},
-      onResult:({tool,status})=>{if(current()){milestoneRun?.record({tool,status});inspectionReceipts.push({tool,status});add('p',tool+' · '+status+' (presence check only)',wait,'muted');}}
+      onStart:tool=>{milestoneRun?.start(tool);reportInspection('Checking '+tool+' on the verified server…');},
+      onResult:({tool,status})=>{if(current()){milestoneRun?.record({tool,status});inspectionReceipts.push({tool,status});reportInspection(tool+' · '+status+' (presence check only)');}}
      });
     }finally{milestoneRun?.end();}
     if(!result){wait.remove();return;}
@@ -914,6 +921,7 @@ function setupChoice(group,label,detail,select){
  b.addEventListener('click',async()=>{
   if(b.disabled||checkingTarget||lane.deployment.busy)return;
   group.querySelectorAll('button').forEach(option=>{option.disabled=true;option.dataset.completedStep='true';});
+  followChatEnd(thread);
   await select();
  });
  return trackChatStep(b);
@@ -962,12 +970,13 @@ function renderModelSuggestions(card,suggestions,select=null){
    b.addEventListener('click',()=>{
     if(b.disabled)return;
     for(const el of choices)el.disabled=true;
+    followChatEnd(card.closest('#setup-thread')||thread);
     select(reply);
    });
   }
  }
  const question=card.querySelector('.deployment-next-question');
- if(question)question.before(row);
+ if(question)question.after(row);
 }
 function suggestTargets(card,likely='',onSelect=null){
  const group=optionalChatSuggestions(card);

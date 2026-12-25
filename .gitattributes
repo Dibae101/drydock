@@ -1,0 +1,3 @@
+# Keep the checked-in skill files byte-identical to the embedded versions.
+.drydock/skills/** text eol=lf
+cmd/drydock/skills/** text eol=lf

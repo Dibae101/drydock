@@ -1,0 +1,12 @@
+{
+  "Tool": "vue",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "900a605dc99ff40119382976d0214188372e839dda077c1f701fb44e6d41d579",
+    "vue-plan/SKILL.md": "cb3191cb8a9c10c144e7f09936f3b4bb9b9df3751d8cf494d3a5768a79bb8d2f",
+    "vue-verify/SKILL.md": "62c1fe455c9cc6a5918be1e263612cf56fef1064e384f83887f019914b61c10c"
+  }
+}

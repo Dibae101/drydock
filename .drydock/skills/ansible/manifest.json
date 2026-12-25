@@ -1,0 +1,12 @@
+{
+  "Tool": "ansible",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "ansible-plan/SKILL.md": "9a423adb39857880d10dc25c812cc75a7425033fb5b9faa33d73f6fee43a7cd5",
+    "ansible-verify/SKILL.md": "4c9a94502ddcac70142aeeb42b6249f79a79ae949b9de9dcfdc3173521de1221",
+    "scripts/check.py": "1193c90ebf05a06f96d35b80fde6588e6b8d5cf25a61e6179428c9982edc7501"
+  }
+}

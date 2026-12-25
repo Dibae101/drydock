@@ -1,0 +1,12 @@
+{
+  "Tool": "angular",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "angular-plan/SKILL.md": "a198b47e38b05987e11699954968d6814ffdb20fa88c39b29250888f1a4d9220",
+    "angular-verify/SKILL.md": "d5ef79019d67558477097f405f6179a51890ddeb3c4873af2737487aba2861ff",
+    "scripts/check.py": "d86064465514dccd9dca35e7fb9661d987619618ba458fe8b945da8c96970a07"
+  }
+}

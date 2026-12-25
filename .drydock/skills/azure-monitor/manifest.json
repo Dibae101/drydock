@@ -1,0 +1,12 @@
+{
+  "Tool": "azure-monitor",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "azure-monitor-plan/SKILL.md": "dadb8805a153742972c92b6bc445d0f621d8a69adf05e9057219d605e83dda57",
+    "azure-monitor-verify/SKILL.md": "59b44842c06a5e590c78c84240d6f66d1bdeff3083bf596aafd0a4fe5d013b06",
+    "scripts/check.py": "e910934c750d20ee6c77656ef8c2d4d5a7603b814aa7ce245392dfa78de088d5"
+  }
+}

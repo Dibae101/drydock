@@ -1,0 +1,12 @@
+{
+  "Tool": "gh",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "gh-plan/SKILL.md": "92a9f6ec1fa3f357aca21adecde1724e9350be09f949d3c4478da59e2c4c648f",
+    "gh-verify/SKILL.md": "662ebcd33996a4cdb5fbfab5e7b9040c60630bdf71499a954f037f1b3ae69263",
+    "scripts/check.py": "7bd002498493f9b917160ec019be3880ab820686d1d335f05eecac7872406f56"
+  }
+}

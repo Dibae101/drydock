@@ -1,0 +1,12 @@
+{
+  "Tool": "java",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "java-plan/SKILL.md": "bef2274c680e8b549f76b2698599b4085923c8a97ea35f044b70c3bf4cb8bc7b",
+    "java-verify/SKILL.md": "d5b6a21c6a7a58fe85a011d0f0d249ee9fdfc34222caad563363762504156c91",
+    "scripts/check.py": "ff61099fc660603054292b826f8ee10a2fc695bb87d747aa225ee103eba5b5e6"
+  }
+}

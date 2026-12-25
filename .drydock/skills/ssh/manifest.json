@@ -1,0 +1,12 @@
+{
+  "Tool": "ssh",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "fef48a6155e26f50014cb036715f5406f411c1d6d10e490c27bd7b208a6a27a4",
+    "ssh-plan/SKILL.md": "8665ab22683210cbfd09772ef4a1f74635466d1127d0d1014ff792966c24f94a",
+    "ssh-verify/SKILL.md": "8ce9ec2e9d98cde2e713af47c5eeb3860f93f36e046f6e150426a3a86bf9f4fb"
+  }
+}

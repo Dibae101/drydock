@@ -1,0 +1,12 @@
+{
+  "Tool": "aspnet",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "aspnet-plan/SKILL.md": "105b148fef99eff3e672ceb3886aa9cbab07d50390990e70a3dd2d546ab49da6",
+    "aspnet-verify/SKILL.md": "e52a0c88e09547e0f87ce45273aa37fe8e66223b645ae6668a1811a38453727f",
+    "scripts/check.py": "4d3bded5288605e4ba85268a95dffea62f599ff3679c2ac5b737ce2c3fb216e6"
+  }
+}

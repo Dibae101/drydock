@@ -1,0 +1,12 @@
+{
+  "Tool": "git",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "git-plan/SKILL.md": "842d5619c779c2f4a478b7897f2dcd01b470c64acebe8ec64b030fbc0fcf087c",
+    "git-verify/SKILL.md": "9644cb52d91ca78e46076d819f0b7cee118a040d1b8904629ae2cd4776c3f800",
+    "scripts/check.py": "5167b761882092093b2148dfec9812dc0c5272fd9666512115e767f9cfbc28dd"
+  }
+}

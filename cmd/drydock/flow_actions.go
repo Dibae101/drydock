@@ -41,17 +41,28 @@ func validFlowActions(actions []flowActionBinding) bool {
 	}
 	return true
 }
-func (s *flowServer) capabilities(id string, t *targetCheck) []flowTask {
-	var tasks []flowTask
+
+// A projection for chat and the task editor. Do not include MCP addresses,
+// credentials, method names or unvalidated policy text.
+type flowInventory struct {
+	Capabilities []flowTask
+	JenkinsBuild *jenkinsPolicy `json:",omitempty"`
+}
+
+func (s *flowServer) capabilities(id string, t *targetCheck) flowInventory {
+	var inventory flowInventory
 	if t == nil {
-		return nil
+		return inventory
 	}
 	for _, reg := range flowBridges(s.root, id, flowProfileName(t)) {
 		for _, a := range reg.Actions {
-			tasks = append(tasks, flowTask{a.Stage, reg.Tool, a.Action})
+			inventory.Capabilities = append(inventory.Capabilities, flowTask{a.Stage, reg.Tool, a.Action})
+			if reg.Tool == "jenkins" && a.Stage == "build" && reg.BuildProof.valid() {
+				inventory.JenkinsBuild = reg.BuildProof
+			}
 		}
 	}
-	return tasks
+	return inventory
 }
 
 func validateFlowTasks(c flowConfig) error {
@@ -97,14 +108,81 @@ func validateFlowTasks(c flowConfig) error {
 // Only a registered bridge receives the operation identity. Repository files,
 // shell commands and model prose are never passed to its execution method.
 type flowTaskRequest struct {
+	Attempt                                                                                           string `json:",omitempty"`
 	Project, Profile, Service, Repository, Revision, Environment, Component, Run, Step, Digest, Image string
 	Task                                                                                              flowTask
 }
 type flowTaskResult struct {
+	Jenkins                        *jenkinsObservation `json:",omitempty"`
 	Request                        flowTaskRequest
 	Plan, Summary, State, Artifact string
 	At                             time.Time
 	Healthy, Restored              bool
+}
+
+type flowTaskConnection struct {
+	reg     flowBridge
+	action  flowActionBinding
+	session flowMCPSession
+	binding string
+}
+
+// Discover the methods for the remaining sequence before allowing a write.
+// Use the same session for the current operation, and bind the preview to
+// every selected registration and method schema, including later steps.
+func (w *flowWork) preflightTasks(ctx context.Context) (flowTaskConnection, error) {
+	var current flowTaskConnection
+	registry := map[string]flowBridge{}
+	for _, reg := range flowBridges(w.project.server.root, w.ID, flowProfileName(w.Target)) {
+		registry[reg.Tool] = reg
+	}
+	sessions := map[string]flowMCPSession{}
+	var selection []string
+	started := false
+	for i, task := range w.Config.Tasks {
+		if taskStep(i) == w.step {
+			started = true
+		}
+		if !started {
+			continue
+		}
+		reg := registry[task.Tool]
+		var action flowActionBinding
+		for _, a := range reg.Actions {
+			if a.Stage == task.Stage && a.Action == task.Action {
+				action = a
+				break
+			}
+		}
+		if action.Preview == "" {
+			return current, fmt.Errorf("No registered MCP action for %s / %s / %s on this target. Connect it in workflow-connectors.json or revise the plan.", task.Stage, task.Tool, task.Action)
+		}
+		if task.Stage == "build" && (strings.EqualFold(task.Tool, "jenkins") || reg.BuildProof != nil) {
+			if err := w.pinJenkins(reg.BuildProof); err != nil {
+				return current, err
+			}
+		}
+		session, ok := sessions[reg.Endpoint]
+		if !ok {
+			if err := w.openMCP(ctx, reg, &session); err != nil {
+				return current, fmt.Errorf("Could not inspect the %s connector. Check its connection before running.", task.Tool)
+			}
+			sessions[reg.Endpoint] = session
+		}
+		preview, apply := session.tools[action.Preview], session.tools[action.Apply]
+		if !preview.Annotations.ReadOnlyHint || apply.Name == "" {
+			return current, fmt.Errorf("%s / %s needs a read-only preview and an advertised apply method. No operation started.", task.Tool, task.Action)
+		}
+		selection = append(selection, digestString(string(prettyFlow(flowMap{"task": task, "registration": reg, "preview": preview, "apply": apply}))))
+		if taskStep(i) == w.step {
+			current = flowTaskConnection{reg: reg, action: action, session: session}
+		}
+	}
+	if !started {
+		return current, errChanged
+	}
+	current.binding = digestString(strings.Join(selection, ""))
+	return current, nil
 }
 
 func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
@@ -113,33 +191,45 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 			return flowBlocked("Reconnect the approved SSH profile.")
 		}
 	}
-	reg, err := w.bridge(task.Tool)
-	var action flowActionBinding
-	for _, a := range reg.Actions {
-		if a.Action == task.Action && a.Stage == task.Stage {
-			action = a
-		}
+	conn, err := w.preflightTasks(ctx)
+	if err != nil {
+		return flowBlocked(err.Error())
 	}
-	if err != nil || action.Preview == "" {
-		return flowBlocked(fmt.Sprintf("No registered MCP action for %s / %s / %s on this target. Connect it in workflow-connectors.json or revise the plan.", task.Stage, task.Tool, task.Action))
-	}
+	reg, action := conn.reg, conn.action
 	if slices.Contains([]string{"rehearse", "deploy", "verify"}, task.Stage) && !agentBatchImageID.MatchString(w.Image) {
 		return flowBlocked("The build did not supply a verified artifact digest.")
 	}
-	req := flowTaskRequest{w.ID, reg.Profile, reg.Service, w.Repo, w.Revision, w.Config.Environment, w.Config.Component, w.Run, w.step, w.Digest, w.Image, task}
+	req := flowTaskRequest{Project: w.ID, Profile: reg.Profile, Service: reg.Service, Repository: w.Repo, Revision: w.Revision, Environment: w.Config.Environment, Component: w.Config.Component, Run: w.Run, Step: w.step, Digest: w.Digest, Image: w.Image, Task: task}
 	readOnly := w.ticket == nil
+	proof := task.Stage == "build" && reg.BuildProof != nil
+	if proof {
+		if readOnly {
+			req.Attempt = flowID()
+		} else {
+			req.Attempt = w.ticket.attempt
+		}
+	}
 	method := action.Preview
 	args := flowMap{"request": req}
-	binding := digestString(string(prettyFlow(reg)) + string(prettyFlow(req)))
+	binding := digestString(conn.binding + string(prettyFlow(req)))
 	if !readOnly {
 		if w.ticket.binding != binding {
-			return flowBlocked("Tool registration or request changed. Review the task again.")
+			return flowBlocked("Tool registration, schema or request changed. Review the task again.")
 		}
 		args["plan"] = w.ticket.token
 		method = action.Apply
+		if proof {
+			if !flowIDPattern.MatchString(req.Attempt) {
+				return flowBlocked("Review the Jenkins build again.")
+			}
+			selection := flowMap{"Schema": jenkinsProofSchema, "Request": req, "Plan": w.ticket.token, "Binding": binding, "Skill": jenkinsSkill.Version}
+			if writeFlow(w.project.dir, "runs/"+w.Run+"/skills/"+w.step+"-"+req.Attempt+".request.json", prettyFlow(selection)) != nil {
+				return flowBlocked("Could not save the approved request. No job started.")
+			}
+		}
 	}
 	var res flowTaskResult
-	err = w.callMCP(ctx, reg, method, args, readOnly, &res)
+	err = w.invokeMCP(conn.session, reg, method, args, readOnly, &res)
 	age := time.Since(res.At)
 	if err != nil || res.Request != req || age < 0 || age > 5*time.Minute || !flowPlanDigest.MatchString(res.Plan) {
 		if readOnly {
@@ -152,11 +242,19 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 			return flowBlocked("A short, credential-free preview is required before approving this action.")
 		}
 		detail := fmt.Sprintf("%s · %s · %s · %s\n%s\nPlan %s", task.Stage, reg.Service, w.Config.Environment, w.Target.Target, res.Summary, res.Plan)
+		if proof {
+			policy := reg.BuildProof
+			output := "matching artifact digest"
+			if policy.TestsOnly {
+				output = "tests only, no artifact"
+			}
+			detail += fmt.Sprintf("\nJenkins %s · %s · at least %d passing tests, zero failures · %s\nCheckout %s", policy.Version, policy.Job, policy.MinTests, output, w.Revision)
+		}
 		if w.Image != "" {
 			detail += "\nArtifact " + w.Image
 		}
 		return flowApproval("Review "+task.Tool+" · "+task.Action, detail,
-			flowTicket{token: res.Plan, binding: binding}, time.Now().Add(5*time.Minute))
+			flowTicket{token: res.Plan, binding: binding, attempt: req.Attempt}, time.Now().Add(5*time.Minute))
 	}
 	if res.Plan != w.ticket.token {
 		return flowUnknown("Tool returned a different plan identity. Check target state.")
@@ -168,6 +266,9 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 		return flowUnknown("The tool has not verified success. Inspect the target before retrying.")
 	}
 	if task.Stage == "build" {
+		if proof {
+			return w.verifyJenkins(ctx, reg.BuildProof, res)
+		}
 		if !agentBatchImageID.MatchString(res.Artifact) {
 			return flowUnknown("Build completed without an artifact SHA-256 digest.")
 		}

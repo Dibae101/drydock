@@ -244,3 +244,14 @@ test('viewing an existing script receipt is distinct from rerunning or asking to
  for(const text of ['View the output in Chat','Show the recorded logs','Open terminal output','Read output already in chat'])assert.equal(isScriptOutputChoice(text),true,text);
  for(const text of ['Run this script','Install Jenkins','View output and retry','Verify the effect separately'])assert.equal(isScriptOutputChoice(text),false,text);
 });
+
+test('workflow replies follow their own end when connection cards sit underneath',()=>{
+ const {chatRegionEnd}=require('../cmd/drydock/web/chat-context.js');
+ const pane={scrollTop:400,scrollHeight:1400,clientHeight:400,clientTop:2,getBoundingClientRect:()=>({top:100})};
+ const region={getBoundingClientRect:()=>({bottom:730})};
+ assert.equal(chatRegionEnd(pane,region),648);
+ region.getBoundingClientRect=()=>({bottom:1200});
+ assert.equal(chatRegionEnd(pane,region),1000);
+ region.getBoundingClientRect=()=>({bottom:20});
+ assert.equal(chatRegionEnd(pane,region),0);
+});

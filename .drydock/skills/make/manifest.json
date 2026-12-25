@@ -1,0 +1,12 @@
+{
+  "Tool": "make",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "make-plan/SKILL.md": "5f7575fa1018d89d7c744040ff008cefa1338f45d92e116ad718aa6c9dc3cfb2",
+    "make-verify/SKILL.md": "59f84fd6aac2237a5c347eba7e3a91e8d84bf280a0b032ef4cd4a852ec360b8e",
+    "scripts/check.py": "83c4b9fbf51a8cd8c7679f3cf4c8cab0edac89759ad0f5eac6c23f4b9004a577"
+  }
+}

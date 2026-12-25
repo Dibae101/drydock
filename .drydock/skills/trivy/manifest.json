@@ -1,0 +1,12 @@
+{
+  "Tool": "trivy",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "scripts/check.py": "debb929d46ca4421d2bc2cf1996ddf5249cad43719b30e7be17009bc4849325b",
+    "trivy-plan/SKILL.md": "732daff3fe311f9351eec5de1db4ec4d847c7f48a3edd559d5687469c1c88f9d",
+    "trivy-verify/SKILL.md": "e99f89e08c9fa8866bc10095ca45576abfcdccff4c30e94c6b11f10569e72ed4"
+  }
+}

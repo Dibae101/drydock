@@ -1,0 +1,12 @@
+{
+  "Tool": "node",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "node-plan/SKILL.md": "4fbdc7227a0980475c0447d977c67ece128d48ce291a6d4192b3131edf9a615a",
+    "node-verify/SKILL.md": "f80dd91d31cd34178e8eb9d033cc717565daaf68460f2cbfbc82e256596e507f",
+    "scripts/check.py": "1904cb2f78693e3d39c82fd5698f0fd2d368758e1d2785435b440bd6f6156318"
+  }
+}

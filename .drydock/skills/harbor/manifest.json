@@ -1,0 +1,12 @@
+{
+  "Tool": "harbor",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "harbor-plan/SKILL.md": "6d235fd2e0fe058491c7e592c706024dc8a1a495a82a944fe5322b5722193f60",
+    "harbor-verify/SKILL.md": "3f6e1a57ac433afeb613b48a4ffa93d75441408e58c3724975ff7be2321aad93",
+    "scripts/check.py": "a951177c5784f19f2954471b0e0fe7dd379f6b6c2bc2799866f4ff93fa87efe9"
+  }
+}

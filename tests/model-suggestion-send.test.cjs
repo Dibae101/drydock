@@ -3,6 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 const fs=require('node:fs');
+const {followChatEnd}=require('../cmd/drydock/web/chat-context.js');
 const source=fs.readFileSync('cmd/drydock/web/conversation.js','utf8');
 test('model suggestions are readable text without auto-send or command controls',()=>{
  const start=source.indexOf('function renderModelSuggestions('), children=[];
@@ -14,11 +15,12 @@ test('model suggestions are readable text without auto-send or command controls'
 
 test('model-led options wait for an explicit click and emit just one planning answer',()=>{
  const start=source.indexOf('function renderModelSuggestions('), nodes=[], sent=[];
- const card={querySelector:()=>null};
- const ctx={card,maybeCredential:/password/i,add:(tag,text)=>{
+ const thread={scrollTop:250,scrollHeight:1100};
+ const card={querySelector:()=>null,closest:()=>thread};
+ const ctx={card,thread,followChatEnd,maybeCredential:/password/i,add:(tag,text)=>{
   const node={tag,text,click:null,addEventListener(_type,fn){this.click=fn;}};
   nodes.push(node);return node;
- }, answer:v=>sent.push(v)};
+ }, answer:v=>{assert.equal(thread.scrollTop,1100);sent.push(v);}};
  vm.runInNewContext(source.slice(start,source.indexOf('function suggestTargets(',start))+"\nrenderModelSuggestions(card,['MySQL','External database','password'],answer);",ctx);
  assert.deepEqual(sent,[]);
  const choices=nodes.filter(n=>n.tag==='button');

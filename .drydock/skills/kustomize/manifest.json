@@ -1,0 +1,12 @@
+{
+  "Tool": "kustomize",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "kustomize-plan/SKILL.md": "788739424c31df36b79f48486d2dd6f0f928e582cfa60f42c81ee56f9d13d8f9",
+    "kustomize-verify/SKILL.md": "3470964e513ce8a8e90621f766738146a3bb2226bfd32de3eff5948186d1ad99",
+    "scripts/check.py": "9e891d9521c8504d01817ceea348bf65633a409724b0ac6a648313a418194022"
+  }
+}

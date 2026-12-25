@@ -1,0 +1,12 @@
+{
+  "Tool": "azure",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "azure-plan/SKILL.md": "c4727983c01efd1d354d7f87804a6aca5066e0ebd19d4d006df6fac6ebd0f696",
+    "azure-verify/SKILL.md": "bf2ebf81bcea06978d5dd2edfc55141e24dd39543be17df1033f0ba4e70792b8",
+    "scripts/check.py": "fcdfe2cd2b2e3fc0f38624d5ba996ab211e7aa942dfbd39469926503d12fc443"
+  }
+}

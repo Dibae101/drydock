@@ -53,7 +53,7 @@
  for(const button of buttons)button.addEventListener('click',()=>show(selected===button.dataset.panelToggle?null:button.dataset.panelToggle));
  document.addEventListener('drydock:close-sidebar',()=>show(null));
  document.addEventListener('drydock:panel',event=>{
-  if(!panels.has(event.detail))return;
+  if(event.detail!==null&&!panels.has(event.detail))return;
   show(event.detail);
   if(event.detail==='tools')buttons.find(button=>button.dataset.panelToggle==='tools').focus({preventScroll:true});
  });
@@ -181,16 +181,61 @@ const manualShellNote=document.getElementById('terminal-manual-note');
 const manualShellStop=document.getElementById('terminal-manual-stop');
 const manualShellSpace=document.getElementById('terminal-manual-space');
 const shellBridge=window.drydockManualShell;
+let inlineShell=null,inlineObserver=null;
 let manualShellActive=false,manualShellVisible=false,manualKind=null,manualProfile=null;
 let openDefaultShell=()=>{
  manualShellNote.textContent='Interactive shells need Drydock Desktop for Mac. Task output and approved checks are still available here.';
  manualShellNote.hidden=false;
 };
 function shellTheme(){return document.documentElement.dataset.theme==='dark'?'dark':'light';}
+// Only the bounds of the private native terminal enter the conversation.
+// Shell input and output remain in the isolated Desktop WebContentsView.
 function manualShellBounds(){
- if(!manualShellVisible||drydockTerminalPanel.hidden||document.hidden||document.querySelector('dialog[open],#setup-panel:not([hidden]),#btw-panel:not([hidden])'))return null;
+ if(!manualShellVisible||document.hidden||document.querySelector('dialog[open],#setup-panel:not([hidden]),#btw-panel:not([hidden])'))return null;
+ if(activeTab==='chat'&&inlineShell?.isConnected){
+  const box=inlineShell.getBoundingClientRect(),pane=thread.getBoundingClientRect();
+  const left=Math.max(box.left,pane.left),right=Math.min(box.right,pane.right);
+  const top=Math.max(box.top,pane.top),bottom=Math.min(box.bottom,pane.bottom);
+  if(right-left<160||bottom-top<110)return null;
+  if(![[left+2,top+2],[right-2,top+2],[left+2,bottom-2],[right-2,bottom-2]].every(([x,y])=>inlineShell.contains(document.elementFromPoint(x,y))))return null;
+  return {x:left,y:top,width:right-left,height:bottom-top};
+ }
+ if(drydockTerminalPanel.hidden)return null;
  const {x,y,width,height}=manualShellSpace.getBoundingClientRect();
  return width>100&&height>100?{x,y,width,height}:null;
+}
+function detachWorkflowShell(){
+ inlineObserver?.disconnect();inlineObserver=null;inlineShell=null;
+ syncManualShell();
+}
+async function openWorkflowShell(mount,target){
+ if(!shellBridge||!mount.isConnected||activeTab!=='chat')throw Error('Open Terminal in Drydock Desktop for Mac.');
+ const remote=target&&target.target!=='local';
+ const profile=remote?{target:target.target,auth:target.sshAuth,profile:target.sshScope}:null;
+ if(manualShellActive&&JSON.stringify(profile)!==JSON.stringify(manualProfile))throw Error('End the current private shell before connecting a different profile.');
+ detachWorkflowShell();
+ inlineShell=mount;manualKind=remote?'ssh':'local';
+ mount.hidden=false;
+ mount.scrollIntoView({block:'nearest'});
+ showManualShell(true);
+ await new Promise(resolve=>requestAnimationFrame(resolve));
+ try{
+  const bounds=manualShellBounds();
+  if(!bounds||inlineShell!==mount)throw Error('Make room for the terminal by closing the sidebar and try again.');
+  const result=await shellBridge.open(bounds,shellTheme(),profile);
+  if(result?.status!=='opened'){
+   if(result?.status==='verify')throw Error('The SSH profile changed. Verify the server again.');
+   if(result?.status==='cancelled'){mount.hidden=true;detachWorkflowShell();showManualShell(false);return;}
+   throw Error('The private shell could not open. Check the active terminal session.');
+  }
+  manualProfile=profile;manualShellActive=true;showManualShell(true);
+  if(inlineShell===mount){
+   inlineObserver=new ResizeObserver(syncManualShell);inlineObserver.observe(mount);inlineObserver.observe(thread);
+  }
+ }catch(e){
+  if(inlineShell===mount){mount.hidden=true;detachWorkflowShell();showManualShell(false);}
+  throw e;
+ }
 }
 function syncManualShell(){
  if(manualShellActive)shellBridge.layout(manualShellBounds(),shellTheme());
@@ -209,6 +254,8 @@ if(manualShellButton&&shellBridge){
  manualShellButton.hidden=false;sshShellButton.hidden=false;
  const observer=new ResizeObserver(syncManualShell);
  observer.observe(manualShellSpace);
+ thread.addEventListener('scroll',()=>{if(inlineShell)syncManualShell();},{passive:true});
+ new MutationObserver(()=>{if(inlineShell)syncManualShell();}).observe(thread,{subtree:true,childList:true});
  const changes=new MutationObserver(syncManualShell);
  changes.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['hidden','open','data-theme']});
  window.addEventListener('resize',syncManualShell);
@@ -222,7 +269,7 @@ if(manualShellButton&&shellBridge){
   document.dispatchEvent(new CustomEvent('drydock:open-ssh-setup',{detail:project.target||'server'}));
  }
  async function openShell(kind){
-  note();
+  detachWorkflowShell();note();
   if(manualShellVisible&&manualKind===kind){showManualShell(false);return;}
   if(manualShellActive&&manualKind!==kind){note('End the current shell before switching between Local and SSH.');return;}
   let profile=null;
@@ -268,7 +315,8 @@ if(manualShellButton&&shellBridge){
  manualShellButton.addEventListener('click',()=>openShell('local'));
  sshShellButton.addEventListener('click',()=>openShell('ssh'));
  manualShellStop.addEventListener('click',async()=>{
-  await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;note();showManualShell(false);
+  if(inlineShell)inlineShell.hidden=true;
+  detachWorkflowShell();await shellBridge.close();manualShellActive=false;manualKind=manualProfile=null;note();showManualShell(false);
  });
 }
 const drydockTerminalOutput=document.getElementById('terminal-output');

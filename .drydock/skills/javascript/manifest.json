@@ -1,0 +1,12 @@
+{
+  "Tool": "javascript",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "javascript-plan/SKILL.md": "8bf56ea50c3325e54f54cd314c8e6ea7897fad6064ff62c67ea8ae9e5889347a",
+    "javascript-verify/SKILL.md": "60f9aa855c3c3f26ebb45d1ee2e0891bb589e6235eacb969b919e11df1546d5b",
+    "scripts/check.py": "a6eeefaa99d443f31d8420597c1fa5b494c38874924686c05c4985ea8c7fc0b2"
+  }
+}

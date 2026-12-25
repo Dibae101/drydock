@@ -1,0 +1,12 @@
+{
+  "Tool": "elixir",
+  "Version": "1.0.0",
+  "Schema": "preflight/v1",
+  "Reviewed": "",
+  "Compatibility": "Project preflight only",
+  "Files": {
+    "elixir-plan/SKILL.md": "e61716e8996b41715a7a1b763e42d11694c8c8c4f81bdb6845961d213b1032e5",
+    "elixir-verify/SKILL.md": "f69de7d8843355123ee7e48cc9b071b988a280d96a1d635464a6ef236a6a2681",
+    "scripts/check.py": "0bbbc3b2665736ec557e473e0b79f116e02c43aa170320da4b378b17570fec4f"
+  }
+}
