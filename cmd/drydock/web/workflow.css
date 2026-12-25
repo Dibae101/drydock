@@ -176,3 +176,6 @@
  #project-workspace .fw-compose .fw-btn{font-size:0;gap:0;padding:6px}
  #project-workspace .fw-compose{gap:0}
 }
+#project-workspace #target-check .fw-approval-bar[hidden]{display:none}
+#project-workspace #target-check .fw-approval-bar{justify-content:space-between;gap:6px;padding:4px 4px 8px;border-bottom:1px solid var(--border);color:var(--ink);font-size:13px;font-weight:500}
+#project-workspace .fw-approval-bar span{flex:1 1 160px;overflow-wrap:anywhere}

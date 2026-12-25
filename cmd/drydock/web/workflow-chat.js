@@ -89,6 +89,13 @@ function workflowPendingDraft(state){
  return turn.Draft;
 }
 // Explain the saved state. This card can open a review but never grant approval.
+function workflowApprovalPrompt(state,now=Date.now()){
+ const review=state?.Review;
+ if(!review||state.Active||['paused','stopped'].includes(state.Status))return null;
+ const expired=Date.parse(review.Expires)<=now;
+ const label=review.Kind==='host'?'Server setup':review.Title;
+ return {label:label+(expired?' · Review expired':' · Waiting for approval'),action:expired?'Refresh review':'Review changes'};
+}
 function workflowNext(state,connection){
  const step=state?.Steps?.find(s=>s.ID===state.Active);
  if(state?.Active)return [step?.Title||'In progress','I’m working on this step. You can watch the commands and results as they arrive.','logs'];
@@ -178,4 +185,4 @@ function workflowToolDraft(project,id,selected){
 function workflowDriver(project,op){
  return project?.AnsibleOperations?.find(a=>a.Tool===op.Tool&&a.Stage===op.Stage&&a.Action===op.Action);
 }
-if(typeof module!=='undefined')module.exports={workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};
+if(typeof module!=='undefined')module.exports={workflowApprovalPrompt,workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};

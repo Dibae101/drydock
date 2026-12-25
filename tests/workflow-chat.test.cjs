@@ -68,3 +68,11 @@ test('tool workflow chat opens a reviewable draft from exact operations only',()
  assert.equal(workflowToolDraft({...project,Snapshot:''},Tool,steps[0]),null);
  assert.equal(workflowToolDraft(project,Tool,steps[0]).Goal,'setup');
 });
+
+test('server setup explicitly waits for approval and offers a fresh review after expiration',()=>{
+ const {workflowApprovalPrompt}=require('../cmd/drydock/web/workflow-chat.js');
+ const state={Status:'review',Review:{Kind:'host',Expires:new Date(5000).toISOString()}};
+ assert.deepEqual(workflowApprovalPrompt(state,4000),{label:'Server setup · Waiting for approval',action:'Review changes'});
+ assert.equal(workflowApprovalPrompt(state,5000).action,'Refresh review');
+ for(const patch of [{Review:null},{Active:'host'},{Status:'paused'},{Status:'stopped'}])assert.equal(workflowApprovalPrompt({...state,...patch},4000),null);
+});

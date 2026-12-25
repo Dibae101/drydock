@@ -1,6 +1,6 @@
 {
   "name": "drydock-desktop",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "description": "Drydock local-first DevOps workspace",
   "author": "Drydock",

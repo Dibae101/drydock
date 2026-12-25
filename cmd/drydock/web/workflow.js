@@ -35,6 +35,22 @@
  $('panel-map').setAttribute('aria-label','Workflow');
  const composer=row(targetForm.querySelector('.composer-actions'),'fw-compose');
  composer.parentNode.prepend(composer);
+ const approvalBar=row(targetForm,'fw-approval-bar');
+ targetForm.prepend(approvalBar);
+ const approvalLabel=add('span','',approvalBar);
+ approvalLabel.setAttribute('role','status');
+ const approvalButton=button(approvalBar,'Review changes',()=>showReview(),'primary');
+ let expiryTimer;
+ function updateApproval(){
+  clearTimeout(expiryTimer);
+  const prompt=workflowApprovalPrompt(state);
+  approvalBar.hidden=!prompt;
+  if(!prompt)return;
+  approvalLabel.textContent=prompt.label;
+  approvalButton.textContent=prompt.action;
+  const delay=Date.parse(state.Review.Expires)-Date.now();
+  if(delay>0)expiryTimer=setTimeout(updateApproval,delay+20);
+ }
  const message=add('div','',main,'fw-notice');
  message.hidden=true;message.setAttribute('role','status');
  const menu=row($('workspace-tabs'),'fw-menu');
@@ -655,7 +671,7 @@
   if(!review)return;
   if(new Date(review.Expires)<=new Date()){
    if(base.Config.Warehouse&&review.Kind==='plan')act('dismiss',{Review:review.ID},base).then(()=>notice('The plan review expired. Choose Retry planning.')).catch(err=>notice(err.message));
-   else act(review.Kind==='destroy'?'lab-cleanup':'review',{},base).catch(err=>notice(err.message));
+   else return act(review.Kind==='destroy'?'lab-cleanup':'review',{},base).catch(err=>notice(err.message));
    return;
   }
   const body=dialog(review.Title);
@@ -783,7 +799,7 @@
   if(!state.Target&&state.Config.Goal!=='analyze'){button(parent,'Choose server',chooseTarget,'primary');return;}
   if(state.Review){
    const task=state.Review.Kind.startsWith('tool-')?state.Config.Tasks?.[Number(state.Review.Kind.slice(5))-1]:null;
-   button(parent,'Review '+(task?.Action||{'lab-setup':'lab setup',destroy:'cleanup'}[state.Review.Kind]||state.Review.Kind),showReview,'primary');return;
+   button(parent,'Review '+(task?.Action||{host:'server setup','lab-setup':'lab setup',destroy:'cleanup'}[state.Review.Kind]||state.Review.Kind),showReview,'primary');return;
   }
   if(state.Status==='complete'){small(parent,'Workflow complete');return;}
   const draft=workflowPendingDraft(state);
@@ -1004,7 +1020,7 @@
  }
  function render(full=false){
   projectMenu.textContent=state?.Name||'Projects';projectMenu.title=projectMenu.textContent;
-  renderRail();renderChat();
+  updateApproval();renderRail();renderChat();
   if(state){const item=items.find(p=>p.ID===state.ID);if(item&&item.Status!==state.Status){item.Status=state.Status;renderProjects();}}
   if(full){renderProjects();renderFiles();}
  }
