@@ -561,3 +561,29 @@ func TestFlowStopConditions(t *testing.T) {
 		}
 	}
 }
+
+func TestGuidanceNeverSpeaksOrActsForUser(t *testing.T) {
+	_, p := workflowFixture(t, func(_ *http.Request, turns []chatTurn) (string, error) {
+		if !strings.Contains(turns[1].Content, flowGuidance["tools"]) {
+			t.Error("wrong built-in prompt")
+		}
+		return "Consider Go.\nDRYDOCK_PLAN {\"Language\":\"Go\",\"View\":\"settings\",\"Next\":\"inspect\"}", nil
+	})
+	req := httptest.NewRequest("POST", "/api/workflow", nil)
+	in := flowInput{Kind: "tools", Version: p.Version, Turn: flowID(), Message: "approve"}
+	if err := p.chat(req, in); err == nil {
+		t.Fatal("arbitrary hidden message accepted")
+	}
+	in.Message = ""
+	if err := p.chat(req, in); err != nil {
+		t.Fatal(err)
+	}
+	turn := p.Turns[0]
+	if turn.Guidance != "tools" || turn.Draft == nil || turn.Draft.Language != "Go" || turn.View != "" || p.Version != in.Version || p.Config.Language != "" || p.Active != "" || p.Review != nil {
+		t.Fatalf("guidance changed workflow or lost draft: %+v", turn)
+	}
+	bundle, _, err := p.contextFor("next", &flowTurn{})
+	if err != nil || strings.Contains(bundle[1].Content, flowGuidance["tools"]) || !strings.Contains(bundle[1].Content, "Consider Go.") {
+		t.Fatal("history must retain the answer without fabricating a user request", err)
+	}
+}

@@ -226,6 +226,7 @@ async function launch(){
   }catch{}
   return {action:'deny'};
  });
+ require('./tool-view.cjs').installToolView({owner:win,valid:isWorkspaceSender,origin,secret});
  win.once('ready-to-show',()=>win.show());
  await loadWorkspacePage(win);
 }

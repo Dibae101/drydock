@@ -87,7 +87,7 @@ func (p *flowProject) resetSteps() {
 	}
 	if len(p.Config.Tasks) > 0 {
 		for i, task := range p.Config.Tasks {
-			add(taskStep(i), task.Stage+" · "+task.Tool, task.Tool, task.Action+" · requires matching MCP registration", false)
+			add(taskStep(i), task.Stage+" · "+task.Tool, task.Tool, task.Action+" · requires a registered operation", false)
 		}
 		return
 	}
@@ -174,6 +174,16 @@ func (p *flowProject) configure(c flowConfig, origin string) error {
 }
 func (p *flowProject) saveDeployment(old flowData, origin string) error {
 	c := p.Config
+	p.ExecutionPins = nil
+	if len(c.Tasks) > 0 {
+		catalog := p.server.executionCatalog(p.ID, p.Target)
+		p.ExecutionPins = map[string]executionPin{}
+		for i, t := range c.Tasks {
+			if r, ok := catalog.routes[t]; ok {
+				p.ExecutionPins[taskStep(i)] = r.pin()
+			}
+		}
+	}
 	files := p.renderDeploy()
 	p.Deploy = nil
 	for name, data := range files {
@@ -240,7 +250,7 @@ func (p *flowProject) renderDeploy() map[string][]byte {
 	}
 	if len(c.Tasks) > 0 {
 		for i, task := range c.Tasks {
-			files[base+"tasks/"+taskStep(i)+".json"] = prettyFlow(flowMap{"operation": task, "revision": p.Revision, "component": c.Component, "environment": c.Environment, "approval": "required", "transport": "registered-mcp"})
+			files[base+"tasks/"+taskStep(i)+".json"] = executionTaskFile(c, p.Revision, task, p.ExecutionPins[taskStep(i)])
 		}
 		return files
 	}
@@ -330,9 +340,15 @@ func (p *flowProject) target(r *http.Request, in flowInput) error {
 		return errors.New("Select a verified target.")
 	}
 	assessCaps(check)
+	return p.selectCheckedTarget(check, in.Version)
+}
+
+// Only called with a successful capacity probe from this request. Loading a
+// project never passes here, even if the saved report says Reachable.
+func (p *flowProject) selectCheckedTarget(check *targetCheck, version int) error {
 	p.Lock()
 	defer p.Unlock()
-	if in.Version != p.Version || p.Active != "" {
+	if version != p.Version || p.Active != "" {
 		return errChanged
 	}
 	if p.Config.Warehouse && !isSSHTarget(check.Target) {
@@ -342,11 +358,20 @@ func (p *flowProject) target(r *http.Request, in flowInput) error {
 	p.Target = check
 	if old != nil && old.Target == check.Target && old.SSHScope == check.SSHScope && old.SSHAuth == check.SSHAuth {
 		p.step("infra", "verified", fmt.Sprintf("%s · %d CPUs · %.1f GiB free", check.OS, check.CPU, check.DiskGiB))
-		return p.save()
-	}
-	if err := p.configure(p.Config, "target"); err != nil {
+		if err := p.save(); err != nil {
+			p.Target = old
+			return err
+		}
+	} else if err := p.configure(p.Config, "target"); err != nil {
 		p.Target = old
 		return err
+	}
+	// Publish the just-completed SSH check before the automatic model turn.
+	// The UI heartbeat can supersede it, and the normal expiry still applies.
+	p.checkSequence++
+	p.live = nil
+	if isSSHTarget(check.Target) && check.Reachable {
+		p.live = &sshObservation{target: check, Reachable: true, CheckedAt: check.CheckedAt}
 	}
 	return nil
 }

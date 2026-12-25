@@ -3,6 +3,12 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron');
 if(process.isMainFrame&&location.origin==='http://127.0.0.1:8766')contextBridge.exposeInMainWorld('drydockWorkspaceReset',{reset:reason=>ipcRenderer.invoke('drydock:reset-workspace',reason)});
 if(process.isMainFrame&&location.origin==='http://127.0.0.1:8766')
  contextBridge.exposeInMainWorld('drydockSavedModel',{call:(action,payload)=>ipcRenderer.invoke('drydock:model-profile',action,payload)});
+if(process.isMainFrame&&location.origin==='http://127.0.0.1:8766')
+ contextBridge.exposeInMainWorld('drydockToolView',{
+  call:(action,input)=>ipcRenderer.invoke('drydock:tool-view',action,input),
+  onActivity:callback=>ipcRenderer.on('drydock:tool-activity',(_event,kind)=>callback(kind)),
+  onEnded:callback=>ipcRenderer.on('drydock:tool-ended',(_event,reason)=>callback(reason))
+ });
 if(process.argv.includes('--drydock-local-build'))contextBridge.exposeInMainWorld('drydockLocalBuild',{
  refresh:()=>ipcRenderer.invoke('drydock:refresh-local-build'),
  reloadWorkspace:()=>ipcRenderer.invoke('drydock:reload-workspace')

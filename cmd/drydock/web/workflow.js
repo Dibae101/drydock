@@ -82,6 +82,7 @@
   if(next.ID!==selected||(!first&&state?.Seq>=next.Seq))return;
   const prev=state;state=next;
   health.select(state.ID,state.Target);
+  toolWorkspace.update();
   if(first||prev?.Target?.checkedAt!==state.Target?.checkedAt)syncStandalone(project.probe);
   if(prev?.ID===next.ID&&prev?.Active&&!next.Active&&['failed','unknown','blocked'].includes(next.Status))void health.check({invalidate:true});
   render(first||prev?.Version!==state.Version);
@@ -163,7 +164,7 @@
    const next=await act('warehouse',{Kind:share?.checked?'shared':''},base);
    if(selected!==base.ID)return;
    modal.close();panel('map');newChat();await refreshList();
-   if(next.SourceShare)await send('Read the warehouse source and explain this private lab, the database binding, and the next approval in three sentences.');
+   if(next.SourceShare)await send('','warehouse');
    if(selected===base.ID)await proceed();
   },'primary');
  }
@@ -171,16 +172,17 @@
   if(eligible())await act('review');
  }
  async function target(report){
-  const fromMap=views.context.View==='progress';
+  const opened=views.intent,fromMap=views.context.View==='progress';
   await ensure();
   const base=state;
   let next;
   try{next=await act('target',{Target:report.target,Profile:report.sshScope||'',Auth:report.sshAuth||''},base);}
   catch(err){if(selected===base.ID)void health.check({invalidate:true});throw err;}
   if(selected!==base.ID)return;
+  if(opened===views.intent&&['ssh','connections'].includes(views.context.View))views.close();
   if(fromMap&&!views.active)views.open('progress');
   else if(!fromMap&&window.innerWidth>850)panel('map');
-  if(next.Version!==base.Version&&next.SourceShare&&next.Capabilities?.length&&!next.Config.Tasks?.length&&canDraftTools(next)){
+  if(next.Version!==base.Version&&next.SourceShare&&next.Capabilities?.some(op=>op.Stage!=='setup'||next.Config.Goal==='setup')&&!next.Config.Tasks?.length&&canDraftTools(next)){
    await draftTools();
    return;
   }
@@ -191,7 +193,7 @@
  }
  async function draftTools(){
   newChat();
-  await send('Draft a tool workflow for the current goal using the project evidence and connected operations. Keep the current scope. Identify missing connections. Do not execute anything.');
+  await send('','tools');
  }
  async function connectLocal(){
   if(modal.open)modal.close();
@@ -211,6 +213,7 @@
   probe:(binding,signal)=>api('connection',binding,signal),
   change(value,binding){
    renderTarget();
+   views.connectionChanged();
    const p=project.probe;
    if(binding&&['disconnected','unverified'].includes(value.status)&&!project.pending&&p?.sshScope===binding.Profile&&p.sshAuth===binding.Auth&&project.target===binding.Target)
     showWaterfall(binding.Target,{reachable:false,connection:value.status,gaps:[value.detail]});
@@ -325,16 +328,26 @@
   try{await act('github',{Repo:url,Revision:revision});await refreshList();panel('map');}
   finally{pending='';render();}
  }
- async function send(msg){
+ async function send(msg,guidance=''){
   notice();
   if(maybeCredential.test(msg))throw Error('Keep credentials out of chat. Use a local secret alias or a private sign-in form.');
+  const dashboard=msg.trim().match(/^(open|view|show|guide me through) ([a-z0-9][a-z0-9_.+-]{0,63}) (?:dashboard|browser)$/i);
+  if(dashboard){
+   const matches=verifiedDashboards(state).filter(v=>v.tool===dashboard[2].toLowerCase());
+   if(matches.length===1)return toolWorkspace.open('custom',dashboard[1].toLowerCase()==='guide me through',false,matches[0].port);
+  }
   const intent=workflowIntent(msg);
+  if(intent?.view==='browser')return toolWorkspace.open(intent.tool,intent.guided);
+  if(intent?.view==='warehouse'){
+   if(state?.Config.Warehouse)return views.open('next',{query:msg});
+   if(views.active)views.close();
+   return warehouse();
+  }
   if(intent)return views.open(intent.view,{...intent,query:msg});
   const context=views.context;
   if(views.active)views.close();
   await ensure();
   const viewIntent=views.intent;
-  if(!state.Config.Warehouse&&/^(?:try|use|start|run) (?:the )?warehouse lab[.!]?$/i.test(msg.trim()))return warehouse();
   const id=selected;
   const link=msg.match(/https:\/\/github\.com\/[^\s<>"']+/i)?.[0]?.replace(/[.,;)\]]+$/,'');
   const source=link?.match(/^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+)(?:\/commit\/([a-f0-9]{40}))?\/?$/i);
@@ -355,12 +368,15 @@
   // An explicit send resumes following. Subsequent polling respects readers
   // who scroll up while the model is working.
   followWorkflowChat();
-  const next=await act('chat',{Message:msg,Turn:turn,...context});
+  const next=await act('chat',{Message:msg,Kind:guidance,Turn:turn,...context});
   if(id!==selected)return;
   const t=next.Turns?.find(v=>v.ID===turn);
   if(t?.Metrics)modelChatUsage.record(t.Metrics);
   if(t?.Draft)return;
-  if(t?.View&&views.intent===viewIntent){views.open(t.View,{tool:t.ViewTool});return;}
+  if(t?.View&&views.intent===viewIntent){
+   if(t.View==='browser')return toolWorkspace.open(t.ViewTool,false,true);
+   views.open(t.View,{tool:t.ViewTool});return;
+  }
   if(!msg.includes('?')&&(url&&importing||/^(please )?(deploy|build|rehearse|install|set up|setup|use|enable|configure|add)\b/i.test(msg))&&next.Version===state.Version)await proceed();
  }
  targetForm.addEventListener('submit',e=>{
@@ -382,8 +398,8 @@
    const next=await res.json();
    if(id!==selected)return;
    actionState(next);await refreshList();panel('map');
-   if(share)await send(kind==='source'?'Read the imported source, identify the application and suggest the next deployment step.':'Read the attached reference and explain how it affects the current workflow.');
-   if(!state.Turns?.at(-1)?.Draft)await proceed();
+   if(share)await send('',kind);
+   if(id===selected&&!state.Turns?.at(-1)?.Draft)await proceed();
   }finally{pending='';render();}
  }
  function attach(kind,dropped){
@@ -460,7 +476,7 @@
     const t=get();
     const linked=available.some(a=>a.Tool===t.Tool&&a.Stage===t.Stage&&a.Action===t.Action);
     const jenkins=linked&&t.Tool==='jenkins'&&t.Stage==='build';
-    result.textContent=linked?'Registered on this target':base.Target?'Needs MCP registration':'Choose a target to check availability';
+    result.textContent=linked?(workflowDriver(base,t)?(base.AnsibleAvailable?'Ansible skill':'Install Ansible locally'):'Registered MCP action'):base.Target?'Needs an execution skill or MCP action':'Choose a target to check availability';
     if(jenkins){
      const p=base.JenkinsBuild;
      result.textContent=p?p.Job+' · Jenkins '+p.Version+' · '+p.MinTests+' tests minimum'+(p.TestsOnly?' · Tests only':' · Artifact required'):'Configure BuildProof on this Jenkins connector';
@@ -528,10 +544,20 @@
    catch(err){error.textContent=err.message;notice(err.message);}finally{save.disabled=false;}
   });
  }
- async function useTool(id){
+ async function refreshOperations(){
+  const base=state;
+  if(!base)return;
+  const next=await api('state',{ID:base.ID});
+  if(base!==state||next.ID!==selected)return;
+  if(next.Seq!==base.Seq)return actionState(next);
+  for(const key of ['Capabilities','ExecutionSkills','AnsibleOperations','AnsibleAvailable','JenkinsBuild'])state[key]=next[key];
+ }
+ async function useTool(id,operation,install=false){
   await ensure();
   if(state.Config.Warehouse)return settings();
-  if(state.Config.Tasks?.length||state.Snapshot&&state.Capabilities?.some(op=>op.Tool===id)){
+  const draft=!install&&workflowToolDraft(state,id,operation);
+  if(draft)return settings(draft);
+  if(state.Config.Tasks?.length||!install&&state.Capabilities?.some(op=>op.Tool===id)){
    newChat();
    return send('Propose how to include '+id+' in the current tool workflow using connected operations. Keep the current scope. Draft only.');
   }
@@ -597,7 +623,8 @@
    modal.close();promptInput.value='Is this project ready for a Jenkins build? Explain the remaining checks without starting anything.';newChat();
   });
  }
- const views=createWorkflowCards({$,main,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
+ const views=createWorkflowCards({$,main,refreshOperations,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get:()=>state,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat,logo,nextButton});
+ const toolWorkspace=createToolWorkspace({get:()=>state,button,row,text,small,dialog,modal,views,health,renderChat,newChat});
  window.drydockFlow={useTool:id=>useTool(id).catch(err=>notice(err.message)),jenkinsSkills,open:views.open};
  $('open-azure-check').hidden=false;
  $('open-azure-check').addEventListener('click',()=>views.open('azure'));
@@ -640,7 +667,11 @@
   const controls=row(body);
   button(controls,'Dismiss',async()=>{await act('dismiss',{Review:review.ID},base);modal.close();});
   button(controls,'Approve '+({release:'release',build:'build',host:'setup','lab-setup':'lab setup',rehearsal:'rehearsal',destroy:'cleanup',plan:'new plan'}[review.Kind]||'step'),async()=>{
-   modal.close();await act('approve',{Review:review.ID},base);newChat();
+   const opened=views.intent;
+   modal.close();await act('approve',{Review:review.ID},base);
+   if(selected!==base.ID||opened!==views.intent)return;
+   views.finishDecision();
+   newChat();
   },'primary');
  }
  async function inspectChanges(){
@@ -755,6 +786,8 @@
    button(parent,'Review '+(task?.Action||{'lab-setup':'lab setup',destroy:'cleanup'}[state.Review.Kind]||state.Review.Kind),showReview,'primary');return;
   }
   if(state.Status==='complete'){small(parent,'Workflow complete');return;}
+  const draft=workflowPendingDraft(state);
+  if(draft){button(parent,'Review suggested changes',()=>settings(draft),'primary');return;}
   if(['restored','unknown','failed'].includes(state.Status)){small(parent,labOpen()?'Review cleanup for '+state.Lab.ID:'Inspect the target before saving a fresh revision.');return;}
   button(parent,state.Status==='blocked'?'Recheck step':'Review workflow',()=>act('review'),'primary');
  }
@@ -796,7 +829,7 @@
   if(steps.find(n=>n.current)?.kind==='infra'&&!state?.Target&&!['paused','stopped'].includes(state?.Status)){
    button(actions,'Choose server',chooseTarget,'primary');
   }else nextButton(actions);
-  if(canDraftTools(state))button(actions,'Draft with tools',draftTools);
+  if(canDraftTools(state)&&!workflowPendingDraft(state))button(actions,'Draft with tools',draftTools);
   if(labOpen()&&!state.Active&&state.Review?.Kind!=='destroy')button(actions,'Clean up lab',()=>act('lab-cleanup'),'danger');
   if(state&&!state.Lab?.Closed&&!['stopped','paused','complete','failed','unknown','restored'].includes(state.Status))button(actions,'Pause',()=>act('pause'));
   if(state&&!state.Lab?.Closed&&state.Status!=='stopped'&&(state.Preview||state.Active||state.Status==='paused'))button(actions,state.Active&&labOpen()?'Stop after step':'Stop',()=>act('stop'),'danger');
@@ -842,6 +875,12 @@
   if(!state.Snapshot)button(actions,'Add source',github);
   button(actions,'Files',()=>views.open('files'));
   button(actions,'Customize',()=>settings());
+  if(state.Target&&(state.Preview||state.Steps?.some(s=>s.State==='verified'&&!['infra','github'].includes(s.ID)))){
+   button(actions,'Open tool view',()=>toolWorkspace.open());
+   for(const {tool,port} of verifiedDashboards(state)){
+    button(actions,'View '+tool+' · '+port,()=>toolWorkspace.open('custom',false,false,port));
+   }
+  }
   if(state.Preview&&/^http:\/\/127\.0\.0\.1:\d+\/drydock-static-preview\/[a-f0-9]{32}\/$/.test(state.Preview)){
    const a=add('a','Open preview ↗',actions,'fw-btn primary');
    a.href=state.Preview;a.target='_blank';a.rel='noopener noreferrer';
@@ -849,7 +888,7 @@
  }
  function turnCard(t){
   const card=add('div','',main,'fw-turn');
-  if(!t.Automatic)showMessage(card,'user',t.User,{follow:false});
+  if(!t.Automatic&&!t.Guidance)showMessage(card,'user',t.User,{follow:false});
   const reply=showMessage(card,'assistant',t.Reply||(t.Status==='thinking'?'Reading project evidence…':'Response interrupted.'),{follow:false});
   if(t.Status==='thinking')reply.classList.add('fw-thinking');
   const actions=row(card,'fw-reply-actions');
@@ -865,12 +904,16 @@
   }
   if(t.Revision!==state.Revision){small(card,'Earlier source revision · '+(t.Revision.slice(0,12)||'before import'));return;}
   if(t.Status==='unavailable'||t.Status==='interrupted'){
-   button(actions,'Models',()=>panel('models'));button(actions,'Retry',()=>send(t.User));
+   button(actions,'Models',()=>panel('models'));button(actions,'Retry',()=>t.Guidance?send('',t.Guidance):send(t.User));
   }
   if(t===state.Turns.at(-1)&&t.Draft&&state.Version===t.Version)button(actions,'Review suggested changes',()=>settings(t.Draft),'primary');
-  if(t===state.Turns.at(-1)&&t.Status==='answered'&&t.Version===state.Version){
+  if(t===state.Turns.at(-1)&&t.Status==='answered'&&!t.Draft&&t.Version===state.Version){
    for(const s of t.Suggestions?.length?t.Suggestions:['What should I do next?','Explain the current plan']){
-    const choice=button(actions,s,()=>{promptInput.value=s;newChat();},'fw-suggestion');
+    const choice=button(actions,s,()=>{
+     const intent=workflowIntent(s);
+     if(intent&&!intent.check&&!intent.probe&&['next','progress','logs','review','errors','files','help'].includes(intent.view))return send(s);
+     promptInput.value=s;newChat();
+    },'fw-suggestion');
     small(choice,workflowSuggestionHelp(s));
    }
   }
@@ -965,7 +1008,15 @@
   if(state){const item=items.find(p=>p.ID===state.ID);if(item&&item.Status!==state.Status){item.Status=state.Status;renderProjects();}}
   if(full){renderProjects();renderFiles();}
  }
- workflowIcon(button(composer,'Attach',()=>attach('reference')),'attach');
+ workflowIcon(button(composer,'Attach',()=>{
+  if(state?.Snapshot)return attach('reference');
+  const body=dialog('Add to this project');
+  const choices=row(body,'fw-choice-list');
+  for(const [kind,name,help] of [['source','Project ZIP','Analyze and deploy the code in this archive.'],['reference','Reference file','Use a document to guide the plan.']]){
+   const option=button(choices,name,()=>{modal.close();attach(kind);},'fw-choice');
+   small(option,help);
+  }
+ }),'attach');
  for(const [view,label] of [['progress','Roadmap'],['logs','Logs'],['terminal','Terminal'],['connections','Connections'],['settings','Settings']]){
   const btn=button(composer,label,()=>views.open(view),'fw-shortcut fw-shortcut-'+view);btn.title=label;btn.setAttribute('aria-label',label);
   workflowIcon(btn,view);

@@ -19,6 +19,7 @@ Open [Drydock on your computer](http://127.0.0.1:8765). Paste a public GitHub UR
 - Read the [workflow operator guide](docs/workflow-operations.md) before using a real target. Standard Linux host changes require Ansible and approval. The standard remote delivery path uses registered runners.
 - Run `make demo` for the offline Parcel rehearsal, or `make test` for the test suite.
 - Select **Try warehouse lab** to exercise the bundled .NET sample with Jenkins, Terraform, Kubernetes, PostgreSQL, Prometheus and Grafana on a disposable Ubuntu SSH target. See the [lab guide](examples/warehouse/README.md) before starting.
+- To run a local check, select a target and type **Run Git workflow**. See [execution skills](examples/execution-skills/README.md) to add an Ansible-backed tool, grant project access and connect a dashboard.
 - For other stacks, ask Chat to propose a tool workflow. **Settings → Tool workflow** shows proposed operations and their registration status. See [custom MCP actions](docs/workflow-operations.md#custom-tool-workflows) for the bridge contract.
 
 [Deployment guide](deploy/README.md) · [Private GitHub setup](deploy/README.md#preview-a-private-github-checkout-locally)

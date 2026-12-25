@@ -1,6 +1,6 @@
 {
   "name": "drydock-desktop",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "private": true,
   "description": "Drydock local-first DevOps workspace",
   "author": "Drydock",
@@ -15,6 +15,8 @@
     "productName": "Drydock",
     "files": [
       "main.cjs",
+      "tool-view.cjs",
+      "tool-activity.cjs",
       "workspace-reset.cjs",
       "model-profile.cjs",
       "package.json",

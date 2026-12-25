@@ -2,10 +2,19 @@
 // Commands for showing workspace information stay local. These routes never
 // approve a deployment, register an endpoint or evaluate a shell string.
 function workflowIntent(message){
- const raw=message.trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
+ const raw=message.trim().toLowerCase().replace(/’/g,"'").replace(/[.?!]+$/,'').replace(/\s+/g,' ');
  if(!raw||raw.includes('://')||/[\r\n]/.test(message))return null;
  let s=raw.replace(/^(?:hey )?drydock[, ]+/,'').replace(/^(?:can|could|would) you /,'').replace(/^please /,'').replace(/ please$/,'').replace(/^\//,'');
+ if(/^(?:what(?:'s| is) (?:the |my |our )?next(?: step)?|what (?:should|do|can) (?:i|we) do next|what do you need from me|what are we waiting for|where do (?:i|we) start|how do (?:i|we) (?:start|proceed|continue)|next step)$/.test(s))return {view:'next'};
+ if(/^(?:show(?: me)?|open|review|let me review) (?:the |my |pending )?(?:lab setup|rehearsal|release|deployment|cleanup)(?: (?:review|approval))?$/.test(s)&&/review|approval/.test(s))return {view:'review'};
+ if(/^(?:try|use|start|run|deploy|set up) (?:the |a )?(?:\.net(?: 10)? )?warehouse(?: lab| demo| sample)$/.test(s))return {view:'warehouse'};
  if(/^(?:is (?:my |the )?(?:ssh |linux )?(?:server|target) (?:still )?(?:online|up|connected|reachable|running|down)|(?:check|verify|recheck|test) (?:my |the )?(?:server|ssh|target) (?:connection|status)|server status)$/.test(s))return {view:'connections'};
+ const run=s.match(/^(?:run|review|plan) ([a-z0-9][a-z0-9_.+-]{0,63}) workflow$/);
+ if(run)return {view:'tools',tool:run[1]};
+ const toolPage=s.match(/^(?:(open|watch|view|show(?: me)?|guide me through|take me to) (?:the |my )?)(jenkins|grafana|prometheus|docker|deployed app|app preview|tool browser|browser)(?: (?:dashboard|browser|ui|tab|console|cli|terminal))?(?: in (?:the )?(?:tool )?browser)?$/);
+ if(toolPage)return {view:'browser',tool:({'deployed app':'app','app preview':'app','tool browser':'',browser:''})[toolPage[2]]??toolPage[2],guided:toolPage[1]==='guide me through'};
+ if(/^(?:show|list|check|show me) (?:the |my )?(?:running )?(?:docker )?containers$/.test(s)||s==='docker ps')return {view:'terminal',check:'docker-containers'};
+ if(s==='docker images')return {view:'terminal',check:'docker-images'};
  const checks={
   'disk space':'disk','disk usage':'disk','disk':'disk','df -h .':'disk','df -h':'disk',
   'system info':'system','operating system':'system','uname -srm':'system','uptime':'uptime',
@@ -42,7 +51,7 @@ function workflowIntent(message){
  }
  const probe=raw.match(/^(?:(?:can|could) you )?(?:please )?(?:(?:check (?:if )?|is )([a-z0-9.+#-]{1,48})(?: (?:installed|available|on (?:my |the )?(?:server|target)))?|(?:run |do )?([a-z0-9.+#-]{1,48}) preflight)$/);
  if(probe&&(!raw.includes('is ')||/ (installed|available)$/.test(raw)))return {view:'tools',tool:probe[1]||probe[2],probe:probe[2]?'project':'target'};
- const tool=s.match(/^([a-z0-9.+#-]{1,48}) skills?$/)||s.match(/^(?:skills? for|how to use) ([a-z0-9.+#-]{1,48})$/);
+ const tool=s.match(/^([a-z0-9._+#-]{1,64}) skills?$/)||s.match(/^(?:skills? for|how to use) ([a-z0-9._+#-]{1,64})$/);
  if(tool)return {view:'tools',tool:tool[1]};
  return null;
 }
@@ -74,6 +83,29 @@ const workflowGuides={
  models:['Language model','The model reads shared files and suggests changes.','Use the private provider form to enter its key.'],
  bindings:['App settings','Your code asks for these values.','Enter the saved names of secrets, never their values.','Leave optional fields blank.']
 };
+function workflowPendingDraft(state){
+ const turn=state?.Turns?.at(-1);
+ if(!turn?.Draft||turn.Version!==state.Version||turn.Revision!==state.Revision||state.Active||state.Review||!['planning','blocked'].includes(state.Status))return null;
+ return turn.Draft;
+}
+// Explain the saved state. This card can open a review but never grant approval.
+function workflowNext(state,connection){
+ const step=state?.Steps?.find(s=>s.ID===state.Active);
+ if(state?.Active)return [step?.Title||'In progress','I’m working on this step. You can watch the commands and results as they arrive.','logs'];
+ if(state?.Lab?.Closed)return state.Status==='complete'
+  ? ['Lab finished','The rollback drill passed and the temporary environment was removed. The run history is saved.','logs']
+  : ['Lab removed','The temporary environment is gone. Check the run history to see where this run stopped.','logs'];
+ if(state?.Status==='complete')return ['Workflow complete','You can review the verified steps and the command results.','progress'];
+ if(['disconnected','unverified'].includes(connection)&&state?.Target)return ['Check your server','I can’t confirm the SSH connection. Reconnect before continuing. Your saved steps are still here.','connections'];
+ if(state?.Review)return [state.Review.Title,'Check the destination and proposed changes. I’ll wait for your approval before running this step.','review'];
+ if(workflowPendingDraft(state)&&state.Target)return ['Review suggested changes','I’ve drafted the next steps. Check the proposed changes before saving the workflow.','draft'];
+ if(['blocked','unknown','failed','restored'].includes(state?.Status))return ['Check the last result','Read the last check before retrying. Confirm what changed on the server first.','errors'];
+ if(['paused','stopped'].includes(state?.Status))return ['Workflow on hold','Resume when you’re ready to continue with the saved plan.','progress'];
+ if(!state?.Snapshot&&state?.Config?.Goal!=='setup')return ['Start with your code','Paste a public GitHub link in chat or import a ZIP. I’ll check the files for build settings and missing inputs.','files'];
+ if(!state.Target&&state.Config.Goal==='setup')return ['Choose a machine','Choose a target so I can check which tools are already installed.','connections'];
+ if(!state.Target&&state.Config.Goal!=='analyze')return ['Choose where to run','Your code is ready. Choose a server so I can check its capacity before proposing changes.','connections'];
+ return ['Review the workflow','Check the planned steps and any missing inputs. You’ll see a review before changes run.','progress'];
+}
 function workflowSuggestionHelp(question){
  const message=question.toLowerCase();
  if(/next|where.*start/.test(message))return 'Find the next step and what it needs.';
@@ -127,4 +159,23 @@ function workflowInfo(parent,key,stage,guide){
  node.addEventListener('toggle',()=>{if(node.open&&node.contains(document.activeElement))body.scrollIntoView({block:'nearest'});});
  return node;
 }
-if(typeof module!=='undefined')module.exports={workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};
+// Offer a deterministic draft only when each required stage is unambiguous.
+// Never silently add sibling operations or replace another approved sequence.
+function workflowToolDraft(project,id,selected){
+ const c=project?.Config;
+ if(!c||c.Warehouse||c.Tasks?.length||project.Active||project.Review)return null;
+ const stages=['setup','build','rehearse','deploy','verify'];
+ const ops=(project.Capabilities||[]).filter(a=>a.Tool===id&&(!selected||a.Stage===selected.Stage&&a.Action===selected.Action));
+ if(!ops.length||ops.some(a=>!stages.includes(a.Stage)))return null;
+ const Tasks=stages.flatMap(stage=>ops.filter(a=>a.Stage===stage));
+ if(new Set(Tasks.map(a=>a.Stage)).size!==Tasks.length)return null;
+ const last=Tasks.at(-1).Stage;
+ if(last==='deploy'||last!=='setup'&&!project.Snapshot)return null;
+ if(stages.slice(1,stages.indexOf(last)).some(stage=>!Tasks.some(op=>op.Stage===stage)))return null;
+ if(!project.Snapshot&&Tasks.some(op=>workflowDriver(project,op)?.Source))return null;
+ return {...c,Goal:last==='verify'?'deploy':last,Tasks};
+}
+function workflowDriver(project,op){
+ return project?.AnsibleOperations?.find(a=>a.Tool===op.Tool&&a.Stage===op.Stage&&a.Action===op.Action);
+}
+if(typeof module!=='undefined')module.exports={workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};

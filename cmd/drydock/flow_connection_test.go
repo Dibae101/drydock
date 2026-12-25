@@ -92,3 +92,37 @@ func TestConnectionPrefersNewerObservation(t *testing.T) {
 		t.Fatal("older success hid a newer failure")
 	}
 }
+
+func TestTargetSelectionGivesFirstChatFreshSSHWithoutSharingApproval(t *testing.T) {
+	_, p := workflowFixture(t, nil)
+	target := &targetCheck{Target: "server", Reachable: true, SSHScope: strings.Repeat("a", 64), SSHAuth: "key", CheckedAt: time.Now().UTC()}
+	if err := p.selectCheckedTarget(target, p.Version); err != nil {
+		t.Fatal(err)
+	}
+	p.Review = &flowReview{ID: "sensitive-id", Kind: "rehearsal", Detail: "private-meter-host", Expires: time.Now().Add(time.Minute)}
+	messages, _, err := p.contextFor("what is next?", &flowTurn{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := messages[1].Content
+	for _, expected := range []string{`"connection":"connected"`, `"pendingReview":`, `"kind":"rehearsal"`, `"expired":false`} {
+		if !strings.Contains(data, expected) {
+			t.Errorf("model was missing %s", expected)
+		}
+	}
+	for _, item := range []string{target.SSHScope, p.Review.ID, p.Review.Detail} {
+		if strings.Contains(data, item) {
+			t.Errorf("unexpected private approval field")
+		}
+	}
+	if _, err := p.checkConnection(t.Context(), flowInput{Target: "server", Profile: target.SSHScope, Auth: "key"}, func(context.Context, *targetCheck) string { return "unreachable" }); err != nil {
+		t.Fatal(err)
+	}
+	refreshed := *target
+	if err := p.selectCheckedTarget(&refreshed, p.Version+1); !errors.Is(err, errChanged) || p.connectionStatus() != "disconnected" {
+		t.Fatal("stale target selection overwrote offline state")
+	}
+	if err := p.selectCheckedTarget(&refreshed, p.Version); err != nil || p.connectionStatus() != "connected" {
+		t.Fatal("successful recheck did not reach chat", err)
+	}
+}

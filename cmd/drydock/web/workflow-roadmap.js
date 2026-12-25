@@ -166,6 +166,7 @@ function workflowRoadmap(state){
   const linked=task&&state?.Capabilities?.some(a=>a.Stage===task.Stage&&a.Tool===task.Tool&&a.Action===task.Action);
   const host=({local:'this computer',aws:'the AWS server',azure:'the Azure server',server:'the Linux server'})[state?.Target?.target];
   let where=task?'In the connected “'+task.Action+'” job.':'In the '+title.toLowerCase()+' step.';
+  if(task&&state?.ExecutionPins?.[step.ID])where='Ansible runs “'+task.Action+'” on '+(host||'the selected target')+'.';
   if(kind==='infra')where=state?.Target?'On '+host+' · '+[state.Target.os,state.Target.architecture].filter(Boolean).join(' '):'Choose the computer that will run the app.';
   else if(kind==='github')where=state?.Snapshot?(state.Repo||'Local project folder')+' · '+(state.Files?.length||0)+' files.':'Use a GitHub link or upload a ZIP.';
   else if(!task&&['lab-setup','host','images','cluster','destroy'].includes(kind)&&host)where='On '+host+'.';

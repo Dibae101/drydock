@@ -117,6 +117,14 @@ func (s *flowServer) materializeSkills(only string) error {
 	s.skillMu.Lock()
 	defer s.skillMu.Unlock()
 	dir := filepath.Dir(s.root)
+	if only == "" || only == "git" {
+		const file = "skills/git/execution.json"
+		if _, err := readFlow(dir, file, 128<<10); errors.Is(err, fs.ErrNotExist) {
+			if err = writeFlow(dir, file, gitExecution); err != nil {
+				return errors.New("Could not prepare the Git execution skill.")
+			}
+		}
+	}
 	for _, e := range builtinSkills {
 		if e.ID == "jenkins" || only != "" && only != e.ID {
 			continue

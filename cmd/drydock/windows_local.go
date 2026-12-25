@@ -43,13 +43,15 @@ func windowsLocalTarget(ctx context.Context, s *targetCheck) error {
 }
 
 var windowsTerminalScripts = map[string]string{
-	"system":          `Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture | Format-List`,
-	"disk":            `Get-PSDrive -Name (Get-Location).Drive.Name | Select-Object Name,Used,Free | Format-List`,
-	"uptime":          `$os=Get-CimInstance Win32_OperatingSystem; "Up for " + ((Get-Date)-$os.LastBootUpTime).ToString()`,
-	"runtimes":        `foreach($tool in 'docker','python3','node','go','java','git','dotnet','Rscript','cc','make'){if(Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue){"${tool}: found"}else{"${tool}: not found"}}`,
-	"docker-version":  `$tool=Get-Command docker -CommandType Application -ErrorAction SilentlyContinue; if($tool){ & $tool.Source --version; & $tool.Source compose version }else{'Docker CLI not found.'}`,
-	"jenkins-service": `$svc=Get-Service Jenkins -ErrorAction SilentlyContinue; if($svc -and $svc.Status -eq "Running"){"Jenkins system service: active"}else{"Jenkins system service: not verified"}`,
-	"docker-service":  `$svc=Get-Service 'com.docker.service' -ErrorAction SilentlyContinue; if($svc){$svc.Status.ToString()}else{'Docker Desktop service not found.'}`,
+	"system":            `Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,OSArchitecture | Format-List`,
+	"disk":              `Get-PSDrive -Name (Get-Location).Drive.Name | Select-Object Name,Used,Free | Format-List`,
+	"uptime":            `$os=Get-CimInstance Win32_OperatingSystem; "Up for " + ((Get-Date)-$os.LastBootUpTime).ToString()`,
+	"runtimes":          `foreach($tool in 'docker','python3','node','go','java','git','dotnet','Rscript','cc','make'){if(Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue){"${tool}: found"}else{"${tool}: not found"}}`,
+	"docker-containers": `docker ps --format '{{.ID}} {{.Status}}'`,
+	"docker-images":     `docker image ls --format '{{.ID}} {{.Size}}'`,
+	"docker-version":    `$tool=Get-Command docker -CommandType Application -ErrorAction SilentlyContinue; if($tool){ & $tool.Source --version; & $tool.Source compose version }else{'Docker CLI not found.'}`,
+	"jenkins-service":   `$svc=Get-Service Jenkins -ErrorAction SilentlyContinue; if($svc -and $svc.Status -eq "Running"){"Jenkins system service: active"}else{"Jenkins system service: not verified"}`,
+	"docker-service":    `$svc=Get-Service 'com.docker.service' -ErrorAction SilentlyContinue; if($svc){$svc.Status.ToString()}else{'Docker Desktop service not found.'}`,
 }
 
 func windowsTerminalCommand(ctx context.Context, shellScript string) (*exec.Cmd, error) {

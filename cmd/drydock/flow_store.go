@@ -60,6 +60,7 @@ type flowTurn struct {
 	View                          string   `json:",omitempty"`
 	Skills                        []string `json:",omitempty"`
 	Skill                         string   `json:",omitempty"`
+	Guidance                      string   `json:",omitempty"`
 	Automatic                     bool
 	Revision, ContextMode         string
 	Included, Eligible            int
@@ -75,8 +76,9 @@ type flowDecision struct {
 	At                 time.Time
 }
 type flowData struct {
-	BuildProof                                                                                    *flowBuildProof `json:",omitempty"`
-	Lab                                                                                           *warehouseRun   `json:",omitempty"`
+	ExecutionPins                                                                                 map[string]executionPin `json:",omitempty"`
+	BuildProof                                                                                    *flowBuildProof         `json:",omitempty"`
+	Lab                                                                                           *warehouseRun           `json:",omitempty"`
 	ArchiveHash                                                                                   string
 	SourceShare                                                                                   bool
 	ID, Name, Repo, Revision, Snapshot, SourcePrefix, Image, Preview, Digest, Run, Status, Active string
@@ -414,6 +416,7 @@ type flowInput struct {
 func registerWorkflows(mux *http.ServeMux, root string, complete textChat, cache *agentEvidenceStore) *flowServer {
 	s := &flowServer{root: root, skillSlots: make(chan struct{}, 2), projects: map[string]*flowProject{}, mux: mux, cache: cache, complete: complete, client: fixedClient(35 * time.Second), execution: make(chan struct{}, 1), modelSlots: make(chan struct{}, 3)}
 	mux.HandleFunc("POST /api/workflow", s.handle)
+	mux.HandleFunc("POST /api/workflow/tool-view", s.toolView)
 	mux.HandleFunc("POST /api/workflow/upload", s.upload)
 	return s
 }

@@ -55,7 +55,7 @@ function selectWorkspaceTab(key){
  const previous=activeTab;
  if(previous==='chat'&&key!=='chat'){chatScroll=transcript.scrollTop;chatWasAtEnd=chatAtEnd(transcript);}
  activeTab=key;
- const pane=key==='chat'||key==='terminal'?key:'file';
+ const pane=Object.hasOwn(panes,key)?key:'file';
  for(const [name,element] of Object.entries(panes)) element.hidden=name!==pane;
  for(const id of ['chat','terminal']){
   const control=document.getElementById(id+'-tab');
@@ -71,6 +71,7 @@ function selectWorkspaceTab(key){
   else control.removeAttribute('aria-current');
  }
  if(pane==='file') showDraftEditor(key);
+ document.dispatchEvent(new CustomEvent('drydock:tab',{detail:key}));
 }
 function openWorkspaceTab(key,label){
  if(!openTabs.has(key)){

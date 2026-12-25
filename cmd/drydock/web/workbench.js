@@ -201,8 +201,8 @@ function shellTheme(){return document.documentElement.dataset.theme==='dark'?'da
 // Shell input and output remain in the isolated Desktop WebContentsView.
 function manualShellBounds(){
  if(!manualShellVisible||document.hidden||document.querySelector('dialog[open],#setup-panel:not([hidden]),#btw-panel:not([hidden])'))return null;
- if(activeTab==='chat'&&inlineShell?.isConnected){
-  const box=inlineShell.getBoundingClientRect(),pane=thread.getBoundingClientRect();
+ if(['chat','console'].includes(activeTab)&&inlineShell?.isConnected){
+  const box=inlineShell.getBoundingClientRect(),pane=(activeTab==='console'?panes.console:thread).getBoundingClientRect();
   const left=Math.max(box.left,pane.left),right=Math.min(box.right,pane.right);
   const top=Math.max(box.top,pane.top),bottom=Math.min(box.bottom,pane.bottom);
   if(right-left<160||bottom-top<110)return null;
@@ -218,7 +218,7 @@ function detachWorkflowShell(){
  syncManualShell();
 }
 async function openWorkflowShell(mount,target){
- if(!shellBridge||!mount.isConnected||activeTab!=='chat')throw Error('Open Terminal in Drydock Desktop for Mac.');
+ if(!shellBridge||!mount.isConnected||!['chat','console'].includes(activeTab))throw Error('Open Terminal in Drydock Desktop for Mac.');
  const remote=target&&target.target!=='local';
  const profile=remote?{target:target.target,auth:target.sshAuth,profile:target.sshScope}:null;
  if(manualShellActive&&JSON.stringify(profile)!==JSON.stringify(manualProfile))throw Error('End the current private shell before connecting a different profile.');

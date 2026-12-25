@@ -29,6 +29,16 @@ var targetCommands = []targetCommand{
 	{"runtimes", "Find installed tools", "Check the selected target's PATH", `for tool in docker python3 node go java git dotnet Rscript cc make; do
  if command -v "$tool" >/dev/null 2>&1; then printf '%s: found\n' "$tool"; else printf '%s: not found\n' "$tool"; fi
 done`},
+	{"docker-containers", "Running containers", "docker ps --format '{{.ID}} {{.Status}}'", `if ! command -v docker >/dev/null 2>&1; then
+ printf '%s\n' 'Docker CLI is not installed on this account’s PATH. Check the selected server or review Docker setup.'
+ exit 1
+fi
+docker ps --format '{{.ID}} {{.Status}}' 2>/dev/null || { printf '%s\n' 'Docker engine unavailable. Check service status and access for this account.'; exit 1; }`},
+	{"docker-images", "Local image IDs", "docker image ls --format '{{.ID}} {{.Size}}'", `if ! command -v docker >/dev/null 2>&1; then
+ printf '%s\n' 'Docker CLI is not installed on this account’s PATH. Check the selected server or review Docker setup.'
+ exit 1
+fi
+docker image ls --format '{{.ID}} {{.Size}}' 2>/dev/null || { printf '%s\n' 'Docker engine unavailable. Check service status and access for this account.'; exit 1; }`},
 	{"docker-version", "Docker and Compose versions", "docker --version; docker compose version", `if command -v docker >/dev/null 2>&1; then
  docker --version
  docker compose version

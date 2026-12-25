@@ -386,3 +386,40 @@ print("units=\(stock.remaining)")
 	}
 	t.Fatal("compiler did not finish")
 }
+
+func TestToolCheckEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		passed, failed int
+		want           string
+		valid          bool
+	}{
+		{0, 0, "", true}, {1, 0, " · 1 check passed", true}, {4, 0, " · 4 checks passed", true},
+		{3, 1, "", false}, {-1, 0, "", false}, {0, -1, "", false}, {10000001, 0, "", false},
+	} {
+		receipt := flowTaskResult{ChecksPassed: tc.passed, ChecksFailed: tc.failed, Summary: "do not pass this arbitrary string into chat"}
+		if text, ok := receipt.checkEvidence(); ok != tc.valid || text != tc.want {
+			t.Errorf("counts %d / %d gave %q, %t", tc.passed, tc.failed, text, ok)
+		}
+	}
+}
+
+func TestToolReceiptCheckLabels(t *testing.T) {
+	r := flowTaskResult{Request: flowTaskRequest{Task: flowTask{Stage: "verify"}}, ChecksPassed: 4, CheckTypes: []string{"artifact", "readiness", "request", "request"}, TemporaryServiceRemoved: true}
+	if text, ok := r.checkEvidence(); !ok || !strings.Contains(text, "service readiness, application request × 2") || !strings.Contains(text, "temporary service removed") {
+		t.Fatalf("%s %v", text, ok)
+	}
+	r.Request.Task.Stage = "deploy"
+	if _, ok := r.checkEvidence(); ok {
+		t.Fatal("accepted a deleted service as a deployment")
+	}
+	r.TemporaryServiceRemoved = false
+	r.ChecksPassed = 2
+	if _, ok := r.checkEvidence(); ok {
+		t.Fatal("accepted inconsistent check counts")
+	}
+	r.ChecksPassed = 4
+	r.CheckTypes[0] = "arbitrary content"
+	if _, ok := r.checkEvidence(); ok {
+		t.Fatal("accepted untrusted prose")
+	}
+}

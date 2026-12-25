@@ -44,22 +44,28 @@ func validFlowActions(actions []flowActionBinding) bool {
 
 // A projection for chat and the task editor. Do not include MCP addresses,
 // credentials, method names or unvalidated policy text.
+type executionHint struct {
+	flowTask
+	Source, Recovery, OnRequest bool
+}
+
 type flowInventory struct {
-	Capabilities []flowTask
-	JenkinsBuild *jenkinsPolicy `json:",omitempty"`
+	AnsibleOperations []executionHint
+	Capabilities      []flowTask
+	ExecutionSkills   []executionInfo
+	AnsibleAvailable  bool
+	JenkinsBuild      *jenkinsPolicy `json:",omitempty"`
 }
 
 func (s *flowServer) capabilities(id string, t *targetCheck) flowInventory {
-	var inventory flowInventory
-	if t == nil {
-		return inventory
-	}
-	for _, reg := range flowBridges(s.root, id, flowProfileName(t)) {
-		for _, a := range reg.Actions {
-			inventory.Capabilities = append(inventory.Capabilities, flowTask{a.Stage, reg.Tool, a.Action})
-			if reg.Tool == "jenkins" && a.Stage == "build" && reg.BuildProof.valid() {
-				inventory.JenkinsBuild = reg.BuildProof
-			}
+	catalog := s.executionCatalog(id, t)
+	inventory := flowInventory{Capabilities: catalog.tasks, ExecutionSkills: catalog.packs, AnsibleAvailable: flowAnsible() != ""}
+	for _, task := range catalog.tasks {
+		if r, ok := catalog.routes[task]; ok {
+			inventory.AnsibleOperations = append(inventory.AnsibleOperations, executionHint{task, r.op.Source, len(r.op.Rollback) > 0, r.op.OnRequest})
+		}
+		if task.Tool == "jenkins" && task.Stage == "build" && catalog.bridges[task.Tool].BuildProof.valid() {
+			inventory.JenkinsBuild = catalog.bridges[task.Tool].BuildProof
 		}
 	}
 	return inventory
@@ -118,13 +124,67 @@ type flowTaskResult struct {
 	Plan, Summary, State, Artifact string
 	At                             time.Time
 	Healthy, Restored              bool
+	ChecksPassed, ChecksFailed     int
+	CheckTypes                     []string `json:",omitempty"`
+	TemporaryServiceRemoved        bool     `json:",omitempty"`
+}
+
+// Receipt text comes from a separate tool. Show bounded counts instead of
+// copying arbitrary tool output (including potential secrets) into chat.
+func (r flowTaskResult) checkEvidence() (string, bool) {
+	if r.ChecksFailed != 0 || r.ChecksPassed < 0 || r.ChecksPassed > 10000000 {
+		return "", false
+	}
+	var text string
+	switch r.ChecksPassed {
+	case 0: // legacy receipt
+	case 1:
+		text = " · 1 check passed"
+	default:
+		text = fmt.Sprintf(" · %d checks passed", r.ChecksPassed)
+	}
+	if len(r.CheckTypes) > 0 {
+		if len(r.CheckTypes) != r.ChecksPassed {
+			return "", false
+		}
+		// Only these fixed labels can enter the evidence bundle.
+		names := map[string]string{"tests": "test suite", "artifact": "artifact digest", "readiness": "service readiness", "request": "application request"}
+		counts := make(map[string]int)
+		var order []string
+		for _, id := range r.CheckTypes {
+			if names[id] == "" {
+				return "", false
+			}
+			if counts[id] == 0 {
+				order = append(order, id)
+			}
+			counts[id]++
+		}
+		var labels []string
+		for _, id := range order {
+			label := names[id]
+			if counts[id] > 1 {
+				label = fmt.Sprintf("%s × %d", label, counts[id])
+			}
+			labels = append(labels, label)
+		}
+		text += " (" + strings.Join(labels, ", ") + ")"
+	}
+	if r.TemporaryServiceRemoved {
+		if r.Request.Task.Stage != "verify" && r.Request.Task.Stage != "rehearse" {
+			return "", false
+		}
+		text += " · temporary service removed"
+	}
+	return text, true
 }
 
 type flowTaskConnection struct {
-	reg     flowBridge
-	action  flowActionBinding
-	session flowMCPSession
-	binding string
+	executor *ansibleExecution
+	reg      flowBridge
+	action   flowActionBinding
+	session  flowMCPSession
+	binding  string
 }
 
 // Discover the methods for the remaining sequence before allowing a write.
@@ -132,10 +192,8 @@ type flowTaskConnection struct {
 // every selected registration and method schema, including later steps.
 func (w *flowWork) preflightTasks(ctx context.Context) (flowTaskConnection, error) {
 	var current flowTaskConnection
-	registry := map[string]flowBridge{}
-	for _, reg := range flowBridges(w.project.server.root, w.ID, flowProfileName(w.Target)) {
-		registry[reg.Tool] = reg
-	}
+	catalog := w.project.server.executionCatalog(w.ID, w.Target)
+	var runner *ansibleExecution
 	sessions := map[string]flowMCPSession{}
 	var selection []string
 	started := false
@@ -146,7 +204,34 @@ func (w *flowWork) preflightTasks(ctx context.Context) (flowTaskConnection, erro
 		if !started {
 			continue
 		}
-		reg := registry[task.Tool]
+		route, native := catalog.routes[task]
+		if catalog.conflicts[task] {
+			return current, catalog.unavailable(task)
+		}
+		if w.ExecutionPins[taskStep(i)] != route.pin() {
+			return current, fmt.Errorf("%s execution skill or access changed. Check the skill, then save a new workflow revision.", task.Tool)
+		}
+		if native {
+			if route.op.Source && w.Snapshot == "" {
+				return current, fmt.Errorf("%s requires a pinned repository or project ZIP.", task.Tool)
+			}
+			if runner == nil {
+				var err error
+				runner, err = resolveAnsibleExecution()
+				if err != nil {
+					return current, err
+				}
+			}
+			selection = append(selection, digestString(string(prettyFlow(task))+route.info.SHA256+runner.identity))
+			if taskStep(i) == w.step {
+				chosen := *runner
+				chosen.route = route
+				current.executor = &chosen
+				current.reg = flowBridge{Profile: flowProfileName(w.Target), Service: task.Tool}
+			}
+			continue
+		}
+		reg := catalog.bridges[task.Tool]
 		var action flowActionBinding
 		for _, a := range reg.Actions {
 			if a.Stage == task.Stage && a.Action == task.Action {
@@ -155,7 +240,7 @@ func (w *flowWork) preflightTasks(ctx context.Context) (flowTaskConnection, erro
 			}
 		}
 		if action.Preview == "" {
-			return current, fmt.Errorf("No registered MCP action for %s / %s / %s on this target. Connect it in workflow-connectors.json or revise the plan.", task.Stage, task.Tool, task.Action)
+			return current, catalog.unavailable(task)
 		}
 		if task.Stage == "build" && (strings.EqualFold(task.Tool, "jenkins") || reg.BuildProof != nil) {
 			if err := w.pinJenkins(reg.BuildProof); err != nil {
@@ -229,11 +314,21 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 		}
 	}
 	var res flowTaskResult
-	err = w.invokeMCP(conn.session, reg, method, args, readOnly, &res)
+	if conn.executor != nil {
+		res, err = conn.executor.execute(ctx, w, req, binding)
+		if err != nil {
+			if errors.Is(err, errExecutionUnknown) {
+				return flowUnknown(err.Error())
+			}
+			return flowBlocked(err.Error())
+		}
+	} else {
+		err = w.invokeMCP(conn.session, reg, method, args, readOnly, &res)
+	}
 	age := time.Since(res.At)
 	if err != nil || res.Request != req || age < 0 || age > 5*time.Minute || !flowPlanDigest.MatchString(res.Plan) {
 		if readOnly {
-			return flowBlocked("No matching current MCP preview. Check the tool registration and selected revision.")
+			return flowBlocked("No matching current tool preview. Check the tool registration and selected revision.")
 		}
 		return flowUnknown("The tool did not return a matching receipt. Inspect the target before retrying.")
 	}
@@ -259,8 +354,15 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 	if res.Plan != w.ticket.token {
 		return flowUnknown("Tool returned a different plan identity. Check target state.")
 	}
+	if conn.executor != nil && res.State == "failed" {
+		return flowOutcome{state: "failed", detail: task.Tool + " failed its health check. Inspect the target and review the skill before retrying."}
+	}
 	if res.State == "restored" && res.Restored && res.Healthy && (task.Stage == "deploy" || task.Stage == "verify") {
 		return flowOutcome{state: "restored", detail: task.Tool + " confirmed recovery of the previous version."}
+	}
+	checks, ok := res.checkEvidence()
+	if !ok {
+		return flowUnknown("The tool reported failed checks or inconsistent counts. Inspect the target before retrying.")
 	}
 	if res.State != "verified" || !res.Healthy || res.Restored {
 		return flowUnknown("The tool has not verified success. Inspect the target before retrying.")
@@ -272,11 +374,14 @@ func (w *flowWork) runTask(ctx context.Context, task flowTask) flowOutcome {
 		if !agentBatchImageID.MatchString(res.Artifact) {
 			return flowUnknown("Build completed without an artifact SHA-256 digest.")
 		}
-		return flowOutcome{state: "verified", detail: task.Tool + " produced " + res.Artifact, image: res.Artifact}
+		return flowOutcome{state: "verified", detail: task.Tool + " produced " + res.Artifact + checks, image: res.Artifact}
 	}
 	if w.Image != "" && res.Artifact != w.Image {
 		return flowUnknown("Tool receipt did not match the selected artifact.")
 	}
-	return flowDone(fmt.Sprintf("%s verified %s for %s.", task.Tool, task.Action, reg.Service))
+	if conn.executor != nil {
+		return flowDone(fmt.Sprintf("%s verified %s%s.", task.Tool, task.Action, checks))
+	}
+	return flowDone(fmt.Sprintf("%s verified %s for %s%s.", task.Tool, task.Action, reg.Service, checks))
 }
 func taskStep(i int) string { return fmt.Sprintf("tool-%02d", i+1) }

@@ -1,0 +1,28 @@
+{
+  "Schema": "drydock/execution/v1",
+  "Tool": "git",
+  "Version": "1.0.0",
+  "Operations": [
+    {
+      "Stage": "setup",
+      "OnRequest": true,
+      "Action": "check-version",
+      "Summary": "Run git --version on the selected computer and check the response. No installation or checkout.",
+      "Apply": [
+        {
+          "ansible.builtin.command": {"argv": ["git", "--version"]},
+          "changed_when": false,
+          "failed_when": false,
+          "register": "git_version"
+        }
+      ],
+      "Verify": [
+        {
+          "ansible.builtin.set_fact": {
+            "drydock_healthy": "{{ git_version.rc == 0 and git_version.stdout.startswith('git version ') }}"
+          }
+        }
+      ]
+    }
+  ]
+}

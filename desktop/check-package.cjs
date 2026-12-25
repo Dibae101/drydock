@@ -77,6 +77,11 @@ async function checkPackage(executable, archive, output, expectedArch) {
     await page.locator('[data-panel-toggle=map]').click();
     await page.locator('.fw-rail .fw-controls').waitFor();
     await capture('07-compact-dark');
+    await page.locator('#tool-tab').click();
+    await page.locator('#tool-workspace').getByText('Connect a project',{exact:true}).waitFor();
+    await capture('08-tool-view');
+    await page.locator('#chat-tab').click();
+    assert.ok(await page.locator('#tool-workspace').isHidden());
     assert.deepEqual(errors, []);
   } catch (error) {
     if (page && !page.isClosed()) {
