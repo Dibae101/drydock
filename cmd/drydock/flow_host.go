@@ -21,7 +21,7 @@ func hostTools(c flowConfig) []string {
 	if c.CI == "jenkins" {
 		ids = append(ids, "jenkins")
 	}
-	if c.Docker {
+	if c.Docker || c.ships() {
 		ids = append(ids, "docker")
 	}
 	slices.Sort(ids)
@@ -51,7 +51,7 @@ func flowPlaybook(c flowConfig) []flowMap {
 			packages = append(packages, tool.pkg)
 		}
 		if id == "docker" {
-			packages = append(packages, "docker.io")
+			packages = append(packages, "docker.io", "docker-buildx")
 		}
 	}
 	if c.CI == "jenkins" {
@@ -62,7 +62,7 @@ func flowPlaybook(c flowConfig) []flowMap {
 	if len(packages) > 0 {
 		add("Install selected Ubuntu packages", "apt", flowMap{"name": packages, "state": "present", "update_cache": true, "cache_valid_time": 3600, "allow_change_held_packages": false, "fail_on_autoremove": true})
 	}
-	if c.Docker {
+	if c.Docker || c.ships() {
 		add("Start Docker", "systemd_service", flowMap{"name": "docker", "state": "started", "enabled": true})
 	}
 	if c.CI == "jenkins" {
@@ -93,7 +93,7 @@ func flowAnsible() string {
 	return ""
 }
 func flowProfile(t *targetCheck) (sshProfile, error) {
-	prof, ok, err := loadSSHProfile(t.Target)
+	prof, ok, err := boundSSHProfile(t.Target, t.SSHScope, t.SSHAuth)
 	if err != nil || !ok || !terminalProfileMatches(prof, t.Target, t.SSHScope, t.SSHAuth) {
 		return sshProfile{}, errDifferentSSHProfile
 	}
@@ -129,7 +129,9 @@ func (w *flowWork) hostCheck(ctx context.Context) (string, error) {
 elif command -v ss >/dev/null && test -n "$(ss -lntH 'sport = :8080')"; then echo occupied; else echo missing; fi`
 		} else if id == "docker" {
 			description = "docker info · daemon connectivity"
-			script = "if command -v docker >/dev/null; then docker info >/dev/null 2>&1 && echo found || echo existing; else echo missing; fi"
+			// A fresh install leaves Docker usable through sudo only. The driver
+			// uses the same fallback, so this is a working installation.
+			script = "if command -v docker >/dev/null; then { docker info >/dev/null 2>&1 || sudo -n docker info >/dev/null 2>&1; } && echo found || echo existing; else echo missing; fi"
 		}
 		w.log("command", id, description)
 		res, e := executeBoundTargetCommand(ctx, t.Target, script, t.SSHScope, t.SSHAuth)

@@ -20,6 +20,10 @@ type flowOutcome struct {
 	proof                *flowBuildProof
 	state, detail, image string
 	review               *flowReview
+	release              *flowRelease
+	artifacts            []string
+	port                 int
+	needs                bool
 	ticket               *flowTicket
 }
 
@@ -138,7 +142,11 @@ func (p *flowProject) dispatch(in flowInput) error {
 		if replan {
 			p.labSession = true
 		}
-		p.event("approval", id, "", "Approved "+id+" · "+p.Digest[:12]+" · "+in.Review)
+		how := "Approved "
+		if in.Kind == "auto" {
+			how = "Approved by your setting: "
+		}
+		p.event("approval", id, "", how+id+" · "+p.Digest[:12]+" · "+in.Review)
 		if p.Config.Warehouse && id == "lab-setup" {
 			p.Lab = &warehouseRun{ID: warehouseID(p.Run), Trust: ticket.token}
 			w.Lab = &warehouseRun{ID: p.Lab.ID, Trust: p.Lab.Trust}
@@ -160,7 +168,11 @@ func (p *flowProject) dispatch(in flowInput) error {
 		<-p.server.execution
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	limit := 12 * time.Minute
+	if p.Config.managed() && id != "host" {
+		limit = shipTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	p.cancel = cancel
 	go func() {
 		defer cancel()
@@ -187,6 +199,19 @@ func (p *flowProject) dispatch(in flowInput) error {
 		if result.image != "" {
 			p.Image = result.image
 		}
+		if result.artifacts != nil {
+			p.Artifacts = result.artifacts
+		}
+		if result.port > 0 && p.Recipe != nil {
+			p.Recipe.Port = result.port
+		}
+		if result.release != nil {
+			result.release.Watch = p.Release != nil && p.Release.Watch && p.Release.Environment == result.release.Environment
+			p.Release = result.release
+		}
+		if result.state == "verified" {
+			p.Failure = nil
+		}
 		if result.proof != nil {
 			p.BuildProof = result.proof
 		}
@@ -207,12 +232,28 @@ func (p *flowProject) dispatch(in flowInput) error {
 		advance := !control && result.state == "verified"
 		finishedLab := w.Config.Warehouse && id == "destroy" && p.Lab != nil && p.Lab.Closed
 		explain := !control && (finishedLab || result.state == "blocked" || result.state == "failed" || result.state == "restored" || result.state == "unknown" || ticket != nil && result.state == "verified") && len(p.Turns) > 0 && p.Turns[len(p.Turns)-1].Status == "answered"
+		if w.Config.managed() {
+			// A missing setting has its own form, and the same failure twice
+			// needs no second explanation. Ordinary progress speaks for itself.
+			said := id + "\x00" + result.detail
+			explain = !control && !result.needs && result.state != "verified" && result.review == nil && said != p.explained
+			if explain {
+				p.explained = said
+			}
+		}
 		if e := p.save(); e != nil {
 			advance = false
 			explain = false
 			p.Status = "paused"
 		}
+		review := ""
+		if p.Review != nil && p.Status == "review" && result.review != nil && p.approves(id) {
+			review = p.Review.ID
+		}
 		p.Unlock()
+		if review != "" {
+			_ = p.dispatch(flowInput{Action: "approve", Version: w.Version, Review: review, Kind: "auto"})
+		}
 		if advance {
 			if err := p.dispatch(flowInput{Action: "review", Version: w.Version}); err != nil {
 				p.Lock()
@@ -227,6 +268,9 @@ func (p *flowProject) dispatch(in flowInput) error {
 		if explain {
 			request, _ := http.NewRequestWithContext(ctx, "POST", "http://127.0.0.1/", nil)
 			message := "Explain the recorded " + id + " result and the next in-scope step. Do not perform an operation."
+			if w.Config.managed() && result.state != "verified" {
+				message = failureQuestion(id)
+			}
 			if finishedLab {
 				message = "Summarize the lab checks that actually completed, any unverified or restored steps, and the final cleanup status. Do not perform any operations."
 			}
@@ -256,6 +300,12 @@ func (w *flowWork) run(ctx context.Context) flowOutcome {
 			}
 		}
 		return flowBlocked("The selected step is not in this approved task plan.")
+	}
+	if w.Config.ships() && w.step != "host" {
+		return w.ship(ctx)
+	}
+	if w.Config.clouds() {
+		return w.cloud(ctx)
 	}
 	switch w.step {
 	case "host":
@@ -319,7 +369,7 @@ func (w *flowWork) agent(ctx context.Context, in agentBatchRequest) (flowReceipt
 		}
 		in.Ticket = w.ticket.token
 	}
-	origin := "http://127.0.0.1:8765"
+	origin := "http://127.0.0.1:" + previewPort
 	if desktopSecret != "" {
 		origin = "http://127.0.0.1:8766"
 	}

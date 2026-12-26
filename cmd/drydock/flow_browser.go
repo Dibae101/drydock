@@ -31,6 +31,9 @@ func (p *flowProject) toolDestination(in toolViewRequest) (*url.URL, error) {
 		return nil, errChanged
 	}
 	port := map[string]int{"jenkins": 8080, "grafana": 3000, "prometheus": 9090, "app": p.Config.Port}[in.Tool]
+	if rel := p.Release; in.Tool == "app" && rel != nil && rel.HostPort > 0 && rel.Target == flowProfileName(p.Target) {
+		port = rel.HostPort
+	}
 	if in.Tool == "app" && p.Preview != "" && p.Target.Target == "local" {
 		u, e := url.Parse(p.Preview)
 		if e != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(u.Path, "/drydock-static-preview/") || u.User != nil || in.Interactive {
@@ -59,7 +62,7 @@ func (p *flowProject) toolDestination(in toolViewRequest) (*url.URL, error) {
 	return url.Parse("http://127.0.0.1:" + strconv.Itoa(port) + "/")
 }
 func validViewPort(port int) bool {
-	return port >= 1024 && port <= 65535 && port != 8765 && port != 8766 && port != 2375 && port != 2376 && port != 9222
+	return port >= 1024 && port <= 65535 && port != 8765 && strconv.Itoa(port) != previewPort && port != 8766 && port != 2375 && port != 2376 && port != 9222
 }
 
 // OpenSSH -W creates a single loopback stream without a remote shell, agent

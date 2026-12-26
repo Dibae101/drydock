@@ -70,12 +70,12 @@
 #project-workspace .fw-chat .fw-group summary{font-size:12px}
 #project-workspace .fw-group{min-width:0;margin:0}
 #project-workspace .fw-group>small{margin-block:6px}
-#project-workspace .fw-output,#project-workspace .fw-source{min-width:0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,monospace;padding:10px;background:var(--code);color:var(--ink);border-radius:7px}
+#project-workspace .fw-output,#project-workspace .fw-source{min-width:0;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 var(--mono);padding:10px;background:var(--code);color:var(--ink);border-radius:7px}
 #project-workspace .fw-source{max-height:58vh;margin:0}
 .fw-output>div{display:flex;gap:10px}
 .fw-output time{flex-shrink:0;color:var(--secondary)}
 #project-workspace .fw-modal>.fw-group{margin-block:12px}
-#project-workspace .fw-btn.file-link{width:100%;display:block;min-height:27px;text-align:left;padding:5px 7px;border:0;background:none;font:12.5px/1.48 ui-monospace,SFMono-Regular,monospace}
+#project-workspace .fw-btn.file-link{width:100%;display:block;min-height:27px;text-align:left;padding:5px 7px;border:0;background:none;font:12.5px/1.48 var(--mono)}
 #project-workspace .fw-btn.file-link:hover{background:var(--hover)}
 #project-workspace .fw-btn.excluded{color:var(--secondary)}
 #project-workspace .fw-modal{width:min(92vw,660px);max-height:86vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:16px;padding:22px;box-shadow:0 22px 80px #07172c38}

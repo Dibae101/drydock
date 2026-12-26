@@ -140,7 +140,7 @@
     state(reply);
     if(sameTest&&requested)toRemember=payload;
     status.textContent=sameTest?'Use for Chat shares your chat and relevant project context with this provider.':
-     reply.state==='timeout'?'The model did not reply within 60 seconds. Retry once it is ready.':
+     reply.state==='timeout'?'The model did not reply within 2 minutes. Retry once it is ready.':
      reply.state==='unexpected'?'The model replied but didn’t return the expected sample.':
       'The model could not answer. Check the API key, model ID, and URL.';
    }catch(err){status.textContent=err.message;}
@@ -241,6 +241,8 @@
   displayActive({});fields();void refreshFooter({checking:true}).then(reply=>{
    if(reply)displayActive(reply);
    else active.textContent='Current provider unavailable.';
+   // A model chosen at launch is checked once, without being asked.
+   if(reply?.activeProvider&&!reply.ready)get('check-model-connection').click();
   });
  }
 }

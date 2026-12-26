@@ -27,6 +27,9 @@ func flowProfileName(t *targetCheck) string {
 	if t.Target == "local" {
 		return "local"
 	}
+	if t.Target == cloudTarget {
+		return "aws:" + t.Account + ":" + t.Region
+	}
 	return t.SSHScope
 }
 

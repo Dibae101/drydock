@@ -261,6 +261,11 @@ func TestFlowControllerChain(t *testing.T) {
 	if err := p.importSource(workflowZIP(t, map[string]string{"repo/app/go.mod": "module app"}), "owner/demo", rev, "demo", true); err != nil {
 		t.Fatal(err)
 	}
+	c := p.Config
+	c.CI = "registered"
+	if err := p.configure(c, "settings"); err != nil {
+		t.Fatal(err)
+	}
 	image := "sha256:" + strings.Repeat("9", 64)
 	var builds atomic.Int32
 	s.mux.HandleFunc("/api/agent/", func(w http.ResponseWriter, r *http.Request) {

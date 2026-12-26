@@ -9,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -35,7 +34,7 @@ func (s *flowServer) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProjectZIP))
 	if err != nil || len(data) == 0 {
-		http.Error(w, "Choose a nonempty file up to 16 MiB.", 413)
+		http.Error(w, "Choose a nonempty file up to 64 MiB.", 413)
 		return
 	}
 	name := q.Get("name")
@@ -62,51 +61,6 @@ func (s *flowServer) upload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(p.snapshot())
 }
-func (p *flowProject) github(r *http.Request, in flowInput) error {
-	repo, ok := parsePublicRepo(in.Repo)
-	if !ok || repo != strings.Trim(repo, ".") || strings.Contains(repo, "/..") || strings.Contains(repo, "./") {
-		return errors.New("Use a public https://github.com/owner/repository link.")
-	}
-	p.Lock()
-	if p.Active != "" || p.Version != in.Version || p.Repo != "" && !strings.EqualFold(repo, p.Repo) {
-		p.Unlock()
-		return errChanged
-	}
-	p.Unlock()
-	pin := in.Revision
-	if pin == "" {
-		var rows []struct{ SHA string }
-		if getGitHub(r, p.server.client, repo+"/commits?per_page=1", &rows) != nil || len(rows) == 0 {
-			return errors.New("Cannot resolve the public GitHub commit. Check repository access or retry after the GitHub rate limit.")
-		}
-		pin = rows[0].SHA
-	}
-	if !reviewRevision.MatchString(pin) {
-		return errors.New("Choose a full commit SHA.")
-	}
-	req, err := http.NewRequestWithContext(r.Context(), "GET", "https://codeload.github.com/"+repo+"/zip/"+url.PathEscape(pin), nil)
-	if err != nil {
-		return err
-	}
-	res, err := p.server.client.Do(req)
-	if err != nil {
-		return errors.New("GitHub archive download failed. The previous source is unchanged.")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return fmt.Errorf("GitHub returned HTTP %d for this revision.", res.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxProjectZIP+1))
-	if err != nil || len(data) > maxProjectZIP {
-		return errors.New("Could not download the pinned ZIP within 16 MiB.")
-	}
-	p.Lock()
-	defer p.Unlock()
-	if p.Version != in.Version || p.Active != "" {
-		return errChanged
-	}
-	return p.importSource(data, repo, pin, repo, true)
-}
 
 var flowSensitiveName = regexp.MustCompile(`(?i)(^|/)(\.git|\.ssh|\.aws|\.drydock|node_modules|vendor|\.venv|dist|build|target|\.terraform|coverage|__pycache__)(/|$)|(\.pem|\.p12|\.pfx|\.tfstate.*|\.key|\.der|\.jks|\.db|\.sqlite|\.crt|\.log|\.keystore|\.kdbx|\.tfvars|\.netrc|\.npmrc|\.pypirc)$|(^|/)(id_rsa|id_ed25519|credentials.*|secrets?(\.|$))`)
 var extraSensitive = regexp.MustCompile(`(?i)://[^/\s:@]+:[^/\s]+@|authorization\s*[:=]|bearer\s+\S+|(?:secret|access.key|private.key|client.secret|database.url|password|api.key|token)["']?\s*[:=]\s*\S+|-----BEGIN [^-]*PRIVATE KEY`)
@@ -116,7 +70,7 @@ func sensitiveFlow(s string) bool {
 }
 func eligibleFlow(name string, data []byte) bool {
 	base := strings.ToLower(path.Base(name))
-	if strings.HasPrefix(base, ".env") && base != ".env.example" && base != ".env.sample" && base != ".env.template" {
+	if strings.HasPrefix(base, ".env") && !isEnvExample(base) {
 		return false
 	}
 	return !flowSensitiveName.MatchString(name) && !sensitiveFlow(name) && len(data) > 0 && len(data) <= 512<<10 && utf8.Valid(data) && bytes.IndexByte(data, 0) < 0 && !bytes.Contains(data, []byte("PRIVATE KEY-----"))
@@ -149,7 +103,7 @@ func flowSourceText(name, s string) string {
 		}
 		s = strings.Join(lines, "\n")
 	}
-	if !strings.HasPrefix(strings.ToLower(path.Base(name)), ".env.") {
+	if !isEnvExample(name) {
 		return safeFlowText(s)
 	}
 	var clean []string
@@ -227,8 +181,10 @@ func (p *flowProject) importSource(raw []byte, repo, rev, name string, share boo
 		if file.Excluded {
 			continue
 		}
+		// Local analysis reads the original text. Only the filtered copy is
+		// written to the archive that a model may receive.
 		text := flowSourceText(logical, string(data))
-		texts[logical] = text
+		texts[logical] = string(data)
 		dst, e := zw.Create(logical)
 		if e != nil {
 			return e
@@ -320,7 +276,10 @@ func (p *flowProject) importSource(raw []byte, repo, rev, name string, share boo
 		config.Build = flowBuildDefault(texts, config.Component)
 	}
 	if config.Port == 0 {
-		config.Port = flowPort(texts, config.Component)
+		config.Port = detectFlowPort(texts, config.Component)
+	}
+	if old.Snapshot == "" && len(config.Services) == 0 {
+		config.Services = detectServices(texts, config.Component)
 	}
 	p.event("source", "github", "github", fmt.Sprintf("Saved %s at %s. Indexed %d files, %d eligible for model analysis.", name, rev[:12], len(files), len(texts)))
 	if err = p.configure(config, "source"); err != nil {
@@ -351,9 +310,17 @@ func flowBuildDefault(texts map[string]string, component string) string {
 			return "dotnet"
 		}
 	}
-	for _, row := range [][2]string{{"pom.xml", "maven"}, {"package.json", "node"}, {"go.mod", "go"}, {"pyproject.toml", "python"}, {"requirements.txt", "python"}, {"index.html", "static"}, {"Dockerfile", "docker"}} {
+	for _, row := range [][2]string{{"pom.xml", "maven"}, {"package.json", "node"}, {"go.mod", "go"}, {"pyproject.toml", "python"}, {"requirements.txt", "python"}, {"Pipfile", "python"}, {"build.gradle", "gradle"}, {"build.gradle.kts", "gradle"}, {"Cargo.toml", "rust"}, {"Gemfile", "ruby"}, {"composer.json", "php"}, {"index.php", "php"}, {"mix.exs", "elixir"}, {"deno.json", "deno"}, {"index.html", "static"}, {"Dockerfile", "docker"}} {
 		if _, ok := texts[path.Join(component, row[0])]; ok {
 			return row[1]
+		}
+	}
+	// A folder with one or two scripts and no manifest is still an app.
+	for _, row := range [][2]string{{".py", "python"}, {".js", "node"}, {".mjs", "node"}, {".rb", "ruby"}, {".php", "php"}, {".html", "static"}} {
+		for name := range texts {
+			if path.Dir(name) == path.Clean(component) && path.Ext(name) == row[0] && (flowCodeFile(name) || row[0] == ".html") {
+				return row[1]
+			}
 		}
 	}
 	return ""
@@ -413,7 +380,7 @@ func analyzeFlow(texts map[string]string) (components, required, findings []stri
 			}
 		}
 		switch path.Base(file) {
-		case "package.json", "pom.xml", "go.mod", "Cargo.toml", "pyproject.toml", "requirements.txt", "build.gradle", "build.gradle.kts", "Dockerfile", "index.html", "Gemfile", "composer.json":
+		case "package.json", "pom.xml", "go.mod", "Cargo.toml", "pyproject.toml", "requirements.txt", "build.gradle", "build.gradle.kts", "Dockerfile", "index.html", "Gemfile", "composer.json", "mix.exs", "Pipfile", "manage.py", "index.php", "deno.json":
 			dirs[path.Dir(file)] = true
 		case "Jenkinsfile", "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml", "Makefile":
 			findings = append(findings, file)
@@ -424,12 +391,17 @@ func analyzeFlow(texts map[string]string) (components, required, findings []stri
 		if strings.HasSuffix(file, ".md") || strings.HasPrefix(file, ".github/") {
 			continue
 		}
+		for _, need := range detectNeeds(map[string]string{file: text}, ".") {
+			if len(vars) < 100 {
+				vars[need.Name] = true
+			}
+		}
 		for _, hit := range flowRuntimeEnv.FindAllStringSubmatch(text, 80) {
 			if len(vars) < 100 {
 				vars[hit[1]] = true
 			}
 		}
-		if strings.HasPrefix(path.Base(file), ".env.") {
+		if isEnvExample(file) {
 			for _, hit := range flowExampleKey.FindAllStringSubmatch(text, 80) {
 				if len(vars) < 100 && hit[1] != "PORT" {
 					vars[hit[1]] = true
@@ -478,6 +450,17 @@ func (p *flowProject) sourcePath(name string) string {
 	return "source/" + p.Snapshot + "/tree/" + p.SourcePrefix + name
 }
 func (p *flowProject) file(name string) (string, error) {
+	// Logs are already filtered line by line when they are written.
+	if step, ok := strings.CutPrefix(name, "log/"); ok && flowIdentifier.MatchString(step) {
+		b, e := readFlow(p.dir, "runs/"+p.Run+"/"+step+".log", 4<<20)
+		return string(b), e
+	}
+	for _, s := range p.Scripts {
+		if rest, ok := strings.CutPrefix(name, s.Saved+"/"); ok && s.Saved != "" && flowValidPath(rest) {
+			b, e := readFlow(p.dir, name, 4<<20)
+			return string(b), e
+		}
+	}
 	for _, f := range p.Files {
 		if name == "source/"+f.Path {
 			b, e := readFlow(p.dir, p.sourcePath(f.Path), 512<<10)

@@ -163,7 +163,7 @@ func executeBoundTargetCommand(ctx context.Context, target, script, scope, auth 
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-s")
 		cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "LC_ALL=C"}
 	case "server", "aws", "azure":
-		profile, ok, err := loadSSHProfile(target)
+		profile, ok, err := boundSSHProfile(target, scope, auth)
 		if !ok || err != nil {
 			return commandOutput{}, errCommandProfile
 		}

@@ -381,7 +381,7 @@ function chatReplyWait(){
   const value=localStorage.getItem(chatReplyWaitKey);
   if(chatReplyWaitChoices.includes(value))return Number(value);
  }catch(_){}
- return 100;
+ return 180;
 }
 async function localPost(endpoint,body,signal){
  const replyWaitSeconds=endpoint==='/api/conversation'?chatReplyWait():null;

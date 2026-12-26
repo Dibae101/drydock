@@ -31,9 +31,9 @@
 .tv-event::before{content:'';position:absolute;left:-4px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--border)}
 .tv-event:first-child::before{background:var(--accent)}
 #tool-workspace .tv-event small{display:block;font-size:11px;margin-bottom:5px}
-.tv-event code{font-family:ui-monospace,monospace;font-size:11px}
+.tv-event code{font-family:var(--mono);font-size:11px}
 .tv-shell{width:100%;height:100%}
-#tool-workspace .tv-terminal{flex:1;background:#101b27;color:#d6eafa;margin:0;overflow:auto;padding:18px;text-align:left;font:13px/1.7 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#tool-workspace .tv-terminal{flex:1;background:#101b27;color:#d6eafa;margin:0;overflow:auto;padding:18px;text-align:left;font:13px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 @container (max-width:775px){
  .tv-surface{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 115px}
  .tv-rail{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr;gap:6px;padding:8px 12px}

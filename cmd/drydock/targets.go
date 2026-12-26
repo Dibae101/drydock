@@ -31,6 +31,11 @@ type targetCheck struct {
 	SSHScope       string          `json:"sshScope,omitempty"`
 	SSHAuth        string          `json:"sshAuth,omitempty"`
 	Gaps           []string        `json:"gaps"`
+	// Set only for a cloud account.
+	AWSProfile string `json:"awsProfile,omitempty"`
+	Region     string `json:"region,omitempty"`
+	Account    string `json:"account,omitempty"`
+	Role       string `json:"role,omitempty"`
 }
 
 var toolVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+~_-]{0,48}$`)
@@ -171,7 +176,7 @@ func sshProfileArgs(target string) ([]string, bool, error) {
 	return profile.args(), true, nil
 }
 func sshCheck(ctx context.Context, s *targetCheck, scope, auth string) (bool, error) {
-	profile, configured, err := loadSSHProfile(s.Target)
+	profile, configured, err := boundSSHProfile(s.Target, scope, auth)
 	if err != nil {
 		return configured, errors.New("Drydock could not read the saved SSH profile. Open SSH setup and verify the intended connection settings.")
 	}

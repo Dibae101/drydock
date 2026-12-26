@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,11 +21,11 @@ import (
 	"unicode/utf8"
 )
 
-const maxProjectZIP = 16 << 20
-const maxProjectMembers = 1500
+const maxProjectZIP = 64 << 20
+const maxProjectMembers = 10000
 const maxPreviewText = 128 << 10
 const maxProjectText = 2 << 20
-const maxExpandedProject = 64 << 20
+const maxExpandedProject = 256 << 20
 const maxOpenImports = 32
 const maxSavedArchiveIndex = 16 << 20
 
@@ -143,7 +144,7 @@ func registerArchivePreviewAt(mux *http.ServeMux, root string) {
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxProjectZIP))
 		if err != nil {
-			http.Error(w, "ZIP must be 16 MiB or smaller.", http.StatusRequestEntityTooLarge)
+			http.Error(w, "ZIP must be 64 MiB or smaller.", http.StatusRequestEntityTooLarge)
 			return
 		}
 		saveArchive(w, body, "", "", r.Header.Get("X-Drydock-Archive-Name"))
@@ -208,7 +209,7 @@ func registerArchivePreviewAt(mux *http.ServeMux, root string) {
 		defer resp.Body.Close()
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxProjectZIP+1))
 		if err != nil || len(body) > maxProjectZIP {
-			http.Error(w, "Public project ZIP exceeds the 16 MiB limit or could not be read.", 422)
+			http.Error(w, "Public project ZIP exceeds the 64 MiB limit or could not be read.", 422)
 			return
 		}
 		if r.Context().Err() != nil {
@@ -419,7 +420,7 @@ func unpackProjectArchive(body []byte, entries []archiveEntry, folder string) er
 			continue
 		}
 		if f.UncompressedSize64 > remaining {
-			return fmt.Errorf("Expanded project is larger than 64 MiB.")
+			return fmt.Errorf("Expanded project is larger than 256 MiB.")
 		}
 		if f.Flags&1 != 0 {
 			return fmt.Errorf("Encrypted ZIP entries are not supported.")
@@ -460,7 +461,7 @@ func inspectProjectArchive(body []byte) (archivePreview, error) {
 		return fail("Choose a valid ZIP archive.")
 	}
 	if len(z.File) > maxProjectMembers {
-		return fail("ZIP contains too many entries (limit: 1,500).")
+		return fail("ZIP contains too many entries (limit: 10,000).")
 	}
 	out := archivePreview{repoReport: repoReport{Repo: fmt.Sprintf("zip:%x", sha256.Sum256(body))}, Entries: []archiveEntry{}}
 	seen := map[string]bool{}
@@ -477,8 +478,13 @@ func inspectProjectArchive(body []byte) (archivePreview, error) {
 			return fail("ZIP contains an unsafe file path.")
 		}
 		dir := f.FileInfo().IsDir()
+		if f.Mode()&fs.ModeSymlink != 0 {
+			// Links are never followed or created on this computer. A build can
+			// still recreate one inside its own folder from the pinned archive.
+			continue
+		}
 		if !dir && !f.Mode().IsRegular() {
-			return fail("ZIP contains a link or special file. Repack using regular files only.")
+			return fail("ZIP contains a device or other special file. Repack using regular files only.")
 		}
 		key := strings.ToLower(n)
 		if _, duplicate := seen[key]; duplicate {
@@ -508,7 +514,7 @@ func inspectProjectArchive(body []byte) (archivePreview, error) {
 			manifests = append(manifests, repoEntry{Name: name, Type: "file"})
 			size := f.UncompressedSize64
 			if size > remaining {
-				return fail("Expanded project is larger than 64 MiB.")
+				return fail("Expanded project is larger than 256 MiB.")
 			}
 			remaining -= size
 			if size <= maxPreviewText && size <= uint64(budget) && f.Flags&1 == 0 {

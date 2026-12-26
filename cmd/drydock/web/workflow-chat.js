@@ -1,6 +1,22 @@
 'use strict';
 // Commands for showing workspace information stay local. These routes never
 // approve a deployment, register an endpoint or evaluate a shell string.
+// Find an address that names code. Other links in a sentence are left alone.
+function workflowSourceLink(message){
+ const words=message.trim().split(/\s+/).map(w=>w.replace(/^[<("']+|[>)"',;]+$/g,'').replace(/\.$/,''));
+ for(const w of words){
+  if(/^https:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+(?:\/(?:tree|commit)\/\S+)?\/?$/i.test(w))return w.replace('://www.','://');
+  if(/^https:\/\/(?:gitlab\.com|bitbucket\.org|codeberg\.org)\/[\w.~-]+\/[\w.~/-]+$/i.test(w))return w;
+  if(/^(?:https|ssh):\/\/\S+\.git\/?$/i.test(w))return w;
+  if(/^[a-z_][\w-]*@[\w.-]+:[\w.~/-]+$/i.test(w))return w;
+ }
+ const whole=message.trim().replace(/^(?:deploy|use|import|open|build)\s+(?:the\s+)?(?:folder\s+)?/i,'').replace(/^["']|["']$/g,'');
+ return /^(?:~|\/(?:Users|home|opt|srv|var|tmp|Volumes|workspace|root|mnt))\/[^\n]+$/.test(whole)?whole:'';
+}
+function workflowSameRepo(source,remote){
+ const clean=v=>(v||'').toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^[^@/]+@/,'').replace(':','/').replace(/\/(?:tree|commit)\/.*$/,'').replace(/\.git\/?$|\/$/,'');
+ return !!remote&&clean(source)===clean(remote);
+}
 function workflowIntent(message){
  const raw=message.trim().toLowerCase().replace(/’/g,"'").replace(/[.?!]+$/,'').replace(/\s+/g,' ');
  if(!raw||raw.includes('://')||/[\r\n]/.test(message))return null;
@@ -9,6 +25,8 @@ function workflowIntent(message){
  if(/^(?:show(?: me)?|open|review|let me review) (?:the |my |pending )?(?:lab setup|rehearsal|release|deployment|cleanup)(?: (?:review|approval))?$/.test(s)&&/review|approval/.test(s))return {view:'review'};
  if(/^(?:try|use|start|run|deploy|set up) (?:the |a )?(?:\.net(?: 10)? )?warehouse(?: lab| demo| sample)$/.test(s))return {view:'warehouse'};
  if(/^(?:is (?:my |the )?(?:ssh |linux )?(?:server|target) (?:still )?(?:online|up|connected|reachable|running|down)|(?:check|verify|recheck|test) (?:my |the )?(?:server|ssh|target) (?:connection|status)|server status)$/.test(s))return {view:'connections'};
+ if(/^(?:is|check if|how is|how's) (?:my |the )?(?:app|site|website|api|service|worker|deployment) (?:still )?(?:healthy|up|running|online|ok|okay|working|live|doing|down)$/.test(s)||/^(?:(?:show|check|open|view) )?(?:my |the )?(?:app|site|service) (?:status|health|logs?|metrics|uptime)$/.test(s)||/^(?:restart|roll ?back|stop|start|remove) (?:my |the )?(?:app|site|service|release|deployment)$/.test(s)||/^(?:roll ?back)$/.test(s)||/^(?:set up|turn on|enable|configure|show|change) (?:the |my )?(?:monitoring|alerts?|alerting|health checks?|notifications)(?: and alerts)?$/.test(s))return {view:'service'};
+ if(/^(?:(?:show|open|add|edit|change|set|enter|manage) )?(?:my |the )?(?:secrets?|secret values?|environment variables|env vars|env)$/.test(s))return {view:'secrets'};
  const run=s.match(/^(?:run|review|plan) ([a-z0-9][a-z0-9_.+-]{0,63}) workflow$/);
  if(run)return {view:'tools',tool:run[1]};
  const toolPage=s.match(/^(?:(open|watch|view|show(?: me)?|guide me through|take me to) (?:the |my )?)(jenkins|grafana|prometheus|docker|deployed app|app preview|tool browser|browser)(?: (?:dashboard|browser|ui|tab|console|cli|terminal))?(?: in (?:the )?(?:tool )?browser)?$/);
@@ -198,4 +216,4 @@ function workflowToolDraft(project,id,selected){
 function workflowDriver(project,op){
  return project?.AnsibleOperations?.find(a=>a.Tool===op.Tool&&a.Stage===op.Stage&&a.Action===op.Action);
 }
-if(typeof module!=='undefined')module.exports={workflowLocalImport,workflowNeedsSource,workflowSourceRequest,workflowApprovalPrompt,workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};
+if(typeof module!=='undefined')module.exports={workflowSourceLink,workflowSameRepo,workflowLocalImport,workflowNeedsSource,workflowSourceRequest,workflowApprovalPrompt,workflowToolDraft,workflowDriver,workflowNext,workflowIntent,workflowIssue,workflowGuides,workflowSuggestionHelp};

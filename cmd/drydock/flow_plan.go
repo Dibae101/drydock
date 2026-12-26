@@ -34,6 +34,9 @@ func (p *flowProject) validate(c flowConfig) error {
 		c.Job != "" && (!flowJob.MatchString(c.Job) || len(c.Job) > 160 || path.Clean(c.Job) != c.Job || strings.Contains(c.Job, "..")) {
 		return errors.New("Review the component, job, environment, build, port and health path. Leave secret values out of project settings.")
 	}
+	if err := validateShip(c); err != nil {
+		return err
+	}
 	for key, v := range c.Bindings {
 		if !slices.Contains(p.Required, key) || !flowBinding.MatchString(v) {
 			return errors.New("Use a short lowercase credential alias for each binding.")
@@ -63,7 +66,9 @@ func (p *flowProject) resetSteps() {
 	}
 	t := p.Target
 	target := "Choose a computer or verified SSH profile"
-	if t != nil {
+	if t != nil && t.Target == cloudTarget {
+		target = "Account " + t.Account + " · " + t.Region + " · " + t.Role
+	} else if t != nil {
 		target = fmt.Sprintf("%s · %s · %d CPU · %.1f GiB free", t.OS, t.Architecture, t.CPU, t.DiskGiB)
 	}
 	if p.Config.Goal != "analyze" {
@@ -91,14 +96,24 @@ func (p *flowProject) resetSteps() {
 		}
 		return
 	}
-	if p.Config.CI == "jenkins" || len(p.Config.Tools) > 0 || p.Config.Docker {
+	if p.Config.CI == "jenkins" || len(p.Config.Tools) > 0 || p.Config.Docker || p.Config.ships() {
 		label, icon := "Host configuration", "ansible"
 		if p.Config.CI == "jenkins" {
 			label, icon = "Jenkins setup", "jenkins"
+		} else if p.Config.ships() && len(p.Config.Tools) == 0 {
+			label, icon = "Docker", "docker"
 		}
 		add("host", label, icon, "Inspect existing services before applying any change", false)
 	}
 	if p.Config.Goal == "setup" {
+		return
+	}
+	if p.Config.ships() {
+		p.shipSteps(add)
+		return
+	}
+	if p.Config.clouds() {
+		p.cloudSteps(add)
 		return
 	}
 	if t != nil && t.Target == "local" && p.Config.Build == "static" && p.Config.CI != "jenkins" {
@@ -162,10 +177,14 @@ func (p *flowProject) configure(c flowConfig, origin string) error {
 	p.Version++
 	p.Image = ""
 	p.BuildProof = nil
+	c.Driver = flowDriver(c, p.Target)
 	p.Config = c
+	p.followPlace(old.Config.Environment)
 	p.pending = nil
 	p.Review = nil
 	p.Run = flowID()
+	p.Failure, p.Artifacts = nil, nil
+	p.deriveRecipe()
 	p.resetSteps()
 	if p.Status != "paused" && p.Status != "stopped" {
 		p.Status = "planning"
@@ -239,7 +258,7 @@ func (p *flowProject) renderDeploy() map[string][]byte {
 	}
 	scope := ""
 	if p.Target != nil {
-		scope = p.Target.Target + ":" + p.Target.SSHScope
+		scope = p.Target.Target + ":" + flowProfileName(p.Target)
 	}
 	files["deploy/workflow.json"] = prettyFlow(map[string]any{"schema": "drydock/v1", "project": p.ID, "source": p.Repo, "revision": p.Revision, "target": scope, "steps": steps, "settings": base + "settings.json", "references": p.References, "version": p.Version})
 	if c.Warehouse {
@@ -254,6 +273,14 @@ func (p *flowProject) renderDeploy() map[string][]byte {
 		}
 		return files
 	}
+	if c.ships() {
+		p.renderShip(files, base)
+		return files
+	}
+	if c.clouds() {
+		p.renderCloud(files, base)
+		return files
+	}
 	if p.statusOf("host") != "" {
 		files[base+"hosts/site.json"] = prettyFlow(flowPlaybook(c))
 	}
@@ -262,7 +289,7 @@ func (p *flowProject) renderDeploy() map[string][]byte {
 		files[base+"delivery/release.json"] = prettyFlow(flowMap{"artifact": "site.zip", "interface": "127.0.0.1", "healthPath": "/", "ttlSeconds": int(staticPreviewTTL.Seconds()), "scripts": false})
 	} else if p.statusOf("build") != "" {
 		files[base+"ci/build.json"] = prettyFlow(map[string]any{"provider": c.CI, "recipe": c.Build, "component": c.Component, "job": c.Job, "commit": p.Revision, "output": "image", "release": false})
-		if c.CI == "jenkins" && flowBuildCommands[c.Build] != "" && flowJob.MatchString(c.Component) && p.Repo != "" && reviewRevision.MatchString(p.Revision) {
+		if c.CI == "jenkins" && flowBuildCommands[c.Build] != "" && flowJob.MatchString(c.Component) && strings.Count(p.Repo, "/") == 1 && reviewRevision.MatchString(p.Revision) {
 			files[base+"ci/Jenkinsfile"] = []byte("pipeline {\n  agent { label 'drydock-isolated' }\n  options { skipDefaultCheckout() }\n  stages {\n    stage('Checkout') { steps { checkout scmGit(branches: [[name: '" + p.Revision + "']], userRemoteConfigs: [[url: 'https://github.com/" + p.Repo + ".git']]) } }\n    stage('Verify') { steps { dir('" + c.Component + "') { sh '" + flowBuildCommands[c.Build] + "' } } }\n  }\n}\n")
 		}
 		files[base+"delivery/release.json"] = prettyFlow(map[string]any{"private": true, "healthPath": c.Health, "port": c.Port, "artifact": "registered-build", "requireCleanRehearsal": true, "onFailure": "restore-and-verify", "environmentRefs": c.Bindings})
@@ -331,6 +358,14 @@ func (p *flowProject) target(r *http.Request, in flowInput) error {
 		if localCheck(ctx, check) != nil {
 			return errors.New("Could not verify this computer.")
 		}
+	} else if in.Target == cloudTarget {
+		check.AWSProfile, check.Region = in.Profile, in.Auth
+		long, stop := context.WithTimeout(r.Context(), 25*time.Second)
+		defer stop()
+		if err := checkAWSAccount(long, check); err != nil {
+			return err
+		}
+		return p.selectCheckedTarget(check, in.Version)
 	} else if isSSHTarget(in.Target) && profileScopePattern.MatchString(in.Profile) && (in.Auth == "agent" || in.Auth == "key") {
 		ok, e := sshCheck(ctx, check, in.Profile, in.Auth)
 		if !ok || e != nil {
@@ -356,7 +391,7 @@ func (p *flowProject) selectCheckedTarget(check *targetCheck, version int) error
 	}
 	old := p.Target
 	p.Target = check
-	if old != nil && old.Target == check.Target && old.SSHScope == check.SSHScope && old.SSHAuth == check.SSHAuth {
+	if old != nil && old.Target == check.Target && flowProfileName(old) == flowProfileName(check) && old.SSHAuth == check.SSHAuth && old.AWSProfile == check.AWSProfile && check.Target != cloudTarget {
 		p.step("infra", "verified", fmt.Sprintf("%s · %d CPUs · %.1f GiB free", check.OS, check.CPU, check.DiskGiB))
 		if err := p.save(); err != nil {
 			p.Target = old

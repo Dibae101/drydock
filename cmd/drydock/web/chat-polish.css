@@ -167,11 +167,7 @@
 }
 #overview .chat-suggestion-dropdown > summary::-webkit-details-marker{display:none}
 #overview .chat-suggestion-dropdown > summary::before{
- content:"";width:14px;height:14px;flex:none;
- background:linear-gradient(currentColor,currentColor) center 3px/10px 1.5px,
-            linear-gradient(currentColor,currentColor) center 7px/10px 1.5px,
-            linear-gradient(currentColor,currentColor) center 11px/6px 1.5px;
- background-repeat:no-repeat;
+ content:"";box-sizing:border-box;width:12px;height:9px;flex:none;border-block:2px solid currentColor;
 }
 #overview .chat-suggestion-dropdown > summary::after{
  content:"";flex:none;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;
@@ -210,7 +206,7 @@
 #overview #setup-thread .terminal-live-output{
  width:100%;margin:3px 0;padding:8px 10px;border:1px solid var(--border);
  border-radius:8px;background:var(--code);color:var(--ink);white-space:pre-wrap;
- overflow-wrap:anywhere;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;
+ overflow-wrap:anywhere;font:12px/1.45 var(--mono);
 }
 
 #overview #setup-thread > .bubble:has(~ .bubble) .chat-suggestion-dropdown{display:none}

@@ -33,9 +33,9 @@ test('first Chat send is held unless the shared model connection is ready',async
    return {ok:true,json:async()=>({ready,activeProvider,activeModel,canUse:candidate,state,...(candidate?{pendingProvider:'openai',pendingModel:'example-model'}:{})})};
   }
  });
- assert.equal(node('model-reply-wait').value,'100');
- node('model-reply-wait').value='180';node('model-reply-wait').listener.change();
- assert.equal(stored.get('drydock:model-reply-wait'),'180');
+ assert.equal(node('model-reply-wait').value,'180');
+ node('model-reply-wait').value='300';node('model-reply-wait').listener.change();
+ assert.equal(stored.get('drydock:model-reply-wait'),'300');
 
  assert.equal(node('check-model-connection').textContent,'Choose a provider');
  assert.equal(window.drydockModelConnection.openSetupIfUnselected(),true);

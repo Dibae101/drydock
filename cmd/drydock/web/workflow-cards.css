@@ -3,7 +3,6 @@
 :root[data-theme=dark] #project-workspace .fw-theme .fw-icon:first-child,
 :root:not([data-theme=dark]) #project-workspace .fw-theme .fw-icon:last-child{display:none}
 #project-workspace .fw-menu .fw-theme{padding:5px 8px}
-.fw-mode #overview #setup-thread{background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--accent) 4%,transparent),transparent 73%)}
 #project-workspace .fw-chat{width:min(100%,780px)}
 #project-workspace .fw-welcome{width:min(100%,632px)}
 #project-workspace .fw-welcome>img{height:54px;width:54px;border-radius:13px;box-shadow:0 6px 20px #12263d20}
@@ -49,7 +48,7 @@
 #project-workspace .fw-fact{display:grid;grid-template-columns:minmax(98px,29%) 1fr;align-items:baseline;gap:10px;font-size:13.5px}
 #project-workspace .fw-fact strong{font-weight:550}
 #project-workspace .fw-good{color:var(--good)}
-#project-workspace .fw-preview,#project-workspace .fw-terminal-run pre{display:block;padding:10px 12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 ui-monospace,SFMono-Regular,monospace;color:var(--ink);background:var(--code);margin:0;max-height:230px;overflow:auto}
+#project-workspace .fw-preview,#project-workspace .fw-terminal-run pre{display:block;padding:10px 12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 var(--mono);color:var(--ink);background:var(--code);margin:0;max-height:230px;overflow:auto}
 #project-workspace .fw-terminal-run{color:#f1f6fb;background:#17212b;border:1px solid #344963;border-radius:12px;overflow:hidden;padding:12px 15px}
 #project-workspace .fw-terminal-run .fw-sub{color:#c2cede}
 #project-workspace .fw-terminal-run .fw-good{color:#8de4b4}

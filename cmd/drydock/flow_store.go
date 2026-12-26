@@ -32,6 +32,12 @@ type flowConfig struct {
 	Monitor, Logs, Docker                                           bool
 	Tools                                                           []string
 	Bindings                                                        map[string]string
+	// Container deployment. Driver is chosen by Drydock from the target.
+	Driver, Kind, Dockerfile, Expose, Domain, Output string            `json:",omitempty"`
+	Template                                         string            `json:",omitempty"` // CloudFormation, for an AWS account
+	HostPort                                         int               `json:",omitempty"`
+	Env                                              map[string]string `json:",omitempty"`
+	Services, Migrate, Volumes                       []string          `json:",omitempty"`
 }
 type flowFile struct {
 	Path, Hash string
@@ -53,6 +59,8 @@ type flowEvent struct {
 	At                     time.Time
 	Kind, Step, Tool, Text string
 	Attempt                int
+	State                  string `json:",omitempty"`
+	Title                  string `json:",omitempty"`
 }
 type flowTurn struct {
 	ViewTool                      string `json:",omitempty"`
@@ -70,12 +78,30 @@ type flowTurn struct {
 	Metrics                       *modelReplyMetrics
 	InputBytes, Version           int
 	Draft                         *flowConfig
+	Script                        string `json:",omitempty"`
 }
 type flowDecision struct {
 	Key, Value, Origin string
 	At                 time.Time
 }
 type flowData struct {
+	// Choices about working style. They never change what is deployed, so they
+	// do not create a new plan revision.
+	Autopilot string   `json:",omitempty"`
+	Skipped   []string `json:",omitempty"`
+	AutoRead  bool     `json:",omitempty"`
+
+	Scripts []flowScript `json:",omitempty"`
+
+	App, Remote, Folder                                                                           string                  `json:",omitempty"`
+	Private                                                                                       bool                    `json:",omitempty"`
+	Recipe                                                                                        *flowRecipe             `json:",omitempty"`
+	RecipeError                                                                                   string                  `json:",omitempty"`
+	Release                                                                                       *flowRelease            `json:",omitempty"`
+	Failure                                                                                       *flowFailure            `json:",omitempty"`
+	Places                                                                                        []flowPlace             `json:",omitempty"`
+	SecretNames                                                                                   []string                `json:",omitempty"`
+	Artifacts                                                                                     []string                `json:",omitempty"`
 	ExecutionPins                                                                                 map[string]executionPin `json:",omitempty"`
 	BuildProof                                                                                    *flowBuildProof         `json:",omitempty"`
 	Lab                                                                                           *warehouseRun           `json:",omitempty"`
@@ -112,6 +138,7 @@ type flowProject struct {
 	notify     chan struct{}
 	server     *flowServer
 	labSession bool
+	explained  string
 }
 type flowServer struct {
 	sync.Mutex
@@ -125,6 +152,9 @@ type flowServer struct {
 	mux        *http.ServeMux
 	execution  chan struct{}
 	modelSlots chan struct{}
+	secrets    *flowSecrets
+	fetchGit   func(context.Context, flowSourceRef) (string, []byte, error)
+	publicRepo func(context.Context, flowSourceRef) bool
 }
 
 func flowID() string {
@@ -243,6 +273,9 @@ func (s *flowServer) project(id string) (*flowProject, error) {
 	if p.Preview != "" {
 		p.stopPreview()
 	}
+	if p.Active == "script" {
+		p.Active = "" // The script keeps running on its machine. See followScript.
+	}
 	if p.Review != nil || p.Active != "" || p.labOpen() {
 		if p.Review != nil {
 			state := "planned"
@@ -261,6 +294,11 @@ func (s *flowServer) project(id string) (*flowProject, error) {
 		if p.labOpen() {
 			p.Status = "unknown"
 			p.event("notice", "", "", "Lab authorization expired. Review cleanup for the existing run before starting another.")
+		}
+	}
+	for i := range p.Scripts {
+		if p.Scripts[i].State == "running" {
+			p.Scripts[i].State = "unknown"
 		}
 	}
 	for i := range p.Turns {
@@ -336,6 +374,7 @@ func (s *flowServer) list() any {
 func (p *flowProject) save() error {
 	p.Updated = time.Now().UTC()
 	p.Seq++
+	p.keepPlace()
 	if err := writeFlow(p.dir, "project.json", prettyFlow(p.flowData)); err != nil {
 		return err
 	}
@@ -370,6 +409,9 @@ func (p *flowProject) event(kind, step, tool, message string) {
 	for _, s := range p.Steps {
 		if s.ID == step {
 			e.Attempt = s.Attempt
+			if kind == "step" {
+				e.State, e.Title = s.State, s.Title
+			}
 		}
 	}
 	p.Events = append(p.Events, e)
@@ -392,12 +434,19 @@ func (p *flowProject) event(kind, step, tool, message string) {
 	}
 }
 func (p *flowProject) snapshot() []byte {
+	where := ""
+	if c := p.proposedScript(); c != nil {
+		where, _ = p.scriptWhere(c)
+	}
 	return prettyFlow(struct {
 		flowData
 		Folder             string
 		WarehouseAvailable bool
+		Needs              []flowNeed
+		Ask                *flowAsk
+		ScriptWhere        string `json:",omitempty"`
 		flowInventory
-	}{p.flowData, p.dir, p.warehouseMatches(), p.server.capabilities(p.ID, p.Target)})
+	}{p.flowData, p.dir, p.warehouseMatches(), p.openNeeds(), p.yourTurn(), where, p.server.capabilities(p.ID, p.Target)})
 }
 func (p *flowProject) remember(key, value, origin string) {
 	p.Decisions = append(p.Decisions, flowDecision{key, value, origin, time.Now().UTC()})
@@ -411,13 +460,17 @@ type flowInput struct {
 	Action, ID, Name, Repo, Revision, Message, Turn, File, Review, Kind, Target, Profile, Auth, Hash string
 	Version, After                                                                                   int
 	Config                                                                                           *flowConfig
+	Script                                                                                           *flowScriptInput
 }
 
 func registerWorkflows(mux *http.ServeMux, root string, complete textChat, cache *agentEvidenceStore) *flowServer {
-	s := &flowServer{root: root, skillSlots: make(chan struct{}, 2), projects: map[string]*flowProject{}, mux: mux, cache: cache, complete: complete, client: fixedClient(35 * time.Second), execution: make(chan struct{}, 1), modelSlots: make(chan struct{}, 3)}
+	s := &flowServer{root: root, skillSlots: make(chan struct{}, 2), projects: map[string]*flowProject{}, mux: mux, cache: cache, complete: complete, client: fixedClient(35 * time.Second), execution: make(chan struct{}, 1), modelSlots: make(chan struct{}, 3), secrets: newFlowSecrets()}
+	s.fetchGit, s.publicRepo = fetchFlowGit, publicFlowGit
 	mux.HandleFunc("POST /api/workflow", s.handle)
 	mux.HandleFunc("POST /api/workflow/tool-view", s.toolView)
 	mux.HandleFunc("POST /api/workflow/upload", s.upload)
+	mux.HandleFunc("POST /api/workflow/secrets", s.secretCard)
+	mux.HandleFunc("GET /api/workflow/artifact", s.artifact)
 	return s
 }
 func flowFail(w http.ResponseWriter, err error) {
@@ -501,8 +554,16 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Action == "chat" {
 		err = p.chat(r, in)
-	} else if in.Action == "github" {
-		err = p.github(r, in)
+	} else if in.Action == "script" {
+		err = p.scriptAction(in)
+	} else if in.Action == "github" || in.Action == "source" {
+		err = p.addSource(r, in)
+	} else if in.Action == "service" {
+		var view any
+		if view, err = p.serviceAction(r.Context(), in); err == nil && view != nil {
+			conversationJSON(w, view)
+			return
+		}
 	} else if in.Action == "target" {
 		err = p.target(r, in)
 	} else if in.Action == "review" || in.Action == "approve" || in.Action == "lab-cleanup" {
@@ -605,6 +666,21 @@ func (s *flowServer) handle(w http.ResponseWriter, r *http.Request) {
 			err = p.reconcile(in)
 		case "refresh":
 			err = p.refresh()
+		case "share":
+			err = p.shareSource(in)
+		case "rerun":
+			err = p.rerun(in)
+		case "autopilot":
+			err = p.setAutopilot(in)
+		case "keep-settings":
+			for i := range p.Turns {
+				p.Turns[i].Draft = nil
+			}
+			err = p.save()
+		case "environment":
+			err = p.useEnvironment(in)
+		case "promote":
+			err = p.promote(in)
 		default:
 			err = fmt.Errorf("Unsupported workflow request.")
 		}

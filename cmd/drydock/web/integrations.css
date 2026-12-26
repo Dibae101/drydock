@@ -4,7 +4,7 @@
 #overview .chat-welcome .welcome-mark{background:none;border:0;box-shadow:none}
 #panel-tools{--integration-blue:#1a62bf;--integration-violet:#6445bd;--integration-green:#0d755d;--integration-amber:#8f500c;--integration-pink:#aa3466;--integration-cyan:#087888}
 :root[data-theme=dark] #panel-tools{--integration-blue:#8abaff;--integration-violet:#bda5ff;--integration-green:#81dfbe;--integration-amber:#ffc67c;--integration-pink:#fda2cc;--integration-cyan:#82dde7}
-.integration-hero{padding:14px 13px 13px;border:1px solid #4b6687;border-radius:11px;color:#f7faff;background:radial-gradient(ellipse at 101% 0%,#356083 0%,transparent 68%),linear-gradient(140deg,#263c5b,#14243b)}
+.integration-hero{padding:14px 13px 13px;border:1px solid #4b6687;border-radius:11px;color:#f7faff;background:var(--nav)}
 #workspace-sidebar .integration-hero p{color:#e1ecfb;font-size:12px;line-height:1.5;margin:5px 0 11px}
 #workspace-sidebar .integration-hero .integration-eyebrow{color:#ffc679;font-size:10px;font-weight:750;letter-spacing:.13em;margin:0 0 4px}
 #panel-tools .integration-hero h2{font-size:21px;color:inherit;margin:0;letter-spacing:-.025em}

@@ -282,7 +282,7 @@ function createToolWorkspace(ctx){
   if(state.Config.Warehouse&&(selected!=='jenkins'||!state.Lab||state.Lab.Closed||state.Active!=='build')){
    panel('Recorded activity',state.Lab?.Closed?'The private lab was removed. The timeline shows what ran.':'Jenkins is available during the lab build. The other services are internal to Kubernetes.');return;
   }
-  if(selected==='app'&&!state.Config.Port&&!state.Preview){
+  if(selected==='app'&&!state.Config.Port&&!state.Release?.HostPort&&!state.Preview){
    const box=panel('No application port yet','Choose a dashboard above or enter a trusted service port.');
    button(box,'Choose port',()=>open('custom'));return;
   }

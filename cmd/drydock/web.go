@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 )
 
@@ -22,11 +23,20 @@ var assets embed.FS
 var desktopSecret = os.Getenv("DRYDOCK_DESKTOP_SESSION")
 var desktopVersion = "dev"
 
+// The browser preview can move when another Drydock already uses its port.
+var previewPort = func() string {
+	n, err := strconv.Atoi(os.Getenv("DRYDOCK_PORT"))
+	if err != nil || n < 1024 || n > 65535 || n == 8766 {
+		return "8765"
+	}
+	return strconv.Itoa(n)
+}()
+
 func workspaceLoopback(host string) bool {
 	if desktopSecret != "" {
 		return host == "127.0.0.1:8766"
 	}
-	return host == "127.0.0.1:8765" || host == "localhost:8765"
+	return host == "127.0.0.1:"+previewPort || host == "localhost:"+previewPort
 }
 
 func webHandler(historyDir string) http.Handler {
@@ -50,7 +60,9 @@ func webHandler(historyDir string) http.Handler {
 	registerTargets(mux)
 	registerSSHProfileSave(mux, saveSSHProfileFromWorkspace)
 	registerSSHProfileForget(mux)
+	registerSSHServers(mux)
 	registerAWSAccount(mux)
+	registerAWSDeploy(mux)
 	registerAzureAccount(mux, azureCLI)
 	registerTerminal(mux, executeBoundTargetCommand)
 	registerJenkinsRelease(mux, validateRegisteredRelease, executeBoundTargetCommand)
@@ -65,6 +77,13 @@ func webHandler(historyDir string) http.Handler {
 	var legacyConversation textChat
 	if desktopSecret == "" {
 		legacyConversation = museCompletion(modelClient)
+	}
+	if desktopSecret != "" {
+		// A gateway token given at launch is a choice already made. The window
+		// checks it once and shows the result.
+		if token, err := museToken(); err == nil {
+			models.active = &modelProvider{name: "compatible", model: "muse-spark-1.3", endpoint: museGatewayURL, token: token}
+		}
 	}
 	complete := models.completion(legacyConversation, modelClient, desktopSecret != "")
 	registerModelProviders(mux, models, desktopSecret != "", fixedClient(modelTestDeadline))
@@ -123,7 +142,7 @@ func webHandler(historyDir string) http.Handler {
 }
 
 func serve() error {
-	addr := "127.0.0.1:8765"
+	addr := "127.0.0.1:" + previewPort
 	if desktopSecret != "" {
 		if len(desktopSecret) != 64 {
 			return fmt.Errorf("invalid desktop session")

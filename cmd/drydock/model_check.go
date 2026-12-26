@@ -57,6 +57,7 @@ func registerModelCheck(mux *http.ServeMux, selectTarget func() modelCheckTarget
 		target.record(state == "connected")
 		conversationJSON(w, map[string]any{
 			"state": state, "elapsedMs": time.Since(start).Milliseconds(),
+			"reason":         modelReason(err),
 			"testedProvider": target.provider, "testedModel": target.model,
 		})
 	})

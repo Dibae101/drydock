@@ -1,4 +1,6 @@
-/* Canonical brand: the three strokes and slate base of drydock.svg. */
+/* Canonical brand: the three strokes and slate base of drydock.svg.
+   Each stroke has one meaning everywhere. Blue: go, and healthy. Gold: your
+   turn. Red: stopped or failed. There is no fourth status color. */
 :root {
  --brand-slate:#17212b;
  --brand-blue:#2563c9;
@@ -10,31 +12,33 @@
  --nav-ink:#f6f8fa;
  --nav-hover:#243443;
  --spark:var(--brand-gold);
- --signal-warn:#ffd274;
- --signal-bad:#ff9288;
- --signal-good:#8de4b4;
+ --signal-warn:#ffca3a;
+ --signal-bad:#ff9a92;
+ --signal-good:#8fb5ff;
+ --nav-quiet:#b4c2cf;
+ --on-gold:var(--brand-slate);
 }
 :root[data-theme=light] {
- --canvas:#fcfdfe;--rail:#f3f6f8;--surface:#edf2f6;--panel:#fff;
- --ink:var(--brand-slate);--secondary:#47596b;--border:#d0dbe4;--hover:#e5edf5;
- --accent:var(--brand-blue);--accent-ink:#fff;--accent-soft:#e8f0fe;--focus:var(--brand-blue);
- --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#243443;--spark:var(--brand-gold);
- --action-link:#2055ab;--action-soft:#e8f0fe;
- --good:#13724c;--bad:#a8322d;--warn:#765300;--warn-soft:#fff3cb;--bad-soft:#fcece8;
- --code:#f1f5f8;--activity:var(--rail);--selection:#dceaff;
- --chat-user:#e8f0fe;--dock:#f0f4f8;--support:#eaf1f8;
- --ui-shadow:0 15px 46px #17212b16;
+ --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#263645;--spark:var(--brand-gold);
+ --canvas:#ffffff;--rail:#f3f6f9;--surface:#edf1f5;--panel:#ffffff;
+ --ink:var(--brand-slate);--secondary:#4a5b6b;--border:#d3dce4;--hover:#e5ebf1;
+ --accent:var(--brand-blue);--accent-ink:#ffffff;--accent-soft:#e7effc;--focus:var(--brand-blue);
+ --action-link:#1f55b0;--action-soft:#e7effc;
+ --good:#1f55b0;--bad:#b3352e;--warn:#755200;--warn-soft:#fdf1cd;--bad-soft:#fbe8e6;
+ --code:#f3f6f9;--activity:var(--rail);--selection:#dbe7fb;
+ --chat-user:var(--brand-slate);--chat-user-ink:#ffffff;--dock:#f3f6f9;--support:#edf1f5;
+ --console:var(--brand-slate);--strong-line:var(--brand-slate);
 }
 :root[data-theme=dark] {
- --canvas:#101820;--rail:#141f29;--surface:#23313e;--panel:#192630;
- --ink:#f1f5f8;--secondary:#bbc9d6;--border:#384b5d;--hover:#2b3c4b;
- --accent:#91baff;--accent-ink:#152130;--accent-soft:#243955;--focus:#9bc2ff;
- --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#293948;--spark:var(--brand-gold);
- --action-link:#accaff;--action-soft:#243955;
- --good:#91e5b7;--bad:#ff9b91;--warn:#ffd274;--warn-soft:#3a301c;--bad-soft:#482c2b;
- --code:#121d27;--activity:var(--rail);--selection:#2d435e;
- --chat-user:#223653;--dock:#17232e;--support:#202e3c;
- --ui-shadow:0 15px 46px #0008;
+ --nav:var(--brand-slate);--nav-ink:#f6f8fa;--nav-hover:#263645;--spark:var(--brand-gold);
+ --canvas:#10171e;--rail:#141d26;--surface:#202d39;--panel:#17212b;
+ --ink:#f3f6f9;--secondary:#adbbc8;--border:#30404f;--hover:#263542;
+ --accent:#8fb5ff;--accent-ink:#17212b;--accent-soft:#1c3357;--focus:#8fb5ff;
+ --action-link:#a9c6ff;--action-soft:#1c3357;
+ --good:#8fb5ff;--bad:#ff9a92;--warn:#ffca3a;--warn-soft:#38300f;--bad-soft:#432624;
+ --code:#141d26;--activity:var(--rail);--selection:#28405f;
+ --chat-user:#2a3a49;--chat-user-ink:#f3f6f9;--dock:#141d26;--support:#202d39;
+ --console:#0a0f14;--strong-line:#5b7083;
 }
 :root[data-theme] #project-workspace .workbench-bar,
 :root[data-theme] #project-workspace .workbench-status {background:var(--nav);color:var(--nav-ink);}

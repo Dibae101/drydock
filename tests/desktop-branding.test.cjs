@@ -21,7 +21,7 @@ test('desktop packages use native Drydock assets on Mac and Windows',()=>{
 test('the favicon carries the exact three brand colors and the workbench loads their tokens',()=>{
  const mark=fs.readFileSync('cmd/drydock/web/drydock.svg','utf8');
  const css=fs.readFileSync('cmd/drydock/web/brand.css','utf8');
- const index=fs.readFileSync('cmd/drydock/web/index.html','utf8');
+ const index=fs.readFileSync('cmd/drydock/web/app.css','utf8');
  for(const [name,hex] of [['blue','2563c9'],['gold','e0a100'],['red','d1433b'],['slate','17212b']]){
   assert.match(mark,new RegExp('#'+hex,'i'));
   assert.match(css,new RegExp('--brand-'+name+':#'+hex,'i'));
@@ -41,7 +41,7 @@ test('brand text and action contrast stays readable in both themes',()=>{
  };
  for(const theme of ['light','dark']){
   const map={...base,...vars(css.match(new RegExp(':root\\[data-theme='+theme+'\\]\\s*\\{([^}]+)\\}'))[1])};
-  for(const [fg,bg] of [['ink','panel'],['secondary','rail'],['action-link','action-soft'],['warn','warn-soft'],['bad','bad-soft'],['nav-ink','nav'],['nav-ink','action-blue']]){
+  for(const [fg,bg] of [['ink','panel'],['secondary','rail'],['action-link','action-soft'],['warn','warn-soft'],['bad','bad-soft'],['nav-ink','nav'],['nav-ink','action-blue'],['nav-quiet','nav'],['chat-user-ink','chat-user'],['on-gold','brand-gold'],['secondary','surface'],['secondary','code'],['good','accent-soft'],['bad','canvas'],['action-link','canvas']]){
    const a=luminance(read(map,map[fg])),b=luminance(read(map,map[bg]));
    assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,theme+' '+fg+' on '+bg);
   }

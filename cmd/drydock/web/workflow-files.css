@@ -4,7 +4,7 @@
 #project-workspace .fw-explorer-head .fw-sub{font-size:11.5px}
 #project-workspace .fw-files .fw-file-actions .fw-btn{flex:1 1 auto}
 #project-workspace .fw-files>.fw-sub{font-size:12px}
-#project-workspace .fw-files .fw-group .fw-copy{margin:8px 3px;font:12px/1.5 ui-monospace,monospace}
+#project-workspace .fw-files .fw-group .fw-copy{margin:8px 3px;font:12px/1.5 var(--mono)}
 #project-workspace .fw-tree{min-width:0;max-width:100%;font-size:13px}
 #project-workspace .fw-tree-toolbar{display:flex;align-items:center;gap:7px;margin-bottom:9px}
 #project-workspace .fw-tree-toolbar label{
@@ -17,7 +17,9 @@
  font:inherit;font-size:12.5px;line-height:1.4;min-height:30px;box-shadow:none;outline:0
 }
 #project-workspace .fw-tree-toolbar .fw-btn{min-width:30px;min-height:30px;color:var(--secondary)}
-#project-workspace .fw-tree-list{overflow:auto;scrollbar-width:thin;padding:2px 1px 4px;overscroll-behavior:contain}
+/* No overscroll containment here: Chromium applies it even when the list has
+   nothing to scroll, and the wheel then does nothing over the files. */
+#project-workspace .fw-tree-list{overflow:auto;scrollbar-width:thin;padding:2px 1px 4px}
 #project-workspace .fw-inspector .fw-tree-list{max-height:min(48vh,440px)}
 #project-workspace .fw-modal .fw-tree-list{max-height:35vh}
 #project-workspace .fw-tree :is(.fw-folder,.fw-leaf){padding:0;margin:0;min-width:0;background:none;border:none;box-shadow:none}
@@ -32,7 +34,7 @@
  display:flex;align-items:center;justify-content:flex-start;gap:6px;position:relative;
  padding:4px 6px 4px 19px;width:100%;min-width:90px;min-height:28px;
  background:transparent;color:var(--ink);border:0;border-radius:6px;box-shadow:none;box-sizing:border-box;
- font:400 12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:0;
+ font:400 12.5px/1.45 var(--mono);letter-spacing:0;
  text-align:left;text-transform:none;list-style:none;cursor:pointer
 }
 #project-workspace .fw-tree .fw-folder>summary::-webkit-details-marker{display:none}

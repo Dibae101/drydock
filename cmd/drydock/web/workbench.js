@@ -7,14 +7,16 @@
  const panels=new Map(buttons.map(button=>[button.dataset.panelToggle,document.getElementById(button.getAttribute('aria-controls'))]));
  const sidebarToggle=document.getElementById('sidebar-toggle');
  const sidebarTitle=document.getElementById('sidebar-title');
- const title={files:'EXPLORER',project:'PROJECT',map:'MILESTONES',tools:'INTEGRATIONS',connectors:'CONNECTORS',cloud:'CLOUD PLATFORMS',status:'SERVER STATUS',models:'MODELS',settings:'SETTINGS'};
+ const title={files:'Files',project:'Projects',map:'Milestones',tools:'Tools',connectors:'Connectors',cloud:'Cloud and servers',status:'Server status',models:'Models',settings:'Settings'};
  let selected=null, remembered='project';
  function show(panel){
   if(panel!==null&&!panels.has(panel))return;
+  // Status is a full page once a workflow is open, not a side panel.
+  if(panel==='status'&&window.drydockStatus){show(null);window.drydockStatus.open();return;}
   if(activeTab==='terminal')selectWorkspaceTab('chat');
   if(panel!==selected)rail.scrollTop=0;
   selected=panel;
-  if(panel!==null){remembered=panel;sidebarTitle.textContent=panel==='map'&&window.drydockFlow?'WORKFLOW':title[panel];}
+  if(panel!==null){remembered=panel;sidebarTitle.textContent=panel==='map'&&window.drydockFlow?'Workflow':title[panel];}
   sidebarToggle.setAttribute('aria-expanded',String(panel!==null));
   rail.hidden=panel===null;
   if(divider)divider.hidden=panel===null;

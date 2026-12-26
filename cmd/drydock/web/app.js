@@ -9,7 +9,13 @@ const add = (tag, text, parent, className = '') => {
 const targetForm = document.getElementById('target-check');
 const thread = document.getElementById('setup-thread');
 const promptInput = document.getElementById('target-prompt');
-const targetNames = {local: 'This computer', server: 'Linux server', aws: 'AWS', azure: 'Azure'};
+// Enter sends. Shift+Enter, or Enter inside an open code block, adds a line.
+promptInput.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.shiftKey||e.isComposing)return;
+ if((promptInput.value.match(/```/g)||[]).length%2)return;
+ e.preventDefault();promptInput.form.requestSubmit();
+});
+const targetNames = {local: 'This computer', server: 'Linux server', aws: 'AWS', azure: 'Azure', 'aws-account': 'AWS account'};
 async function checkTarget(selected,{quiet=false,profile=null,auth=null}={}) {
  if (checkingTarget) return;
  const card=quiet?null:add('div','',thread,'bubble');

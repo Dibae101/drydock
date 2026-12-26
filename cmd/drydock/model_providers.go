@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -29,6 +31,10 @@ type modelProvider struct{ name, endpoint, model, token string }
 
 var modelIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9:_.@/+-]{0,129}$`)
 var modelPathPattern = regexp.MustCompile(`^(/[A-Za-z0-9_.-]+)*/?$`)
+
+// Room for a complete template or Dockerfile plus the explanation.
+const modelReplyLimit = 96 << 10
+
 var errProviderUnavailable = errors.New("the selected model provider did not return a usable reply")
 var errModelConnectionRequired = errors.New("connect a model in Settings before requesting model work")
 
@@ -71,7 +77,7 @@ func resolveModelProvider(in modelProviderInput) (modelProvider, bool) {
 			if u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" {
 				return modelProvider{}, false
 			}
-			if u.Port() == "" || u.Port() == "8765" || u.Port() == "8766" {
+			if u.Port() == "" || u.Port() == "8765" || u.Port() == previewPort || u.Port() == "8766" {
 				return modelProvider{}, false
 			}
 		case "https":
@@ -101,18 +107,87 @@ func setMuseWait(req *http.Request, test bool) {
 	req.Header.Set("x-muse-timeout-ms", strconv.FormatInt(wait.Milliseconds(), 10))
 }
 
-func modelHTTPError(status int) error {
+// modelTrouble says why a model did not answer, in words the user can act on.
+type modelTrouble struct{ Text string }
+
+func (e *modelTrouble) Error() string { return e.Text }
+func (e *modelTrouble) Unwrap() error { return errProviderUnavailable }
+
+func modelReason(err error) string {
+	var t *modelTrouble
+	if errors.As(err, &t) {
+		return t.Text
+	}
+	return ""
+}
+func modelLoopback(endpoint string) (string, bool) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "", false
+	}
+	host := u.Hostname()
+	ip := net.ParseIP(host)
+	return u.Host, host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+func modelHTTPError(status int, body io.Reader, endpoint string) error {
 	if status == http.StatusRequestTimeout || status == http.StatusGatewayTimeout {
 		return context.DeadlineExceeded
 	}
-	return errProviderUnavailable
+	host, local := modelLoopback(endpoint)
+	who := "The model provider"
+	if local {
+		who = "The model gateway at " + host
+	}
+	// A local gateway explains itself. Text from a hosted provider can repeat
+	// part of a key, so only its status is used.
+	if local && body != nil {
+		b, _ := io.ReadAll(io.LimitReader(body, 8<<10))
+		var v struct {
+			Error   json.RawMessage
+			Message string
+			Detail  string
+		}
+		text := ""
+		if json.Unmarshal(b, &v) == nil {
+			var inner struct{ Message string }
+			if json.Unmarshal(v.Error, &inner) != nil {
+				_ = json.Unmarshal(v.Error, &inner.Message)
+			}
+			text = firstOf(inner.Message, firstOf(v.Message, v.Detail))
+		} else if len(b) < 300 && !bytes.ContainsAny(b, "<>") {
+			text = string(b)
+		}
+		text = strings.TrimSpace(cleanTerminalLine(strings.ReplaceAll(text, "\n", " ")))
+		if text != "" && !sensitiveFlow(text) {
+			return &modelTrouble{fmt.Sprintf("%s answered with an error (HTTP %d): %s", who, status, flowClip(text, 300))}
+		}
+	}
+	switch {
+	case status == 401 || status == 403:
+		return &modelTrouble{who + " did not accept the saved key. Open Models and enter it again."}
+	case status == 404:
+		return &modelTrouble{who + " does not know this model or address. Check both in Models."}
+	case status == 413 || status == 400:
+		return &modelTrouble{who + " rejected the request. The model may not accept this much text. Try a shorter question or another model."}
+	case status == 429:
+		return &modelTrouble{who + " is limiting requests or its credit has run out. Wait a little, then try again."}
+	}
+	return &modelTrouble{fmt.Sprintf("%s has a problem right now (HTTP %d). Try again in a moment.", who, status)}
 }
 
-func modelIOError(err error) error {
+func modelIOError(err error, endpoint string) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err
 	}
-	return errProviderUnavailable
+	host, local := modelLoopback(endpoint)
+	if errors.Is(err, syscall.ECONNREFUSED) && local {
+		return &modelTrouble{"Nothing is running at " + host + ". Start the model gateway there, then try again."}
+	}
+	if local {
+		return &modelTrouble{"The connection to the model gateway at " + host + " broke before it answered. Check the gateway, then try again."}
+	}
+	return &modelTrouble{"This computer could not reach the model provider. Check your network, then try again."}
 }
 
 func (p modelProvider) complete(r *http.Request, client *http.Client, turns []chatTurn, test bool) (string, error) {
@@ -127,7 +202,7 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 				conversation = append(conversation, turn)
 			}
 		}
-		limit := 6000
+		limit := 12000
 		if test {
 			limit = 64
 		}
@@ -167,11 +242,11 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return "", modelIOError(err)
+		return "", modelIOError(err, p.endpoint)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", modelHTTPError(res.StatusCode)
+		return "", modelHTTPError(res.StatusCode, res.Body, p.endpoint)
 	}
 	var reply struct {
 		Choices []struct{ Message chatTurn }
@@ -179,7 +254,7 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 		Usage   json.RawMessage
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply); err != nil {
-		return "", modelIOError(err)
+		return "", modelIOError(err, p.endpoint)
 	}
 	var text string
 	if p.name == "anthropic" {
@@ -193,8 +268,11 @@ func (p modelProvider) complete(r *http.Request, client *http.Client, turns []ch
 	} else if len(reply.Choices) > 0 {
 		text = reply.Choices[0].Message.Content
 	}
-	if strings.TrimSpace(text) == "" || len(text) > 64<<10 {
-		return "", errProviderUnavailable
+	if strings.TrimSpace(text) == "" {
+		return "", &modelTrouble{"The model answered with an empty message. Ask again, or try another model."}
+	}
+	if len(text) > modelReplyLimit {
+		return "", &modelTrouble{"The model's answer was too long to use. Ask for a shorter one."}
 	}
 	recordModelUsage(r.Context(), p.name, reply.Usage)
 	return text, nil

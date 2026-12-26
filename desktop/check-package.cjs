@@ -43,7 +43,8 @@ async function checkPackage(executable, archive, output, expectedArch) {
     const toggle = page.locator('.fw-theme');
     if (await page.locator('html').getAttribute('data-theme') !== 'light') await toggle.click();
     await capture('01-welcome');
-    await page.locator('.fw-starter').filter({ hasText: 'Project ZIP' }).click();
+    await page.locator('.fw-starter').filter({ hasText: 'Folder or ZIP' }).click();
+    await page.locator('dialog[open] .fw-choice').filter({ hasText: 'ZIP file' }).click();
     await page.locator('dialog[open] input[type=file]').setInputFiles(archive);
     await page.getByRole('button', { name: 'Import ZIP', exact: true }).click();
     await page.locator('.fw-summary').first().waitFor();
@@ -80,6 +81,9 @@ async function checkPackage(executable, archive, output, expectedArch) {
     await page.locator('#tool-tab').click();
     await page.locator('#tool-workspace').getByText('Connect a project',{exact:true}).waitFor();
     await capture('08-tool-view');
+    await page.locator('#status-tab').click();
+    await page.locator('#status-workspace').waitFor();
+    await capture('09-status');
     await page.locator('#chat-tab').click();
     assert.ok(await page.locator('#tool-workspace').isHidden());
     assert.deepEqual(errors, []);

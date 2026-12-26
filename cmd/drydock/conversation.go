@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	modelReplyDeadline = 100 * time.Second
+	modelReplyDeadline = 240 * time.Second
 	modelReplyMax      = 300 * time.Second
-	modelTestDeadline  = 60 * time.Second
+	modelTestDeadline  = 120 * time.Second
 	museGatewayURL     = "http://127.0.0.1:8780/v1/chat/completions"
 )
 
@@ -1042,7 +1042,7 @@ func registerConversation(mux *http.ServeMux, complete textChat, github *http.Cl
 			return
 		}
 		if err != nil || strings.TrimSpace(reply) == "" {
-			http.Error(w, "The selected model did not return a usable reply.", 502)
+			http.Error(w, firstOf(modelReason(err), "The selected model did not return a usable reply."), 502)
 			return
 		}
 		if knownArtifact {
@@ -1498,32 +1498,38 @@ func repoFacts(entries []repoEntry, language string) ([]string, []string, bool) 
 	return signals, tools, docker
 }
 func fixedClient(timeout time.Duration) *http.Client {
-	return &http.Client{Transport: &http.Transport{}, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}, Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 var errMuseNotConfigured = errors.New("local Muse token file is not configured")
 var museTokenLine = regexp.MustCompile(`^[!-~]+$`)
 
+// museToken reads the gateway token given when Drydock was started.
+func museToken() (string, error) {
+	key := os.Getenv("DRYDOCK_MUSE_TOKEN")
+	if key == "" {
+		filename := os.Getenv("DRYDOCK_MUSE_TOKEN_FILE")
+		info, err := os.Lstat(filename)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 1024 {
+			return "", errMuseNotConfigured
+		}
+		raw, err := os.ReadFile(filename)
+		if err != nil {
+			return "", err
+		}
+		key = strings.TrimSpace(string(raw))
+	}
+	if !museTokenLine.MatchString(key) {
+		return "", errMuseNotConfigured
+	}
+	return key, nil
+}
+
 func museCompletion(client *http.Client) textChat {
 	return func(r *http.Request, messages []chatTurn) (string, error) {
-		key := os.Getenv("DRYDOCK_MUSE_TOKEN")
-		if key == "" {
-			filename := os.Getenv("DRYDOCK_MUSE_TOKEN_FILE")
-			info, err := os.Lstat(filename)
-			if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 1024 {
-				return "", errMuseNotConfigured
-			}
-			raw, err := os.ReadFile(filename)
-			if err != nil {
-				return "", err
-			}
-			key = strings.TrimSpace(string(raw))
-			if !museTokenLine.MatchString(key) {
-				return "", errMuseNotConfigured
-			}
-		}
-		if key == "" {
-			return "", errMuseNotConfigured
+		key, err := museToken()
+		if err != nil {
+			return "", err
 		}
 		// The Muse shim reads the system prompt and latest user message. Keep each
 		// Drydock lane self-contained, rather than relying on the last upstream tab.
@@ -1545,21 +1551,24 @@ func museCompletion(client *http.Client) textChat {
 		req.Header.Set("x-muse-thread", "new")
 		resp, err := client.Do(req)
 		if err != nil {
-			return "", err
+			return "", modelIOError(err, museGatewayURL)
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			return "", modelHTTPError(resp.StatusCode)
+			return "", modelHTTPError(resp.StatusCode, resp.Body, museGatewayURL)
 		}
 		var data struct {
 			Choices []struct{ Message chatTurn }
 			Usage   json.RawMessage
 		}
-		if err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&data); err != nil {
-			return "", err
+		if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil {
+			return "", modelIOError(err, museGatewayURL)
 		}
-		if len(data.Choices) == 0 || len(data.Choices[0].Message.Content) > 6000 {
-			return "", nil
+		if len(data.Choices) == 0 || strings.TrimSpace(data.Choices[0].Message.Content) == "" {
+			return "", &modelTrouble{"The model answered with an empty message. Ask again, or try another model."}
+		}
+		if len(data.Choices[0].Message.Content) > modelReplyLimit {
+			return "", &modelTrouble{"The model's answer was too long to use. Ask for a shorter one."}
 		}
 		recordModelUsage(r.Context(), "compatible", data.Usage)
 		return data.Choices[0].Message.Content, nil

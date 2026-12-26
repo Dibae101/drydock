@@ -12,11 +12,13 @@ Requires Go 1.25 or newer for rooted project file operations. From the checkout,
 go run ./cmd/drydock serve
 ```
 
-Open [Drydock on your computer](http://127.0.0.1:8765). Paste a public GitHub URL in Chat or import a ZIP. Choose **This computer** or verify an existing Linux server over SSH. The **Workflow** panel combines plan, progress, approvals and outcomes.
+Open [Drydock on your computer](http://127.0.0.1:8765). Paste a link to your code, then connect a Linux server or an AWS account. Chat shows each step and tells you when it needs something. See [how to deploy](docs/deploying.md) and [what works today](docs/plan.md).
+
+While you change Drydock itself, use `sh scripts/dev.sh`. It rebuilds and restarts the workspace when a source file changes.
 
 - Try the local path with a ZIP containing a plain `index.html`. Drydock packages it and rehearses on loopback. Approve the private preview to serve it for up to 20 minutes.
 - Open **Files** for project source, reference uploads and generated deployment declarations. **Workflow settings** collects overrides in one form. **Project** lists saved workspaces and keeps the classic workspace accessible separately.
-- Read the [workflow operator guide](docs/workflow-operations.md) before using a real target. Standard Linux host changes require Ansible and approval. The standard remote delivery path uses registered runners.
+- Any Linux server with Docker works, and Drydock can install Docker on Ubuntu after you approve it. Registered runners, Jenkins and Ansible operations are optional. The [workflow operator guide](docs/workflow-operations.md) covers those.
 - Run `make demo` for the offline Parcel rehearsal, or `make test` for the test suite.
 - Select **Try warehouse lab** to exercise the bundled .NET sample with Jenkins, Terraform, Kubernetes, PostgreSQL, Prometheus and Grafana on a disposable Ubuntu SSH target. See the [lab guide](examples/warehouse/README.md) before starting.
 - To run a local check, select a target and type **Run Git workflow**. See [execution skills](examples/execution-skills/README.md) to add an Ansible-backed tool, grant project access and connect a dashboard.

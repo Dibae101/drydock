@@ -1,6 +1,8 @@
 'use strict';
 
 const workflowIcons={
+ service:'M3 12h4l3-7 4 14 3-7h4',
+ secrets:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
  collapse:'M8 3h13v13M3 8h13v13H3zM6 14.5h7',
  trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7',
@@ -33,10 +35,10 @@ function workflowIcon(parent,name){
 
 function createWorkflowCards(ctx){
  const {$,main,connectionLine,health,recheck,row,button,title,text,small,group,field,date,api,panel,notice,send,get,chooseTarget,ssh,connectLocal,settings,renderFiles,renderProjects,renderRail,jenkinsSkills,useTool,renderChat}=ctx;
- const names={next:'Next step',progress:'Workflow roadmap',logs:'Run history',terminal:'Terminal',settings:'Settings',connections:'Connections',cloud:'Cloud & servers',aws:'Amazon Web Services',azure:'Microsoft Azure',ssh:'Linux server',tools:'Tools & skills',models:'Language model',projects:'Projects',files:'Project files',errors:'Troubleshooting',review:'Pending review',connectors:'Registered operations',help:'What can I ask?'};
+ const names={next:'Next step',progress:'Workflow roadmap',logs:'Run history',terminal:'Terminal',settings:'Settings',connections:'Connections',cloud:'Cloud & servers',aws:'Amazon Web Services',azure:'Microsoft Azure',ssh:'Linux server',tools:'Tools & skills',models:'Language model',projects:'Projects',files:'Project files',errors:'Troubleshooting',review:'Pending review',connectors:'Connected tools',help:'What can I ask?',service:'Your app',secrets:'Secret values'};
  let current=null,checks=[],controllers=new Set(),accounts={},intent=0;
  const bindings=t=>t.target==='local'?{target:t.target}:{target:t.target,auth:t.sshAuth,profile:t.sshScope};
- const targetLabel=t=>t?(targetNames[t.target]||t.target)+' · '+t.os+' · '+t.architecture:'No target selected';
+ const targetLabel=t=>t?.target==='aws-account'?'AWS account '+t.account+' · '+t.region:t?(targetNames[t.target]||t.target)+' · '+t.os+' · '+t.architecture:'No target selected';
  const activeStep=state=>state?.Steps?.find(s=>s.ID===state.Active)||state?.Steps?.find(s=>!['verified','skipped'].includes(s.State));
  function stage(){return activeStep(get())?.Title||get()?.Status||'Getting started';}
  function go(box,view,label=names[view],cls=''){return button(box,label,()=>open(view),cls);}
@@ -169,6 +171,11 @@ function createWorkflowCards(ctx){
    },'primary');
    button(actions,'Connect Linux server',ssh);
    shellControls(body,null);
+   return;
+  }
+  if(t.target==='aws-account'){
+   text(body,'This project runs in AWS account '+t.account+', so there is no server to open a terminal on. Use Your app for its health and logs.');
+   go(row(body),'service','Open Your app','primary');shellControls(body,null);
    return;
   }
   fact(body,'Read-only checks',targetLabel(t));
@@ -367,8 +374,11 @@ function createWorkflowCards(ctx){
   input.oninput=()=>{probe='';paint();};paint();
   button(body,'Manage integrations',()=>panel('tools'),'plain');
  }
+ // Views that live in their own files.
+ const extra={};
  async function paint(body,request){
   const {view,check,tool}=request,state=get();
+  if(extra[view])return extra[view](body,request);
   switch(view){
    case 'next':{
     const [heading,explanation,view]=workflowNext(state,health.value.status);
@@ -432,10 +442,10 @@ function createWorkflowCards(ctx){
     break;
    }
    case 'help':{
-    text(body,'Tell me your goal, paste a public GitHub link or ask for a check. I’ll show the result here. Changes that need approval will pause for review.');
+    text(body,'Paste a link to your code, say what you want, or ask a question. I’ll tell you when I need something from you.');
     const actions=row(body);
     actions.classList.add('fw-choice-list');
-    for(const [q,desc] of [["What's next?",'Find your next action.'],['Show roadmap','See each step and what unlocks it.'],['Open logs','Review commands and results.'],['Open terminal','Run a check or start a private shell.'],['What is connected?','See your model, server and accounts.'],['Show cloud','Check AWS, Azure or an existing server.'],['Show skills','Find a tool and check if it’s available.'],['Open settings','Change the theme or project defaults.'],['Show files','Inspect the code and deployment files.']]){
+    for(const [q,desc] of [["What's next?",'Find your next action.'],['Is my app healthy?','Check the released app.'],['Show app logs','Read its latest output.'],['Open secret values','Add or change private settings.'],['Show roadmap','See each step and what unlocks it.'],['Open logs','Review commands and results.'],['Open terminal','Run a check or start a private shell.'],['What is connected?','See your model, server and accounts.'],['Show cloud','Check AWS, Azure or an existing server.'],['Show skills','Find a tool and check if it’s available.'],['Open settings','Change the theme or project defaults.'],['Show files','Inspect the code and deployment files.']]){
      small(button(actions,q,()=>send(q),'fw-choice'),desc);
     }
     break;
@@ -463,7 +473,7 @@ function createWorkflowCards(ctx){
   if(view==='dark'||view==='light'){theme(view);return open('settings',{query:options.query});}
   if(view==='local')return connectLocal();
   if(!Object.hasOwn(names,view))return;
-  if(['connections','ssh','errors'].includes(view))void health.check();
+  if(['connections','ssh','errors','service'].includes(view))void health.check();
   notice();
   if(current?.request.view==='terminal')detachWorkflowShell();
   intent++;
@@ -491,7 +501,10 @@ function createWorkflowCards(ctx){
   // Keep the heading visible if the window resizes while the card is opening.
   const viewport=new ResizeObserver(reveal);
   viewport.observe(thread);
-  setTimeout(()=>viewport.disconnect(),500);
+  // A card that asks the server fills in later. Follow it until it settles.
+  if(view==='service')viewport.observe(card);
+  setTimeout(()=>viewport.disconnect(),view==='service'?9000:500);
+  thread.addEventListener('wheel',()=>viewport.disconnect(),{once:true,passive:true});
  }
  function finishDecision(){
   if(['next','review'].includes(current?.request.view))close();
@@ -499,5 +512,5 @@ function createWorkflowCards(ctx){
  function connectionChanged(){
   if(current?.request.view==='next')refresh();
  }
- return {open,close,reset,refresh,read,summary,finishDecision,connectionChanged,trouble,stage,theme,history,get context(){return current?{View:current.request.view==='next'?'progress':current.request.view,ViewTool:current.selectedTool||''}:{};},get active(){return !!current;},get intent(){return intent;}};
+ return {extend(more){Object.assign(extra,more);},open,close,reset,refresh,read,summary,finishDecision,connectionChanged,trouble,stage,theme,history,get context(){return current?{View:current.request.view==='next'?'progress':current.request.view,ViewTool:current.selectedTool||''}:{};},get active(){return !!current;},get intent(){return intent;}};
 }

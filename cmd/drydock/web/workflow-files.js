@@ -2,10 +2,12 @@
 
 // Keep the logical path shown in Explorer separate from the API lookup key.
 // In particular, two attachments can have the same name and different IDs.
-function workflowFiles({Files,Deploy,References}){
+function workflowFiles({Files,Deploy,References,Scripts}){
+ const ran=(Scripts||[]).filter(s=>s.Saved).flatMap(s=>[/python/.test(s.Body.split('\n')[0])?'run.py':'run.sh',...Object.keys(s.Files||{}),...(s.Ended?['output.log']:[])].map(n=>s.Saved+'/'+n));
  return [
   ...(Files||[]).map(f=>({path:'source/'+f.Path,key:'source/'+f.Path,excluded:f.Excluded})),
   ...(Deploy||[]).map(f=>({path:f.Path,key:f.Path})),
+  ...ran.map(path=>({path,key:path})),
   ...(References||[]).map(ref=>({path:'references/'+ref.Name,key:'references/'+ref.ID,ref}))
  ];
 }

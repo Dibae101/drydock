@@ -5,7 +5,7 @@
 const roadmapStages={
  infra:['Infrastructure','Choose where to run your app.','Drydock checks the machine before making changes.'],
  github:['Codebase','Add the code you want to ship.','Drydock reads a fixed copy to find the build settings.'],
- host:['Tool setup','Prepare the tools on the chosen machine.','Check what is already installed before adding software.'],
+ host:['Server setup','Prepare the tools on the chosen machine.','Check what is already installed before adding software.'],
  'lab-setup':['Lab setup','Prepare a private test environment.','The lab needs a disposable Ubuntu machine.'],
  images:['Images','Download the app’s building blocks.','Check each download against its expected contents.'],
  cluster:['Cluster','Create a private place to run the app.','The app and database share this test environment.'],
@@ -70,6 +70,8 @@ const roadmapTools={
  local:['This computer','Runs the workflow on the machine running Drydock.'],
  server:['Linux server','Runs the app on a machine you connect to over SSH.'],
  aws:['AWS','Hosts the selected server in your Amazon cloud account.'],
+ 'aws-account':['AWS','Runs the app in your Amazon cloud account.'],
+ cloudformation:['CloudFormation','Creates and updates the app’s AWS resources, and undoes a failed change.'],
  azure:['Azure','Hosts the selected server in your Microsoft cloud account.'],
  github:['GitHub','Holds your source code. Drydock reads one specific version.'],
  zip:['Project ZIP','Provides a local copy of your code for this project.'],
@@ -110,7 +112,7 @@ const roadmapTools={
  mix:['Mix','Builds Elixir projects and runs their tests.']
 };
 const roadmapMarks=new Set(('amazonwebservices ansible apple argocd azure c cmake cplusplus debian docker dotnetcore elixir git github githubactions gitlab go gradle grafana grafanaloki helm java javascript kotlin kubernetes linux maven nginx nodejs opentelemetry packer php phoenix podman postgresql prometheus pulumi python r react redis ruby rust spring terraform typescript ubuntu windows11').split(' '));
-const roadmapAliases={aws:'amazonwebservices',server:'linux',dotnet:'dotnetcore',postgres:'postgresql',node:'nodejs',python3:'python',cargo:'rust','github-actions':'githubactions','gitlab-runner':'gitlab',gh:'github',otel:'opentelemetry',loki:'grafanaloki',kubectl:'kubernetes',cc:'c','c++':'cplusplus',mix:'elixir',rscript:'r'};
+const roadmapAliases={aws:'amazonwebservices','aws-account':'amazonwebservices',cloudformation:'amazonwebservices',server:'linux',dotnet:'dotnetcore',postgres:'postgresql',node:'nodejs',python3:'python',cargo:'rust','github-actions':'githubactions','gitlab-runner':'gitlab',gh:'github',otel:'opentelemetry',loki:'grafanaloki',kubectl:'kubernetes',cc:'c','c++':'cplusplus',mix:'elixir',rscript:'r'};
 function roadmapMark(id,target){
  if(id==='jenkins'||id==='sample')return id==='jenkins'?'/jenkins.svg':'/drydock.svg';
  let mark=Object.hasOwn(roadmapAliases,id)?roadmapAliases[id]:id;
@@ -131,7 +133,7 @@ function roadmapSelection(step,state,task){
  switch(step.ID){
   case 'infra':return state?.Target?[state.Target.target]:[];
   case 'github':return state?.Snapshot?[config.Warehouse?'sample':state.Repo?'github':'zip']:[];
-  case 'host':return [config.CI==='jenkins'?'jenkins':'ansible',config.Docker&&'docker',...(config.Tools||[]),'ansible'];
+  case 'host':return [config.CI==='jenkins'?'jenkins':config.Driver?'docker':'ansible',config.Docker&&'docker',...(config.Tools||[]),'ansible'];
   case 'build':return [step.Tool,config.CI,config.Build];
   case 'logs':return ['loki'];
   case 'rehearsal':case 'release':
@@ -164,15 +166,16 @@ function workflowRoadmap(state){
   const status=locked?'locked':current&&paused&&step.State==='planned'?'paused':current&&step.State==='planned'?'ready':step.State;
   const blocker=locked?(state?.Lab?.Closed?'This lab is closed.':'Finish '+previous.title+' first.'):'';
   const linked=task&&state?.Capabilities?.some(a=>a.Stage===task.Stage&&a.Tool===task.Tool&&a.Action===task.Action);
-  const host=({local:'this computer',aws:'the AWS server',azure:'the Azure server',server:'the Linux server'})[state?.Target?.target];
+  const host=({local:'this computer',aws:'the AWS server',azure:'the Azure server',server:'the Linux server','aws-account':'your AWS account'})[state?.Target?.target];
+  const cloud=config.Driver==='cloudformation';
   let where=task?'In the connected “'+task.Action+'” job.':'In the '+title.toLowerCase()+' step.';
   if(task&&state?.ExecutionPins?.[step.ID])where='Ansible runs “'+task.Action+'” on '+(host||'the selected target')+'.';
-  if(kind==='infra')where=state?.Target?'On '+host+' · '+[state.Target.os,state.Target.architecture].filter(Boolean).join(' '):'Choose the computer that will run the app.';
+  if(kind==='infra')where=cloud?'In account '+state.Target.account+' · '+state.Target.region+'.':state?.Target?'On '+host+' · '+[state.Target.os,state.Target.architecture].filter(Boolean).join(' '):'Choose the computer that will run the app.';
   else if(kind==='github')where=state?.Snapshot?(state.Repo||'Local project folder')+' · '+(state.Files?.length||0)+' files.':'Use a GitHub link or upload a ZIP.';
   else if(!task&&['lab-setup','host','images','cluster','destroy'].includes(kind)&&host)where='On '+host+'.';
   else if(!task&&config.Warehouse)where='Inside the private warehouse lab.';
-  else if(!task&&kind==='build')where=config.Build==='static'&&!step.Tool?'On this computer.':'In the project’s build job.';
-  else if(!task&&kind==='rehearsal')where='In the isolated test environment.';
+  else if(!task&&kind==='build')where=config.Build==='static'&&!step.Tool?'On this computer.':cloud?'On this computer, then in your private bucket.':config.Driver&&host?'Inside Docker on '+host+'.':'In the project’s build job.';
+  else if(!task&&kind==='rehearsal')where=config.Driver&&host?'In a temporary copy on '+host+'.':'In the isolated test environment.';
   else if(!task&&['release','monitor','logs'].includes(kind))where='In the '+(config.Environment||'selected')+' environment.';
   const access=task&&!linked?'Connect this action for the selected server.':task&&task.Tool==='jenkins'&&kind==='build'?state?.JenkinsBuild?.Job?'Job · '+state.JenkinsBuild.Job:'Choose a Jenkins job and test rules.':'';
   const node={step,index,kind,title,tools,status,done,current,locked,blocker,where,access,task,what:guide[1],why:guide[2]};

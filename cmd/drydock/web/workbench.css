@@ -79,7 +79,7 @@
 .terminal-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 15px;background:var(--surface);border-bottom:1px solid var(--border);font-size:11px;color:var(--secondary)}
 .terminal-header strong{color:var(--accent);padding:4px 0;border-bottom:1px solid var(--accent)}
 .terminal-header span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#terminal-output{flex:1;overflow:auto;padding:8px 15px;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:var(--ink)}
+#terminal-output{flex:1;overflow:auto;padding:8px 15px;font:12px/1.65 var(--mono);overflow-wrap:anywhere;color:var(--ink)}
 #terminal-output p{margin:0;white-space:pre-wrap}#terminal-output time,.terminal-empty{color:var(--secondary)}.terminal-command{color:var(--accent)}
 @media(min-width:761px){#project-workspace .rail-splitter[data-rail=right]{display:block}}
 @media(max-width:760px){
@@ -162,7 +162,7 @@
 .integration-result:empty,.integration-plan:empty{display:none}
 .integration-result{white-space:pre-wrap;max-height:9rem;overflow:auto}
 .integration-plan-fields dt{font-size:11px;color:var(--secondary)}
-.integration-plan-fields dd{margin:0 0 4px;font:11px ui-monospace,monospace;overflow-wrap:anywhere}
+.integration-plan-fields dd{margin:0 0 4px;font:11px var(--mono);overflow-wrap:anywhere}
 .integration-plan .approval-check{font-size:12px}
 
 /* About: follow the workflow without treating the map as a deployment result. */
@@ -179,7 +179,7 @@
 #about-stage-list li:not(:last-child)::after{content:'';display:block;height:6px;margin:-4px 0 0 21px;border-left:2px solid var(--border)}
 .about-stage{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:7px;width:100%;padding:7px;text-align:left;border:1px solid var(--border);border-radius:7px;color:var(--ink);background:var(--surface);font:inherit;cursor:pointer}
 .about-stage.is-preview{border-color:var(--accent);background:var(--accent-soft)}
-.about-stage-index{display:grid;place-items:center;min-height:27px;border-radius:6px;background:var(--panel);border:1px solid var(--border);color:var(--accent);font:700 11px ui-monospace,monospace}
+.about-stage-index{display:grid;place-items:center;min-height:27px;border-radius:6px;background:var(--panel);border:1px solid var(--border);color:var(--accent);font:700 11px var(--mono)}
 .about-stage-label strong,.about-stage-label small{display:block}
 .about-stage-label strong{font-size:13px}
 .about-stage-label small{font-size:11px;color:var(--secondary)}

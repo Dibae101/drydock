@@ -73,7 +73,7 @@
 #overview .starter-grid small{margin-top:2px}
 #overview .thread .bubble.person{background:var(--chat-user);border-color:transparent;border-radius:17px 17px 4px 17px;padding:9px 14px}
 #overview .assistant-message:not(.review-card)>.message-label{font-size:12px;display:flex;align-items:center;gap:7px;color:var(--ink);font-weight:750}
-#overview .assistant-message:not(.review-card)>.message-label::before{content:"";width:19px;height:19px;flex:none;border-radius:6px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 24%,var(--border));background-image:radial-gradient(circle,var(--accent) 25%,transparent 28%)}
+#overview .assistant-message:not(.review-card)>.message-label::before{content:"";width:19px;height:19px;flex:none;border-radius:6px;background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 24%,var(--border))}
 #overview .conversation-item .message-text{font-size:15px;line-height:1.56}
 #overview #target-check{display:flex;flex-direction:column;align-items:stretch;gap:4px;border-radius:17px;border:1px solid var(--border);padding:8px 10px 8px;box-shadow:var(--ui-shadow);background:var(--panel)}
 #overview #target-check #target-prompt{padding:7px 7px 3px;min-height:31px;font-size:15px;outline:none;box-shadow:none}
@@ -321,7 +321,7 @@
 #archive-tree :is(summary,button){overflow-wrap:anywhere;width:100%;text-align:start}
 #archive-tree>details>summary{font-weight:700;background:var(--surface);padding-inline-start:9px}
 #archive-tree button.tree-file{display:flex;gap:6px;align-items:center;font-size:13px}
-#archive-tree [data-file-kind]::before{content:attr(data-file-kind);font:650 9px/1.2 ui-monospace,monospace;flex:none;padding:2px 4px;border-radius:4px;background:var(--surface);color:var(--accent)}
+#archive-tree [data-file-kind]::before{content:attr(data-file-kind);font:650 9px/1.2 var(--mono);flex:none;padding:2px 4px;border-radius:4px;background:var(--surface);color:var(--accent)}
 #panel-files .deploy-file-types{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;padding:0;list-style:none}
 #panel-files .deploy-file-types li{border:1px solid var(--border);background:var(--surface);color:var(--secondary);font-size:11px;font-weight:650;border-radius:6px;padding:3px 6px}
 #panel-files #workspace-file-lock{background:var(--surface);border:0;margin-block:0;padding:8px 9px}
@@ -345,7 +345,7 @@
 
 #workspace-sidebar .rail-hero{
  padding:12px;border:1px solid var(--border);border-radius:11px;margin:0 0 10px;
- background:linear-gradient(140deg,var(--panel),color-mix(in srgb,var(--accent-soft) 52%,var(--surface)))
+ background:var(--surface)
 }
 #workspace-sidebar .rail-hero h2{font-size:21px;line-height:1.2;letter-spacing:-.025em;margin:1px 0 0}
 #workspace-sidebar .rail-hero p{font-size:12px;line-height:1.45;color:var(--secondary);margin:4px 0 0}
@@ -444,7 +444,7 @@
 details[open]>summary .explorer-folder-open{display:inline}
 .explorer-type-tag{
  position:absolute;bottom:0;right:-1px;background:var(--panel);border:1px solid currentColor;border-radius:3px;
- padding:0 1px;font:750 8px/1.05 ui-monospace,monospace
+ padding:0 1px;font:750 8px/1.05 var(--mono)
 }
 .explorer-file-icon[data-icon=folder],.explorer-file-icon[data-icon=script]{color:#986207}
 .explorer-file-icon[data-icon=config]{color:#754bb5}
@@ -530,7 +530,7 @@ details[open]>summary .explorer-folder-open{display:inline}
  background:var(--ssh-terminal-bar);color:var(--ssh-terminal-accent);border-color:var(--ssh-terminal-border);font-weight:650
 }
 :is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre{
- background:var(--ssh-terminal-body);color:var(--ssh-terminal-text);border:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:9px 11px
+ background:var(--ssh-terminal-body);color:var(--ssh-terminal-text);border:0;font-family:var(--mono);padding:9px 11px
 }
 :is(#overview .ssh-inline-guide,#ssh-guide-document) .chat-code pre code{color:inherit;background:none}
 #overview .assistant-message .message-text strong{color:var(--accent)}
@@ -777,7 +777,7 @@ details[open]>summary .explorer-folder-open{display:inline}
 }
 #workspace-sidebar #panel-cloud #ssh-saved-profile .ssh-profile-destination{
  min-width:0;margin:0;padding:6px 8px;border-radius:7px;background:var(--surface);color:var(--ink);
- font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;
+ font:12px/1.4 var(--mono);overflow-wrap:anywhere;
 }
 #workspace-sidebar #panel-cloud .ssh-saved-actions{
  display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;margin:0;

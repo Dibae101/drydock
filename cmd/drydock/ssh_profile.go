@@ -293,6 +293,7 @@ func forgetSSHProfile(target, revision string) error {
 	if err := os.Remove(path); err != nil {
 		return errors.New("Could not remove the saved profile.")
 	}
+	_ = os.Remove(filepath.Join(sshServersDir, p.scope(target)+".json"))
 	return nil
 }
 
@@ -397,6 +398,11 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 		return "", errors.New("Drydock could not find its local home folder.")
 	}
 	trust := filepath.Join(home, ".ssh", "drydock_known_hosts")
+	if in.Key != "" {
+		if in.Key, err = localKeyPath(in.Key); err != nil {
+			return "", err
+		}
+	}
 	p := sshProfile{Host: in.Host, User: in.User, Port: in.Port, Trust: trust, Key: in.Key, Agent: in.Agent}
 	if err := p.validate(); err != nil {
 		return "", err
@@ -461,6 +467,10 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 		}
 		p.Trust = file.Name()
 	}
+	if exists && loadErr == nil {
+		// Projects already bound to the previous server keep working.
+		_ = rememberSSHServer(in.Target, current)
+	}
 	if err := persistSSHProfile(path, p, in.Replace, verify); err != nil {
 		var filesystemError *os.PathError
 		var linkError *os.LinkError
@@ -470,5 +480,6 @@ func saveWorkspaceSSHProfile(ctx context.Context, in sshSaveRequest, check func(
 		return "", err
 	}
 	removeOnFailure = ""
+	_ = rememberSSHServer(in.Target, p)
 	return p.scope(in.Target), nil
 }

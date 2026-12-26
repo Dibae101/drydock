@@ -218,9 +218,9 @@
    status.textContent=result.state==='connected'?label+' replied in '+(result.elapsedMs/1000).toFixed(1)+' s.'+
     (result.testedProvider==='built-in'?' Provider settings were not tested.':''):
     result.state==='not-configured'?'No LLM connected. Choose a provider and test it first.':
-    result.state==='timeout'?'The model did not reply within 60 seconds. Retry once it is ready.':
+    result.state==='timeout'?'The model did not reply within 2 minutes. Retry once it is ready.':
     result.state==='unexpected'?'The model replied, but it did not return the expected check response. Try once more.':
-    'No reply. Check the selected model, API credentials, or local gateway.';
+    result.reason||'No reply. Check the selected model, API credentials, or local gateway.';
   }catch{status.textContent='Could not run the check. Try again from the local workspace.';}
   finally{check.disabled=false;void window.drydockModelConnection?.refreshStatus?.();}
  });
